@@ -377,7 +377,7 @@ The person data that used to live on `registrations` is split into two tables
 
 - A short public form for families with questions before they register: first name, surname, email, phone and an
   optional message (`src/components/interest/InterestForm.solid.tsx`) — once, on `/epikoinonia/`
-  (`#dilosi-endiaferontos`, after «Στοιχεία τμημάτων»); the home page's hero links to it with the «Έχετε απορίες;»
+  (`#dilosi-endiaferontos`, after «Στοιχεία τμημάτων»); the home page's hero links to it with the «Δήλωση Ενδιαφέροντος / για νέους σπουδαστές»
   box under the registrations card (`Landing.astro`, `#dilosiLink`). Hidden `website` field = honeypot (a filled one answers success and stores nothing).
 - `InterestDeclarations.post` (public, `rateLimitMiddleware("interest")`, migration 0013 `interest_declarations`)
   stores the row, then emails each secretariat inbox the `interest_declaration.html` template

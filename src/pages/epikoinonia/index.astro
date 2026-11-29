@@ -213,14 +213,21 @@ const contactPageSchema = {
 		</section>
 
 		<!-- Δήλωση ενδιαφέροντος (InterestForm.solid.tsx): η μόνη φόρμα· το hero της αρχικής οδηγεί εδώ -->
-		<section id="dilosi-endiaferontos" class="flex flex-col items-center gap-y-6">
+		<!-- data-anchor, not id: an id would let the browser jump to #dilosi-endiaferontos itself, scrolling the outer
+		     page instead of <main>; the script below does the scroll. -->
+		<section data-anchor="dilosi-endiaferontos" class="flex flex-col items-center gap-y-6">
 			<h2 class="text-[2.25vw] max-sm:text-2xl text-center font-bold font-anaktoria text-red-900 drop-shadow-[-1px_1px_1px_rgba(0,0,0,0.15)]">
 				Δήλωση ενδιαφέροντος
 			</h2>
-			<p class="max-w-[72ch] text-center text-lg max-sm:text-base leading-relaxed text-red-950/80">
-				Σκέφτεστε να γραφτείτε και έχετε απορίες; Αφήστε μας τα στοιχεία σας και, αν θέλετε, την ερώτησή σας, και η Γραμματεία θα επικοινωνήσει μαζί
-				σας.
-			</p>
+			<div class="flex max-w-[72ch] flex-col items-center gap-y-3 text-center">
+				<p class="text-xl max-sm:text-lg font-semibold leading-snug text-balance text-red-900">
+					Ενδιαφέρεστε να εγγραφείτε στη Σχολή μας ή χρειάζεστε περισσότερες πληροφορίες;
+				</p>
+				<p class="text-lg max-sm:text-base leading-relaxed text-pretty text-red-950/80">
+					Συμπληρώστε τα στοιχεία επικοινωνίας σας και, εφόσον το επιθυμείτε, καταγράψτε την ερώτηση ή την απορία σας. Η Γραμματεία της Σχολής μας θα
+					επικοινωνήσει μαζί σας το συντομότερο δυνατό, προκειμένου να σας ενημερώσει και να σας εξυπηρετήσει.
+				</p>
+			</div>
 			<div class="w-full max-w-225">
 				<InterestForm page="contact" client:visible />
 			</div>
@@ -536,11 +543,12 @@ const contactPageSchema = {
 	import { AnimTimeline, onElementMount } from "@utilities/dom";
 
 	onElementMount("#epikoinonia", () => {
-		// The page scrolls inside <main> (smooth), so the browser's own #hash jump (e.g. the home page's link to
-		// #dilosi-endiaferontos) scrolls the outer page instead, sliding <main> under the navbar. After the page has
-		// loaded (the browser jumps before that), undo the outer scroll and scroll <main> to the target at once.
+		// The page scrolls inside <main> (smooth), and the browser's own #hash jump would scroll the outer page
+		// instead, sliding <main> under the navbar. So a section reached by a link (e.g. the home page's
+		// #dilosi-endiaferontos) carries data-anchor instead of an id, and this scrolls <main> to it once loaded.
 		const main = document.getElementById("epikoinonia");
-		const target = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+		const hash = location.hash ? decodeURIComponent(location.hash.slice(1)) : "";
+		const target = hash ? (document.getElementById(hash) ?? document.querySelector(`[data-anchor="${CSS.escape(hash)}"]`)) : null;
 		if (main && target) {
 			const jump = () => {
 				window.scrollTo({ top: 0, behavior: "instant" });
