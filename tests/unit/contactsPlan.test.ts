@@ -4,6 +4,8 @@ import {
 	GROUP_KEYS,
 	buildDesiredContacts,
 	contactName,
+	nameKey,
+	namedAfter,
 	phoneKey,
 	phoneKeys,
 	planContacts,
@@ -288,6 +290,65 @@ describe("planContacts", () => {
 		expect(plan.untouchedShared.map((c) => c.resourceName)).toEqual(["people/c1"]);
 		expect(plan.create.map((c) => c.key)).toContain("+306912345678");
 	});
+
+	test("an old import holding only the pupil's landline is taken over; the one holding the main number comes first", () => {
+		const family = buildDesiredContacts([pupil({ id: 1, cellphone: "6912345678", telephone: "2101234567" })]);
+		const plan = planContacts(
+			family,
+			[
+				existing({ resourceName: "people/a", displayName: "Μαρία", phones: [{ key: "+302101234567", type: "home" }] }),
+				existing({ resourceName: "people/b", displayName: "Γιώργος", phones: [{ key: "+306912345678", type: "mobile" }] }),
+			],
+			groupIds,
+		);
+		expect(plan.update.map((u) => u.resourceName)).toEqual(["people/b"]);
+		expect(plan.duplicates.map((d) => d.resourceName)).toEqual(["people/a"]);
+		expect(plan.create).toEqual([]);
+	});
+
+	test("an old import named with the father's name is recognised", () => {
+		const plan = planContacts(
+			desired,
+			[
+				existing({
+					resourceName: "people/old",
+					givenName: "Παπαδόπουλος",
+					familyName: "Γιώργος Ιωάννης",
+					phones: [
+						{ key: "+306912345678", type: "mobile" },
+						{ key: "+302109999999", type: "home" },
+					],
+				}),
+			],
+			groupIds,
+		);
+		expect(plan.update.map((u) => [u.resourceName, u.adopted])).toEqual([["people/old", true]]);
+	});
+
+	test("a contact the sync manages for another number is not taken by this one", () => {
+		const two = buildDesiredContacts([
+			pupil({ id: 1, cellphone: "6912345678", telephone: "2101234567" }),
+			pupil({ id: 2, first_name: "Ελένη", cellphone: "2101234567" }),
+		]);
+		const plan = planContacts(
+			two,
+			[existing({ resourceName: "people/m", phones: [{ key: "+302101234567", type: "mobile" }], managedKey: "+302101234567" })],
+			groupIds,
+		);
+		expect(plan.update.find((u) => u.resourceName === "people/m")?.desired.key ?? "+302101234567").toBe("+302101234567");
+		expect(plan.duplicates).toEqual([]);
+		expect(plan.create.map((c) => c.key)).toEqual(["+306912345678"]);
+	});
+});
+
+describe("namedAfter", () => {
+	test("every word of the name, any order, extra words allowed; one word is not enough", () => {
+		const keys = [nameKey("Γεώργιος Παπαδόπουλος")];
+		expect(namedAfter({ displayName: "ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΕΩΡΓΙΟΣ ΙΩΑΝΝΗΣ", givenName: "", familyName: "" }, keys)).toBe(true);
+		expect(namedAfter({ displayName: "", givenName: "Γεώργιος", familyName: "Παπαδόπουλος-Νίκου" }, keys)).toBe(true);
+		expect(namedAfter({ displayName: "Γεώργιος", givenName: "", familyName: "" }, keys)).toBe(false);
+		expect(namedAfter({ displayName: "x", givenName: "", familyName: "" }, [nameKey("Μαρία")])).toBe(false);
+	});
 });
 
 describe("toExisting", () => {
@@ -296,7 +357,11 @@ describe("toExisting", () => {
 			resourceName: "people/c9",
 			etag: "abc",
 			names: [{ givenName: "Γιώργος", familyName: "Π.", displayName: "Γιώργος Π.", metadata: { primary: true } }],
-			phoneNumbers: [{ value: "691 234 5678", canonicalForm: "+306912345678", type: "mobile" }, { value: "δεν ξέρω" }],
+			phoneNumbers: [
+				{ value: "691 234 5678", canonicalForm: "+306912345678", type: "mobile" },
+				{ value: "δεν ξέρω" },
+				{ value: "6987654321-6987654321" },
+			],
 			emailAddresses: [{ value: " A@B.gr" }],
 			memberships: [{ contactGroupMembership: { contactGroupResourceName: "contactGroups/myContacts" } }],
 			clientData: [{ key: CLIENT_DATA_KEY, value: "+306912345678" }],
@@ -304,7 +369,10 @@ describe("toExisting", () => {
 		expect(contact).toMatchObject({
 			resourceName: "people/c9",
 			givenName: "Γιώργος",
-			phones: [{ key: "+306912345678", type: "mobile" }],
+			phones: [
+				{ key: "+306912345678", type: "mobile" },
+				{ key: "+306987654321", type: "mobile" },
+			],
 			unparsedPhones: 1,
 			emails: ["a@b.gr"],
 			managedKey: "+306912345678",

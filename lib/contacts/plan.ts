@@ -177,6 +177,23 @@ export const nameKey = (name: string) =>
 		.join(" ");
 const sameText = (a: string, b: string) => collator.compare(a, b) === 0;
 
+/**
+ * Is the contact named after one of these people (`nameKey`s)? Every word of the person's name must be in
+ * the contact's name, in any order: the earlier imports added the father's name («Παπαδόπουλος Γεώργιος
+ * Ιωάννης») or wrote double names with a hyphen. A one-word name never counts.
+ */
+export function namedAfter(contact: Pick<ExistingContact, "displayName" | "givenName" | "familyName">, nameKeys: string[]): boolean {
+	const words = new Set(
+		normalizeKey(`${contact.displayName} ${contact.givenName} ${contact.familyName}`)
+			.split(/[^\p{L}\p{N}]+/u)
+			.filter(Boolean),
+	);
+	return nameKeys.some((key) => {
+		const parts = key.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+		return parts.length >= 2 && parts.every((w) => words.has(w));
+	});
+}
+
 /** Contact name for the pupils on one number. */
 export function contactName(pupils: Pick<RegisterPupil, "first_name" | "last_name">[]): { givenName: string; familyName: string } {
 	const people = pupils.map((p) => ({ first: clean(p.first_name), last: clean(p.last_name) }));
@@ -383,6 +400,9 @@ export function planContacts(desired: DesiredResult, existing: ExistingContact[]
 	const byPhone = new Map<string, ExistingContact[]>();
 	for (const contact of existing) for (const phone of contact.phones) byPhone.set(phone.key, [...(byPhone.get(phone.key) ?? []), contact]);
 	const managedGroupId = groupIds.managed;
+	const wantedKeys = new Set(desired.contacts.map((c) => c.key));
+	// A contact the sync manages for another register number belongs to that number, not to this one.
+	const isManagedKeyWanted = (key: string) => wantedKeys.has(key);
 	const isManaged = (c: ExistingContact) => c.managedKey !== null || c.groups.includes(managedGroupId);
 
 	const claimed = new Set<string>();
@@ -400,13 +420,20 @@ export function planContacts(desired: DesiredResult, existing: ExistingContact[]
 
 	for (const want of desired.contacts) {
 		const ownNumbers = new Set(want.phones.map((p) => p.key));
-		const candidates = [...new Map((byPhone.get(want.key) ?? []).map((c) => [c.resourceName, c])).values()].filter((c) => !claimed.has(c.resourceName));
+		// Every contact holding one of this entry's numbers: its main one, or the landline / second number an old
+		// import may hold on its own.
+		const candidates = [...new Map(want.phones.flatMap((p) => byPhone.get(p.key) ?? []).map((c) => [c.resourceName, c])).values()].filter(
+			(c) => !claimed.has(c.resourceName),
+		);
 		// Ours to take over: managed for this key, or an import holding only this entry's numbers, or one named
 		// after a pupil on this number (an old import that kept a number the register has since changed).
-		const named = (c: ExistingContact) => [displayOf(c), `${c.givenName} ${c.familyName}`].some((n) => want.nameKeys.includes(nameKey(n)));
+		const named = (c: ExistingContact) => namedAfter(c, want.nameKeys);
 		const fits = (c: ExistingContact) => (c.unparsedPhones === 0 && c.phones.every((p) => ownNumbers.has(p.key))) || named(c);
+		const holdsKey = (c: ExistingContact) => (c.phones.some((p) => p.key === want.key) ? 0 : 1);
 		const managed = candidates.filter((c) => c.managedKey === want.key).sort((a, b) => a.resourceName.localeCompare(b.resourceName));
-		const adoptable = candidates.filter((c) => c.managedKey !== want.key && fits(c)).sort((a, b) => a.resourceName.localeCompare(b.resourceName));
+		const adoptable = candidates
+			.filter((c) => c.managedKey !== want.key && !(c.managedKey && c.managedKey !== want.key && isManagedKeyWanted(c.managedKey)) && fits(c))
+			.sort((a, b) => holdsKey(a) - holdsKey(b) || a.resourceName.localeCompare(b.resourceName));
 		for (const c of candidates) if (!managed.includes(c) && !adoptable.includes(c) && !isManaged(c)) untouched.set(c.resourceName, removalOf(c));
 
 		const primary = managed[0] ?? adoptable[0];

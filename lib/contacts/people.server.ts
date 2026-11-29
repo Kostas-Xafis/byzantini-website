@@ -1,4 +1,4 @@
-import { CLIENT_DATA_KEY, phoneKey, type DesiredContact, type ExistingContact, type GroupKey } from "./plan";
+import { CLIENT_DATA_KEY, phoneKey, phoneKeys, type DesiredContact, type ExistingContact, type GroupKey } from "./plan";
 
 /**
  * Google People API (contacts of the connected school account) — server-only, plain `fetch` with the access
@@ -75,9 +75,11 @@ export function toExisting(person: Person): ExistingContact {
 	let unparsedPhones = 0;
 	const phones = new Map<string, "mobile" | "home">();
 	for (const phone of person.phoneNumbers ?? []) {
-		const key = phoneKey(phone.canonicalForm || phone.value);
-		if (!key) unparsedPhones++;
-		else if (!phones.has(key)) phones.set(key, phone.type === "home" ? "home" : "mobile");
+		// Earlier imports put two numbers in one field («6912345678-6987654321», the same one twice…).
+		const canonical = phoneKey(phone.canonicalForm);
+		const keys = canonical ? [canonical] : phoneKeys(phone.value);
+		if (!keys.length) unparsedPhones++;
+		for (const key of keys) if (!phones.has(key)) phones.set(key, phone.type === "home" ? "home" : "mobile");
 	}
 	const note = person.biographies?.[0]?.value ?? "";
 	return {
