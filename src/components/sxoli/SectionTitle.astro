@@ -1,0 +1,20 @@
+---
+import Icon from "@components/other/Icon.astro";
+import type { IconName } from "@lib/icons";
+
+interface Props {
+	id: string;
+	icon: IconName;
+}
+const { id, icon } = Astro.props;
+---
+
+<div class="flex flex-col items-center gap-y-2">
+	<h2 id={id} class="flex items-center gap-3 text-4xl max-sm:text-2xl text-center font-anaktoria text-red-900">
+		<span class="grid place-items-center w-11 h-11 max-sm:w-9 max-sm:h-9 shrink-0 rounded-full bg-red-900/10 text-xl max-sm:text-base">
+			<Icon name={icon} />
+		</span>
+		<slot />
+	</h2>
+	<span class="h-px w-40 max-sm:w-24 bg-linear-to-r from-transparent via-red-900/40 to-transparent" aria-hidden="true"></span>
+</div>

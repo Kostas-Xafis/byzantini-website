@@ -1,5 +1,8 @@
 ---
 import Icon from "@components/other/Icon.astro";
+import type { IconName } from "@lib/icons";
+import Ornament from "./Ornament.astro";
+import SectionTitle from "./SectionTitle.astro";
 const principalText = [
 	`Γεννήθηκε στὸ Περδικονέρι Ἀρκαδίας.
 Ὑπηρετεῖ ὡς Ἐφημέριος στὸν Ἱερὸ
@@ -66,454 +69,141 @@ const principalText = [
 πολύτιμο γιὰ τὴν διάσωση καὶ διάδοση τῆς Ἐθνικῆς μας Μουσικῆς»`,
 ];
 const imgSrc = "/kathigites/picture/";
+
+const committee: { role: string; icon: IconName; name: string; detail?: string }[] = [
+	{ role: "Πρόεδρος", icon: "user-tie", name: "Αἰδεσ/τος Πρωτοπρεσβύτερος Σωτήριος Ἀλεβιζάκης" },
+	{ role: "Γραμματέας", icon: "scroll", name: "Βενέδικτος Γαρουφαλῆς", detail: "Λαμπαδάριος τοῦ Ἱ.Ν. Μετ/σεως Σωτῆρος" },
+	{
+		role: "Ταμίας",
+		icon: "coins",
+		name: "Κωνσταντῖνος Μαυρογόνατος",
+		detail: "Ἀντιπρόεδρος τοῦ Ἐκκλησιαστικοῦ Συμβουλίου Ἱ.Ν. Μετ/σεως Σωτῆρος",
+	},
+];
+
+// From the founding of the school to the current committee.
+const documents = [
+	{ title: "Ίδρυση της Σχολής Βυζαντινής Μουσικής", href: "/praktiko_peri_idrysews.pdf" },
+	{ title: "Έγκριση ιδρύσεως και λειτουργίας της Σχολής", href: "/egkrisis.pdf" },
+	{ title: "ΦΕΚ Βυζαντινής Μουσικής", href: "/fek-byzantini.pdf" },
+	{ title: "ΦΕΚ Παραδοσιακής Μουσικής", href: "/fek-paradosiaki.pdf" },
+	{ title: "Ορισμός Διοικούσας Επιτροπής της Σχολής", href: "/praktiko_dioik_epitroph.pdf" },
+];
+
+const principalName = "Πρωτοπρ. Χρίστος Κυριακόπουλος";
 ---
 
-<>
-	<div class="relative w-full max-w-375 mx-auto flex flex-col items-stretch">
-		<header class="relative flex flex-col items-center gap-y-2 pt-2 pb-7 max-sm:pb-5 select-none">
-			<div class="flex items-center gap-4 max-sm:gap-2" aria-hidden="true">
-				<span class="h-px w-24 max-sm:w-10 bg-linear-to-r from-transparent to-red-900/50"></span>
-				<Icon name="diamond" class="text-[0.55rem] text-red-900/60" />
-				<span class="h-px w-24 max-sm:w-10 bg-linear-to-l from-transparent to-red-900/50"></span>
-			</div>
-			<h1
-				class="text-[3.2vw] max-sm:text-[1.85rem] max-3xs:text-2xl leading-tight text-center font-anaktoria font-bold text-red-900 drop-shadow-[0_2px_2px_rgba(127,29,29,0.16)]">
-				Διοικητικό Συμβούλιο
-			</h1>
-			<p class="text-lg max-sm:text-base text-center font-didact tracking-wide text-red-900/70">Σχολῆς Βυζαντινῆς καὶ Παραδοσιακῆς Μουσικῆς</p>
-			<div class="flex items-center gap-2 mt-1 text-red-900/40" aria-hidden="true">
-				<span class="h-px w-14 max-sm:w-8 bg-linear-to-r from-transparent to-red-900/40"></span>
-				<Icon name="diamond" class="text-[0.45rem]" />
-				<span class="h-px w-14 max-sm:w-8 bg-linear-to-l from-transparent to-red-900/40"></span>
-			</div>
-		</header>
-		<section
-			id="selectContainer"
-			role="tablist"
-			aria-label="Περιεχόμενα σελίδας"
-			data-selected="org"
-			class="group/select relative z-10 self-center w-full font-bold font-anaktoria flex flex-row justify-evenly max-sm:flex-wrap max-sm:justify-center border-x-2 border-t-2 border-red-900 rounded-t-2xl overflow-hidden bg-[linear-gradient(180deg,#fef2f2_0%,#fde8e8_100%)] shadow-xl shadow-red-900/20">
-			<span
-				class="pointer-events-none absolute top-0 inset-x-0 h-0.75 bg-linear-to-r from-transparent via-ivory-deep/70 to-transparent"
-				aria-hidden="true"></span>
-			<button
-				id="orgBtn"
-				type="button"
-				role="tab"
-				aria-selected="true"
-				aria-controls="orgContainer"
-				class="group/btn relative flex-1 max-sm:basis-full w-full p-4 flex flex-row items-center justify-center gap-3 text-3xl tracking-wide leading-snug text-red-900 transition-colors duration-300 ease-out 2xl:text-4xl max-sm:text-lg hover:bg-red-100 hover:text-red-950 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ivory-deep group-data-[selected='org']/select:bg-linear-to-b group-data-[selected='org']/select:from-red-900 group-data-[selected='org']/select:to-red-950 group-data-[selected='org']/select:text-white">
-				<span
-					class="grid place-items-center w-11 h-11 max-sm:w-9 max-sm:h-9 shrink-0 rounded-full border border-red-900/15 bg-red-900/10 text-red-900 text-xl max-sm:text-base transition-all duration-300 group-hover/btn:scale-105 group-data-[selected='org']/select:border-ivory/40 group-data-[selected='org']/select:bg-ivory-deep group-data-[selected='org']/select:text-red-950 group-data-[selected='org']/select:shadow-[0_0_14px_rgba(251,191,36,0.55)]">
-					<Icon name="users" />
-				</span>
-				<span class="transition-transform duration-300 group-hover/btn:-translate-y-1">Διοικητικό Συμβούλιο</span>
-				<span
-					class="absolute bottom-0 left-[22%] right-[22%] h-0.75 rounded-t-full bg-linear-to-r from-ivory-deep/0 via-ivory-deep to-ivory-deep/0 opacity-0 transition-opacity duration-300 group-data-[selected='org']/select:opacity-100"
-					aria-hidden="true"></span>
-			</button>
-			<button
-				id="principalBtn"
-				type="button"
-				role="tab"
-				aria-selected="false"
-				aria-controls="principalContainer"
-				class="group/btn relative flex-1 max-sm:basis-full w-full p-4 flex flex-row items-center justify-center gap-3 text-3xl tracking-wide leading-snug text-red-900 transition-colors duration-300 ease-out 2xl:text-4xl max-sm:text-lg hover:bg-red-100 hover:text-red-950 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ivory-deep group-data-[selected='principal']/select:bg-linear-to-b group-data-[selected='principal']/select:from-red-900 group-data-[selected='principal']/select:to-red-950 group-data-[selected='principal']/select:text-white">
-				<span
-					class="grid place-items-center w-11 h-11 max-sm:w-9 max-sm:h-9 shrink-0 rounded-full border border-red-900/15 bg-red-900/10 text-red-900 text-xl max-sm:text-base transition-all duration-300 group-hover/btn:scale-105 group-data-[selected='principal']/select:border-ivory/40 group-data-[selected='principal']/select:bg-ivory-deep group-data-[selected='principal']/select:text-red-950 group-data-[selected='principal']/select:shadow-[0_0_14px_rgba(251,191,36,0.55)]">
-					<Icon name="user-tie" />
-				</span>
-				<span class="transition-transform duration-300 group-hover/btn:-translate-y-1">Ο Διευθυντής</span>
-				<span
-					class="absolute bottom-0 left-[22%] right-[22%] h-0.75 rounded-t-full bg-linear-to-r from-ivory-deep/0 via-ivory-deep to-ivory-deep/0 opacity-0 transition-opacity duration-300 group-data-[selected='principal']/select:opacity-100"
-					aria-hidden="true"></span>
-			</button>
-		</section>
-		<section
-			id="principalContainer"
-			role="tabpanel"
-			aria-labelledby="principalBtn"
-			class="contentContainer hidden group relative h-max overflow-hidden rounded-b-2xl border-x-2 border-b-2 border-red-900 bg-[linear-gradient(135deg,#7f1d1d_0%,#450a0a_55%,#2b0606_100%)] shadow-2xl shadow-red-900/30 text-white">
-			<div class="relative z-10 flex flex-row gap-x-6 max-sm:gap-x-0 max-sm:gap-y-5 max-sm:flex-col">
-				<p
-					class="sm:hidden pt-4 text-2xl max-3xs:text-xl tracking-wide text-center font-anaktoria flex items-center justify-center gap-3 text-white drop-shadow-[-1px_1px_1px_rgba(0,0,0,0.3)]">
-					<Icon name="diamond" class="text-[0.35em] text-ivory-deep" />
-					Πρωτοπρ. Χρίστος Κυριακόπουλος
-					<Icon name="diamond" class="text-[0.35em] text-ivory-deep" />
-				</p>
-				<figure
-					class="group/fig flex shrink-0 flex-col items-center gap-y-3 px-6 py-8 max-sm:px-0 max-sm:pt-0 max-sm:pb-2 self-center sm:group-[:is(.unfold)]:sticky sm:top-[calc(var(--nav-h)+1rem)] sm:group-[:is(.unfold)]:self-start">
-					<div
-						class="rounded-2xl p-0.75 bg-linear-to-b from-ivory/90 via-ivory-deep/50 to-red-950/20 shadow-[0_12px_45px_-10px_rgba(0,0,0,0.75)] transition-shadow duration-500 group-hover/fig:shadow-[0_12px_55px_-8px_rgba(251,191,36,0.25)]">
-						<img
-							src={imgSrc + "Πρωτοπρ. Χρίστος Κυριακόπουλος.jpeg"}
-							alt="Φωτογραφία Διευθυντή"
-							width="350px"
-							class="w-87.5 max-w-full max-sm:w-62.5 object-cover rounded-[13px] transition-transform duration-500 group-hover/fig:scale-[1.03]"
-						/>
-						<span class="pointer-events-none absolute inset-0.75 rounded-[13px] ring-1 ring-inset ring-ivory/30" aria-hidden="true"></span>
-					</div>
-				</figure>
-				<div class="relative flex min-w-0 flex-1 flex-col gap-y-4 px-12 py-8 pb-10 max-sm:px-4">
-					<p
-						class="max-sm:hidden flex items-center justify-center gap-4 text-[2.5vw] tracking-wide text-center font-anaktoria text-white drop-shadow-[-1px_1px_1px_rgba(0,0,0,0.3)]">
-						<Icon name="diamond" class="text-[0.35em] text-ivory-deep" />
-						Πρωτοπρ. Χρίστος Κυριακόπουλος
-						<Icon name="diamond" class="text-[0.35em] text-ivory-deep" />
-					</p>
-					<p
-						class="text-2xl text-justify leading-relaxed max-sm:text-xl text-white first-letter:float-left first-letter:mr-2 first-letter:mb-4 first-letter:font-anaktoria first-letter:text-[2.7em] first-letter:text-ivory">
-						{principalText[0]}
-					</p>
-					<p class="text-2xl text-justify leading-relaxed max-sm:text-xl text-white max-sm:group-[:is(:not(.unfold))]:pb-20">
-						{principalText[1]}
-					</p>
-					<button
-						id="readMore"
-						type="button"
-						class="group/open absolute left-[50%] bottom-4 z-10 flex -translate-x-1/2 flex-row items-center gap-2 rounded-full border-2 border-ivory-deep/70 bg-red-950/85 px-6 py-2 text-2xl max-sm:text-xl font-didact font-bold text-white backdrop-blur-sm shadow-lg shadow-red-950/50 transition-all duration-300 hover:-translate-y-0.5 hover:border-ivory hover:bg-ivory-deep hover:text-red-950 hover:shadow-xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ivory">
-						<span class="group-[:is(.show)]/open:hidden max-3xs:text-lg">Διαβάστε περισσότερα</span>
-						<Icon name="chevron-down" class="group-[:is(.show)]/open:hidden readMore-bob text-lg max-3xs:text-base" />
-						<Icon name="chevron-up" class="hidden group-[:is(.show)]/open:flex text-xl max-3xs:text-lg" />
-					</button>
-					<div id="moreText" class="text-xl">
-						<div class="flex flex-col gap-y-4 pb-12">
-							<p class="text-2xl leading-relaxed max-sm:text-xl text-white text-justify">
-								{principalText[2]}
-							</p>
-							<p class="text-2xl leading-relaxed max-sm:text-xl text-white text-justify">
-								{principalText[3]}
-							</p>
-							<p class="text-2xl leading-relaxed max-sm:text-xl text-white text-justify">
-								{principalText[4]}
-							</p>
-							<p class="text-2xl leading-relaxed max-sm:text-xl text-white text-justify">
-								{principalText[5]}
-							</p>
-							<div class="flex w-[min(36ch,80%)] items-center gap-3 self-center pt-2 text-sm text-ivory-deep/70" aria-hidden="true">
-								<span class="h-px flex-1 bg-linear-to-r from-transparent to-ivory-deep/70"></span>
-								<Icon name="diamond" class="text-[0.7em]" />
-								<span class="h-px flex-1 bg-linear-to-l from-transparent to-ivory-deep/70"></span>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		</section>
-		<section
-			id="orgContainer"
-			role="tabpanel"
-			aria-labelledby="orgBtn"
-			class="contentContainer group relative h-max overflow-hidden rounded-b-2xl border-x-2 border-b-2 border-red-900 bg-[linear-gradient(135deg,#7f1d1d_0%,#450a0a_55%,#2b0606_100%)] shadow-2xl shadow-red-900/30 text-white">
-			<div class="relative z-10 w-full mx-auto max-w-350 flex flex-col items-center gap-6 px-8 py-10 max-sm:px-4 max-sm:py-7">
-				<div class="flex items-center gap-3 text-ivory-deep" aria-hidden="true">
-					<span class="h-px w-16 max-sm:w-8 bg-linear-to-r from-transparent to-ivory-deep/70"></span>
-					<Icon name="diamond" class="text-[0.55rem]" />
-					<span class="h-px w-16 max-sm:w-8 bg-linear-to-l from-transparent to-ivory-deep/70"></span>
-				</div>
-				<div class="flex flex-col items-center gap-y-1.5">
-					<h2
-						class="text-[2.4vw] max-sm:text-3xl max-3xs:text-xl tracking-wide text-center font-anaktoria text-white drop-shadow-[-1px_1px_1px_rgba(0,0,0,0.3)]">
-						Διοικοῦσα &thinsp;Ἐπιτροπὴ
-					</h2>
-					<p class="text-lg max-sm:text-base text-ivory/85 font-didact tracking-wide">τῆς Σχολῆς Βυζαντινῆς καὶ Παραδοσιακῆς Μουσικῆς</p>
-				</div>
-				<div class="grid w-full max-w-287.5 grid-cols-1 md:grid-cols-3 gap-4 mt-1">
-					<div
-						class="group/member relative flex flex-col items-center gap-4 rounded-2xl border border-ivory-deep/25 bg-[linear-gradient(180deg,rgba(127,29,29,0.5),rgba(69,10,10,0.3))] p-6 pt-7 shadow-lg shadow-red-950/40 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-ivory/60 hover:shadow-2xl hover:shadow-red-950/30">
-						<span class="absolute top-3 right-4 text-sm font-anaktoria text-ivory/60" aria-hidden="true">Α΄</span>
-						<span
-							class="grid place-items-center w-16 h-16 rounded-full bg-linear-to-b from-ivory to-ivory-deep text-red-950 text-2xl shadow-lg shadow-red-950/40 ring-4 ring-ivory-deep/15 transition-transform duration-300 group-hover/member:scale-110">
-							<Icon name="user-tie" />
-						</span>
-						<div class="flex flex-col items-center gap-1 text-center">
-							<span class="text-xs font-bold uppercase tracking-[0.28em] text-ivory">Πρόεδρος</span>
-							<h3 class="text-2xl max-sm:text-xl font-anaktoria text-white">Αἰδεσ/τος Πρωτοπρεσβύτερος Σωτήριος Ἀλεβιζάκης</h3>
-						</div>
-					</div>
-					<div
-						class="group/member relative flex flex-col items-center gap-4 rounded-2xl border border-ivory-deep/25 bg-[linear-gradient(180deg,rgba(127,29,29,0.5),rgba(69,10,10,0.3))] p-6 pt-7 shadow-lg shadow-red-950/40 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-ivory/60 hover:shadow-2xl hover:shadow-red-950/30">
-						<span class="absolute top-3 right-4 text-sm font-anaktoria text-ivory/60" aria-hidden="true">Β΄</span>
-						<span
-							class="grid place-items-center w-16 h-16 rounded-full bg-linear-to-b from-ivory to-ivory-deep text-red-950 text-2xl shadow-lg shadow-red-950/40 ring-4 ring-ivory-deep/15 transition-transform duration-300 group-hover/member:scale-110">
-							<Icon name="scroll" />
-						</span>
-						<div class="flex flex-col items-center gap-1 text-center">
-							<span class="text-xs font-bold uppercase tracking-[0.28em] text-ivory">Γραμματέας</span>
-							<h3 class="text-2xl max-sm:text-xl font-anaktoria text-white">Βενέδικτος Γαρουφαλῆς</h3>
-							<p class="text-base leading-relaxed text-red-100/85">Λαμπαδάριος τοῦ Ἱ.Ν. Μετ/σεως Σωτῆρος</p>
-						</div>
-					</div>
-					<div
-						class="group/member relative flex flex-col items-center gap-4 rounded-2xl border border-ivory-deep/25 bg-[linear-gradient(180deg,rgba(127,29,29,0.5),rgba(69,10,10,0.3))] p-6 pt-7 shadow-lg shadow-red-950/40 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-ivory/60 hover:shadow-2xl hover:shadow-red-950/30">
-						<span class="absolute top-3 right-4 text-sm font-anaktoria text-ivory/60" aria-hidden="true">Γ΄</span>
-						<span
-							class="grid place-items-center w-16 h-16 rounded-full bg-linear-to-b from-ivory to-ivory-deep text-red-950 text-2xl shadow-lg shadow-red-950/40 ring-4 ring-ivory-deep/15 transition-transform duration-300 group-hover/member:scale-110">
-							<Icon name="coins" />
-						</span>
-						<div class="flex flex-col items-center gap-1 text-center">
-							<span class="text-xs font-bold uppercase tracking-[0.28em] text-ivory">Ταμίας</span>
-							<h3 class="text-2xl max-sm:text-xl font-anaktoria text-white">Κωνσταντῖνος Μαυρογόνατος</h3>
-							<p class="text-base leading-relaxed text-red-100/85">Ἀντιπρόεδρος τοῦ Ἐκκλησιαστικοῦ Συμβουλίου Ἱ.Ν. Μετ/σεως Σωτῆρος</p>
-						</div>
-					</div>
-				</div>
-				<div class="flex w-full max-w-287.5 flex-col items-center gap-5 mt-4">
-					<div class="flex items-center gap-3 text-ivory-deep" aria-hidden="true">
-						<span class="h-px w-16 max-sm:w-8 bg-linear-to-r from-transparent to-ivory-deep/70"></span>
-						<Icon name="diamond" class="text-[0.55rem]" />
-						<span class="h-px w-16 max-sm:w-8 bg-linear-to-l from-transparent to-ivory-deep/70"></span>
-					</div>
-					<h2 class="text-3xl max-sm:text-2xl text-center font-anaktoria text-white">Σχετικὰ ἔγγραφα</h2>
-					<div class="grid w-full grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3.5">
-						<a
-							target="_blank"
-							rel="noopener noreferrer"
-							href="/fek-byzantini.pdf"
-							class="group/doc flex items-center gap-4 rounded-xl border border-ivory-deep/25 bg-red-950/45 px-5 py-4 text-left shadow-md shadow-red-950/40 transition-all duration-300 hover:-translate-y-0.5 hover:border-ivory/70 hover:bg-ivory-deep hover:shadow-xl hover:shadow-ivory-deep/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ivory">
-							<span
-								class="grid place-items-center w-11 h-11 shrink-0 rounded-lg bg-linear-to-b from-ivory to-ivory-deep text-red-950 shadow-sm shadow-red-950/30 transition-colors duration-300 group-hover/doc:from-red-950 group-hover/doc:to-red-900 group-hover/doc:text-ivory">
-								<Icon name="file-pdf" class="text-lg" />
-							</span>
-							<span class="flex-1 text-lg font-bold text-red-50 transition-colors duration-300 group-hover/doc:text-red-950"
-								>ΦΕΚ Βυζαντινής Μουσικής</span
-							>
-							<span
-								class="rounded border border-ivory-deep/40 px-1.5 py-0.5 text-[0.6rem] font-black tracking-widest text-ivory transition-colors duration-300 group-hover/doc:border-red-900/30 group-hover/doc:text-red-950"
-								>PDF</span
-							>
-							<Icon
-								name="arrow-right"
-								class="text-ivory/70 transition-all duration-300 group-hover/doc:translate-x-0 group-hover/doc:text-red-950"
-							/>
-						</a>
-						<a
-							target="_blank"
-							rel="noopener noreferrer"
-							href="/fek-paradosiaki.pdf"
-							class="group/doc flex items-center gap-4 rounded-xl border border-ivory-deep/25 bg-red-950/45 px-5 py-4 text-left shadow-md shadow-red-950/40 transition-all duration-300 hover:-translate-y-0.5 hover:border-ivory/70 hover:bg-ivory-deep hover:shadow-xl hover:shadow-ivory-deep/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ivory">
-							<span
-								class="grid place-items-center w-11 h-11 shrink-0 rounded-lg bg-linear-to-b from-ivory to-ivory-deep text-red-950 shadow-sm shadow-red-950/30 transition-colors duration-300 group-hover/doc:from-red-950 group-hover/doc:to-red-900 group-hover/doc:text-ivory">
-								<Icon name="file-pdf" class="text-lg" />
-							</span>
-							<span class="flex-1 text-lg font-bold text-red-50 transition-colors duration-300 group-hover/doc:text-red-950"
-								>ΦΕΚ Παραδοσιακής Μουσικής</span
-							>
-							<span
-								class="rounded border border-ivory-deep/40 px-1.5 py-0.5 text-[0.6rem] font-black tracking-widest text-ivory transition-colors duration-300 group-hover/doc:border-red-900/30 group-hover/doc:text-red-950"
-								>PDF</span
-							>
-							<Icon
-								name="arrow-right"
-								class="text-ivory/70 transition-all duration-300 group-hover/doc:translate-x-0 group-hover/doc:text-red-950"
-							/>
-						</a>
-						<a
-							target="_blank"
-							rel="noopener noreferrer"
-							href="/praktiko_dioik_epitroph.pdf"
-							class="group/doc flex items-center gap-4 rounded-xl border border-ivory-deep/25 bg-red-950/45 px-5 py-4 text-left shadow-md shadow-red-950/40 transition-all duration-300 hover:-translate-y-0.5 hover:border-ivory/70 hover:bg-ivory-deep hover:shadow-xl hover:shadow-ivory-deep/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ivory">
-							<span
-								class="grid place-items-center w-11 h-11 shrink-0 rounded-lg bg-linear-to-b from-ivory to-ivory-deep text-red-950 shadow-sm shadow-red-950/30 transition-colors duration-300 group-hover/doc:from-red-950 group-hover/doc:to-red-900 group-hover/doc:text-ivory">
-								<Icon name="file-pdf" class="text-lg" />
-							</span>
-							<span class="flex-1 text-lg font-bold text-red-50 transition-colors duration-300 group-hover/doc:text-red-950"
-								>Ορισμός Διοικούσας Επιτροπής της Σχολής</span
-							>
-							<span
-								class="rounded border border-ivory-deep/40 px-1.5 py-0.5 text-[0.6rem] font-black tracking-widest text-ivory transition-colors duration-300 group-hover/doc:border-red-900/30 group-hover/doc:text-red-950"
-								>PDF</span
-							>
-							<Icon
-								name="arrow-right"
-								class="text-ivory/70 transition-all duration-300 group-hover/doc:translate-x-0 group-hover/doc:text-red-950"
-							/>
-						</a>
-						<a
-							target="_blank"
-							rel="noopener noreferrer"
-							href="/praktiko_peri_idrysews.pdf"
-							class="group/doc flex items-center gap-4 rounded-xl border border-ivory-deep/25 bg-red-950/45 px-5 py-4 text-left shadow-md shadow-red-950/40 transition-all duration-300 hover:-translate-y-0.5 hover:border-ivory/70 hover:bg-ivory-deep hover:shadow-xl hover:shadow-ivory-deep/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ivory">
-							<span
-								class="grid place-items-center w-11 h-11 shrink-0 rounded-lg bg-linear-to-b from-ivory to-ivory-deep text-red-950 shadow-sm shadow-red-950/30 transition-colors duration-300 group-hover/doc:from-red-950 group-hover/doc:to-red-900 group-hover/doc:text-ivory">
-								<Icon name="file-pdf" class="text-lg" />
-							</span>
-							<span class="flex-1 text-lg font-bold text-red-50 transition-colors duration-300 group-hover/doc:text-red-950"
-								>Ίδρυση της Σχολής Βυζαντινής Μουσικής</span
-							>
-							<span
-								class="rounded border border-ivory-deep/40 px-1.5 py-0.5 text-[0.6rem] font-black tracking-widest text-ivory transition-colors duration-300 group-hover/doc:border-red-900/30 group-hover/doc:text-red-950"
-								>PDF</span
-							>
-							<Icon
-								name="arrow-right"
-								class="text-ivory/70 transition-all duration-300 group-hover/doc:translate-x-0 group-hover/doc:text-red-950"
-							/>
-						</a>
-						<a
-							target="_blank"
-							rel="noopener noreferrer"
-							href="/egkrisis.pdf"
-							class="group/doc flex items-center gap-4 rounded-xl border border-ivory-deep/25 bg-red-950/45 px-5 py-4 text-left shadow-md shadow-red-950/40 transition-all duration-300 hover:-translate-y-0.5 hover:border-ivory/70 hover:bg-ivory-deep hover:shadow-xl hover:shadow-ivory-deep/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ivory">
-							<span
-								class="grid place-items-center w-11 h-11 shrink-0 rounded-lg bg-linear-to-b from-ivory to-ivory-deep text-red-950 shadow-sm shadow-red-950/30 transition-colors duration-300 group-hover/doc:from-red-950 group-hover/doc:to-red-900 group-hover/doc:text-ivory">
-								<Icon name="file-pdf" class="text-lg" />
-							</span>
-							<span class="flex-1 text-lg font-bold text-red-50 transition-colors duration-300 group-hover/doc:text-red-950"
-								>Έγκριση ιδρύσεως και λειτουργίας της Σχολής</span
-							>
-							<span
-								class="rounded border border-ivory-deep/40 px-1.5 py-0.5 text-[0.6rem] font-black tracking-widest text-ivory transition-colors duration-300 group-hover/doc:border-red-900/30 group-hover/doc:text-red-950"
-								>PDF</span
-							>
-							<Icon
-								name="arrow-right"
-								class="text-ivory/70 transition-all duration-300 group-hover/doc:translate-x-0 group-hover/doc:text-red-950"
-							/>
-						</a>
-					</div>
-					<div class="flex items-center gap-2 pt-4 text-ivory-deep/50" aria-hidden="true">
-						<span class="h-px w-14 max-sm:w-8 bg-linear-to-r from-transparent to-ivory-deep/50"></span>
-						<Icon name="diamond" class="text-[0.45rem]" />
-						<span class="h-px w-14 max-sm:w-8 bg-linear-to-l from-transparent to-ivory-deep/50"></span>
-					</div>
-				</div>
-			</div>
-		</section>
-	</div>
-	<style is:inline>
-		.remove {
-			opacity: 1;
-			animation: fadeOut 0.3s ease-in-out forwards;
-		}
-		.open {
-			opacity: 0.01;
-			animation: fadeIn 0.6s ease-in-out forwards;
-		}
+<div class="w-full max-w-300 mx-auto flex flex-col gap-y-14 max-sm:gap-y-10 text-red-950">
+	<header class="flex flex-col items-center gap-y-2 pt-2 select-none">
+		<Ornament />
+		<h1
+			class="text-5xl max-sm:text-[1.85rem] max-3xs:text-2xl leading-tight text-center font-anaktoria font-bold text-red-900 drop-shadow-[0_2px_2px_rgba(127,29,29,0.16)]">
+			Διοίκηση τῆς Σχολῆς
+		</h1>
+		<p class="max-w-[60ch] text-lg max-sm:text-base text-center tracking-wide text-red-900/75">
+			Σχολὴ Βυζαντινῆς καὶ Παραδοσιακῆς Μουσικῆς τοῦ Ἱ.Ν. Μεταμορφώσεως τοῦ Σωτῆρος, Ἱ. Μητρόπολις Κηφισίας, Ἀμαρουσίου, Ὠρωποῦ καὶ Μαραθῶνος
+		</p>
+	</header>
 
-		.contentContainer::before {
-			content: "";
-			position: absolute;
-			inset: 0;
-			z-index: 0;
-			pointer-events: none;
-			background:
-				radial-gradient(140% 80% at 50% 0%, rgb(251 191 36 / 0.08), transparent 60%), radial-gradient(rgb(255 209 102 / 0.04) 1px, transparent 1.4px);
-			background-size:
-				100% 100%,
-				26px 26px;
-		}
-
-		.readMore-bob {
-			animation: readMoreBob 1.8s ease-in-out infinite;
-		}
-		#readMore:is(.open) {
-			transform: translate(var(--tw-translate-x, -50%), 12%);
-			opacity: 0.92;
-		}
-		#readMore:is(.open):hover > .icon {
-			color: rgb(127, 29, 29);
-		}
-		@keyframes readMoreBob {
-			0%,
-			100% {
-				transform: translateY(0);
+	<section id="org" aria-labelledby="org-title" class="section-anchor flex flex-col items-center gap-y-6">
+		<SectionTitle id="org-title" icon="users">Διοικοῦσα Ἐπιτροπή</SectionTitle>
+		<ul class="grid w-full grid-cols-1 md:grid-cols-3 gap-4">
+			{
+				committee.map((member) => (
+					<li class="panel relative flex flex-col items-center gap-4 rounded-2xl border border-red-900 p-6 pt-7 text-center text-white shadow-xl shadow-red-900/25">
+						<span class="relative grid place-items-center w-16 h-16 rounded-full bg-linear-to-b from-ivory to-ivory-deep text-red-950 text-2xl shadow-lg shadow-red-950/40 ring-4 ring-ivory-deep/15">
+							<Icon name={member.icon} />
+						</span>
+						<div class="relative flex flex-col items-center gap-1">
+							<span class="text-xs font-bold uppercase tracking-[0.28em] text-ivory">{member.role}</span>
+							<h3 class="text-2xl max-sm:text-xl font-anaktoria text-white">{member.name}</h3>
+							{member.detail && <p class="text-base leading-relaxed text-red-100/85">{member.detail}</p>}
+						</div>
+					</li>
+				))
 			}
-			50% {
-				transform: translateY(3px);
+		</ul>
+	</section>
+
+	<section id="principal" aria-labelledby="principal-title" class="section-anchor flex flex-col items-center gap-y-6">
+		<SectionTitle id="principal-title" icon="user-tie">Ὁ Διευθυντής</SectionTitle>
+		<article
+			class="w-full grid grid-cols-[auto_minmax(0,1fr)] max-md:grid-cols-1 gap-x-10 gap-y-6 rounded-2xl border border-red-900/15 bg-white/70 p-10 max-md:p-6 max-sm:px-4 shadow-lg shadow-red-900/10">
+			<figure class="flex flex-col items-center gap-y-3 md:sticky md:top-[calc(var(--nav-h)+1.5rem)] md:self-start">
+				<div class="rounded-2xl p-0.75 bg-linear-to-b from-red-900 via-red-900/60 to-ivory-deep shadow-[0_12px_35px_-12px_rgba(69,10,10,0.6)]">
+					<img
+						src={imgSrc + "Πρωτοπρ. Χρίστος Κυριακόπουλος.jpeg"}
+						alt={principalName}
+						width="300"
+						loading="lazy"
+						class="block w-75 max-w-full max-sm:w-56 object-cover rounded-[13px]"
+					/>
+				</div>
+				<figcaption class="flex flex-col items-center gap-0.5 text-center">
+					<span class="text-2xl font-anaktoria text-red-900">{principalName}</span>
+					<span class="text-sm uppercase tracking-[0.2em] text-red-900/65">Διευθυντής τῆς Σχολῆς</span>
+				</figcaption>
+			</figure>
+			<div class="flex max-w-[70ch] flex-col gap-y-4 text-lg leading-relaxed max-sm:text-base text-red-950/90">
+				{
+					principalText.map((paragraph, i) => (
+						<p
+							class:list={[
+								"text-pretty",
+								i === 0 &&
+									"first-letter:float-left first-letter:mr-2 first-letter:font-anaktoria first-letter:text-[3.2em] first-letter:leading-[0.85] first-letter:text-red-900",
+								i === principalText.length - 1 && "border-l-4 border-red-900/30 pl-4 italic",
+							]}>
+							{paragraph}
+						</p>
+					))
+				}
+			</div>
+		</article>
+	</section>
+
+	<section id="documents" aria-labelledby="documents-title" class="section-anchor flex flex-col items-center gap-y-6 pb-6">
+		<SectionTitle id="documents-title" icon="file-text">Θεσμικὰ ἔγγραφα</SectionTitle>
+		<ul class="grid w-full grid-cols-1 md:grid-cols-2 gap-3">
+			{
+				documents.map((doc) => (
+					<li>
+						<a
+							target="_blank"
+							rel="noopener noreferrer"
+							href={doc.href}
+							class="group/doc flex h-full items-center gap-4 rounded-xl border border-red-900/15 bg-white/70 px-5 py-4 shadow-sm shadow-red-900/10 transition-all duration-300 hover:-translate-y-0.5 hover:border-red-900/50 hover:shadow-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-red-900">
+							<span class="grid place-items-center w-11 h-11 shrink-0 rounded-lg bg-red-900 text-ivory transition-colors duration-300 group-hover/doc:bg-red-950">
+								<Icon name="file-pdf" class="text-lg" />
+							</span>
+							<span class="flex-1 text-lg max-sm:text-base font-bold text-red-950">{doc.title}</span>
+							<span class="rounded border border-red-900/30 px-1.5 py-0.5 text-[0.6rem] font-black tracking-widest text-red-900">PDF</span>
+							<Icon name="external-link" class="text-red-900/60 transition-colors duration-300 group-hover/doc:text-red-900" />
+						</a>
+					</li>
+				))
 			}
-		}
+		</ul>
+	</section>
+</div>
 
-		#moreText {
-			display: grid;
-			grid-template-rows: 0fr;
-			opacity: 0;
-			transition:
-				grid-template-rows 0.55s cubic-bezier(0.4, 0, 0.2, 1),
-				opacity 0.4s ease;
-		}
-		#moreText > div {
-			overflow: hidden;
-			min-height: 0;
-		}
-		#moreText > div > * {
-			opacity: 0;
-			transform: translateY(12px);
-			transition:
-				opacity 0.45s ease,
-				transform 0.45s ease;
-		}
-		#moreText.expanded {
-			grid-template-rows: 1fr;
-			opacity: 1;
-		}
-		#moreText.expanded > div > * {
-			opacity: 1;
-			transform: translateY(0);
-		}
-		#moreText.expanded > div > *:nth-child(1) {
-			transition-delay: 100ms;
-		}
-		#moreText.expanded > div > *:nth-child(2) {
-			transition-delay: 160ms;
-		}
-		#moreText.expanded > div > *:nth-child(3) {
-			transition-delay: 220ms;
-		}
-		#moreText.expanded > div > *:nth-child(4) {
-			transition-delay: 280ms;
-		}
-		#moreText.expanded > div > *:nth-child(5) {
-			transition-delay: 360ms;
-		}
-
-		#sxoli {
-			color: white;
-		}
-	</style>
-</>
-<script>
-	import { onElementMount, swapElementsWithFade } from "@utilities/dom";
-	onElementMount("#readMore", () => {
-		const btn = document.querySelector("#readMore") as HTMLButtonElement;
-		const principalContainer = document.querySelector("#principalContainer") as HTMLDivElement;
-		btn.addEventListener("click", () => {
-			principalContainer.classList.toggle("unfold");
-			btn.classList.toggle("show");
-			const moreText = document.querySelector("#moreText") as HTMLDivElement;
-			moreText.classList.toggle("expanded");
-			moreText.setAttribute("aria-hidden", String(!btn.classList.contains("show")));
-			if (!btn.classList.contains("show")) document.querySelector("#sxoli")?.scrollIntoView({ behavior: "smooth", block: "start" });
-		});
-	});
-	onElementMount("#principalContainer", () => {
-		const container = document.querySelector("#principalContainer") as HTMLDivElement;
-		container.classList.add("open");
-		setTimeout(() => {
-			container.classList.remove("open");
-		}, 500);
-	});
-	const btns = ["principal", "org"];
-	btns.forEach((btnName) => {
-		onElementMount(`#${btnName}Btn`, () => {
-			const selectContainer = document.querySelector("#selectContainer") as HTMLDivElement;
-			const btn = document.querySelector(`#${btnName}Btn`) as HTMLButtonElement;
-			const container = document.querySelector(`#${btnName}Container`) as HTMLDivElement;
-			btn.addEventListener("click", () => {
-				const prevContainer = document.querySelector(".contentContainer:is(:not(.hidden))") as HTMLDivElement;
-				selectContainer.dataset.selected = btnName;
-				selectContainer.querySelectorAll<HTMLButtonElement>("[role='tab']").forEach((tab) => tab.setAttribute("aria-selected", String(tab === btn)));
-				swapElementsWithFade(prevContainer, container);
-			});
-		});
-	});
-	const hash = window.location.hash.slice(1);
-	if (btns.includes(hash)) {
-		onElementMount("#sxoli", () => {
-			setTimeout(() => {
-				const btn = document.querySelector(`#${hash}Btn`) as HTMLDivElement;
-				btn.click();
-			}, 200);
-		});
+<style>
+	.section-anchor {
+		scroll-margin-top: calc(var(--nav-h, 4rem) + 1rem);
 	}
-</script>
+	.panel {
+		background: linear-gradient(135deg, #7f1d1d 0%, #450a0a 55%, #2b0606 100%);
+	}
+	.panel::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		pointer-events: none;
+		background:
+			radial-gradient(140% 80% at 50% 0%, rgb(251 191 36 / 0.08), transparent 60%), radial-gradient(rgb(255 209 102 / 0.04) 1px, transparent 1.4px);
+		background-size:
+			100% 100%,
+			26px 26px;
+	}
+</style>
