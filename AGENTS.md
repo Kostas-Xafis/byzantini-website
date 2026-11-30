@@ -406,6 +406,38 @@ The person data that used to live on `registrations` is split into two tables
 - Release: apply 0013 remotely, `templates:build --prod`, deploy the emails worker (for `replyTo`; an older worker
   ignores it and replies go to the school's sender), then the site.
 
+## Δελτία Υποψηφίων (exam candidate sheets)
+
+- The «Δελτίον Υποψηφίου» the principal signs for every candidate of the June Πτυχιακές / Διπλωματικές exams (one A4
+  page each), replacing the Word files he wrote by hand. Admin page «Δελτία Υποψηφίων» (`/admin/exam-sheets`, every
+  admin, `src/components/admin/examSheets/`); migration 0015; routes `ExamSheets.*` (`lib/api/routes/examSheets.ts`).
+- **Candidates** are the pupils in the exam year's final class (`FINAL_CLASS`: Ε' Έτος / Β' Ανωτέρα for Πτυχιακές,
+  Β' Έτος Διπλώματος / Β' Διπλώματος for Διπλωματικές); one sheet per pupil and department: Βυζαντινή (instrument 0)
+  or each traditional instrument (and the singing), so a pupil with two instruments has two sheets.
+- **The sheet is computed** from the register every time (`buildSheet` in `lib/examSheets/build.ts`, client-safe, unit
+  tested): the year table (every year of that department up to the exam year, repeats included; Διπλωματικές only the
+  diploma years), the narrative («Ἐνεγράφη …» / «Κατετάγη …» with that year's ministry decision / «Μετεγγράφη ἐκ …»,
+  gendered «περατώσας/περατώσασα» with the gender guessed from the first name), the grades (default «Ἄριστα 10»), the
+  teacher of the exam year as signer. Fixed text in `lib/examSheets/text.ts` (polytonic, copied from the principal's
+  sheets). Names go through `toPolytonic` (`lib/examSheets/polytonic.ts`, best effort, tested on the 2026 names).
+  `warnings` list what to check (missing decision, transfer school, capitals in a name, …).
+- **Edits are overrides**: `exam_sheets.overrides` holds only the fields that differ from the computed sheet (`diffSheet`
+  / `mergeSheet`), so the untouched fields follow the register; an empty save deletes the row («Επαναφορά»). Nobody sits
+  the exam by default (`included: false`): the secretariat ticks candidates one by one or with «Όλοι» per department
+  (`ExamSheets.setIncluded`, one request for many sheets, keeps their other edits).
+- `exam_sheet_settings` (key/value): `decision:<school year>` (ministry decision of the κατατακτήριες, edited in the
+  page), `batch:<year>:<kind>:<department>` (Αριθμ. Πρωτ., date, exam month: one per department), `director_teacher_id`.
+- **Signatures**: `teachers.signature` (R2 key under `signatures/`, **not** a public prefix: `ExamSheets.signature`
+  streams it to signed-in admins only) and `teachers.signature_name` (the printed name, polytonic with the title). Upload,
+  delete, names and the principal need the `signatures` permission (sysadmin + owner). Bulk load from a folder of PNGs +
+  `signatures.json`: `bun scripts/examSignatures.ts <folder>` (dry run; `--apply`; `--remote` for production). The scans
+  are personal data: never in the repository (`deltia-mathiton/` is gitignored).
+- **Printing**: `/admin/exam-sheets/print?year=&kind=&keys=` (`src/pages/admin/exam-sheets/print.astro`, same session
+  gate) renders the sheets (`ExamSheetPaper`, A4 in mm, Noto Serif from Google Fonts for polytonic, header in Anaktoria)
+  and opens the print dialog once fonts and signatures are loaded («Αποθήκευση ως PDF» gives the PDF); `&preview=1`
+  skips the dialog. `fitToPage` lowers the body text (11.5 → 9 pt) until a page fits; the editor warns when even that
+  is not enough.
+
 ## Admin authentication (sign-in, sessions, providers)
 
 Migration `0008_auth_identities_sessions.sql`; code in `lib/auth/` (server-only

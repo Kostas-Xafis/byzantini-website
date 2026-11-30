@@ -35,6 +35,14 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"Teachers.fileDelete": "Διαγραφή αρχείου καθηγητή",
 	"Teachers.delete": "Διαγραφή καθηγητών",
 	"Teachers.markFormer": "Ορισμός καθηγητών ως πρώην",
+	"ExamSheets.save": "Επεξεργασία δελτίου υποψηφίου",
+	"ExamSheets.setIncluded": "Επιλογή υποψηφίων εξετάσεων",
+	"ExamSheets.saveBatch": "Στοιχεία πρωτοκόλλου δελτίων υποψηφίων",
+	"ExamSheets.saveDecisions": "Υπουργικές αποφάσεις κατατακτηρίων",
+	"ExamSheets.uploadSignature": "Ανέβασμα υπογραφής καθηγητή",
+	"ExamSheets.deleteSignature": "Διαγραφή υπογραφής καθηγητή",
+	"ExamSheets.saveSigner": "Όνομα υπογραφής καθηγητή",
+	"ExamSheets.saveDirector": "Ορισμός Διευθυντή στα δελτία",
 	"Instruments.post": "Νέο όργανο",
 	"Instruments.delete": "Διαγραφή οργάνων",
 
@@ -84,6 +92,7 @@ export const ACTIVITY_GROUPS: Record<string, string> = {
 	Errors: "Σφάλματα",
 	GoogleContacts: "Επαφές Google",
 	InterestDeclarations: "Δηλώσεις ενδιαφέροντος",
+	ExamSheets: "Δελτία υποψηφίων",
 };
 
 /** Endpoint groups behind one category name (e.g. «Βιβλία» → Books, Wholesalers). */

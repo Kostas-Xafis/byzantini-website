@@ -1,0 +1,322 @@
+import { z } from "astro/zod";
+import {
+	z_BlobUpload,
+	z_ExamDecisions,
+	z_ExamKind,
+	z_ExamSheetBatchSave,
+	z_ExamSheetsIncluded,
+	z_ExamSheetSave,
+	z_ExamSheetsList,
+	type z_ExamSheetBatch,
+	type z_ExamSheetEntry,
+	type z_ExamSheetSigner,
+} from "@lib/api/schemas";
+import { Bucket } from "@lib/bucket";
+import { extensionOfType } from "@lib/bucket/fileNames";
+import { MAX_UPLOAD_BYTES } from "@lib/bucket/publicFiles";
+import {
+	buildSheet,
+	defaultExamMonth,
+	departmentKey,
+	FINAL_CLASS,
+	sheetKey,
+	type BuildEnrollment,
+	type BuildPupil,
+	type ExamKind,
+	type SheetOverrides,
+} from "@lib/examSheets/build";
+import { executeQuery } from "@lib/utils.server";
+import { APIError } from "./APIError";
+import { APIServer, handlerResult, HTTP } from "./APIServer";
+import { authenticateMiddleware, requirePermission } from "./middleware/authenticate";
+
+/**
+ * «Δελτία Υποψηφίων» (migration 0015, lib/examSheets): the candidate sheets of the Πτυχιακές / Διπλωματικές exams.
+ *
+ * - `list` computes every candidate's sheet from the register (pupils in this year's final class: Ε' Έτος /
+ *   Β' Ανωτέρα, or the diploma's Β' year) and returns it with the secretariat's stored edits (`exam_sheets`), the
+ *   department batches (protocol number, date), the teachers' signature state and the principal. Every admin.
+ * - `save` stores one sheet's edits (only the fields that differ from the register; none = the row is deleted).
+ * - The teachers' scanned signatures live in R2 under `signatures/` — NOT a public prefix (lib/bucket/publicFiles.ts),
+ *   so the public catch-all never serves them; `signature` streams one to a signed-in admin. Uploading, removing,
+ *   the printed name and the principal are `signatures` (owner + sysadmin).
+ */
+
+const SIGNATURE_PREFIX = "signatures/";
+const SIGNATURE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+const settingKey = {
+	director: "director_teacher_id",
+	decision: (year: string) => `decision:${year}`,
+	batch: (year: string, kind: ExamKind, department: string) => `batch:${year}:${kind}:${department}`,
+};
+
+/** Βυζαντινή rows have instrument 0; a traditional final-class row counts when it is an instrument or the singing. */
+const CANDIDATE_ROWS = `
+	SELECT e.pupil_id, e.class_id, CASE WHEN e.class_id = 0 THEN 0 ELSE e.instrument_id END AS instrument_id
+	FROM pupil_enrollments e LEFT JOIN instruments i ON i.id = e.instrument_id
+	WHERE e.registration_year = ?
+	  AND ((e.class_id = 0 AND e.class_year = ?) OR (e.class_id = 1 AND e.class_year = ? AND (i.isInstrument = 1 OR i.name LIKE '%Τραγούδι%')))`;
+
+type Signer = z.infer<typeof z_ExamSheetSigner>;
+
+async function loadSigners(): Promise<Signer[]> {
+	const rows = await executeQuery<Omit<Signer, "former"> & { former: number }>(
+		"SELECT id, fullname, gender, signature_name, signature, former FROM teachers ORDER BY fullname",
+	);
+	return rows.map((t) => ({ ...t, gender: t.gender === "F" ? "F" : "M", former: !!t.former }));
+}
+
+async function loadSettings(): Promise<Map<string, string>> {
+	const rows = await executeQuery<{ key: string; value: string }>("SELECT key, value FROM exam_sheet_settings");
+	return new Map(rows.map((r) => [r.key, r.value]));
+}
+
+const directorOf = (settings: Map<string, string>) => {
+	const id = Number(settings.get(settingKey.director));
+	return Number.isInteger(id) && id > 0 ? id : null;
+};
+
+async function putSetting(key: string, value: string) {
+	await executeQuery("INSERT INTO exam_sheet_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, value]);
+}
+
+async function teacherOr404(id: number) {
+	const [teacher] = await executeQuery<{ id: number; signature: string }>("SELECT id, signature FROM teachers WHERE id = ?", [id]);
+	if (!teacher) throw APIError.notFound("Ο καθηγητής δεν βρέθηκε");
+	return teacher;
+}
+
+export const examSheetsRoutes = {
+	list: new APIServer(
+		{ method: "GET", path: "/exam-sheets/list/[year:string]/[kind:string]", responseSchema: z_ExamSheetsList },
+		[authenticateMiddleware],
+		({ params }) =>
+			handlerResult(async () => {
+				const kind = z_ExamKind.safeParse(params.kind);
+				if (!kind.success || !/^\d{4}-\d{4}$/.test(params.year)) throw APIError.badRequest("Μη έγκυρο σχολικό έτος ή είδος εξετάσεων");
+				const year = params.year;
+				const finals = FINAL_CLASS[kind.data];
+				const candidateArgs = [year, finals[0], finals[1]];
+
+				const [candidates, pupils, enrollments, instruments, stored, settings, signers] = await Promise.all([
+					executeQuery<{ pupil_id: number; class_id: 0 | 1; instrument_id: number }>(CANDIDATE_ROWS, candidateArgs),
+					executeQuery<BuildPupil & { id: number }>(
+						`SELECT id, first_name, last_name, fathers_name, birth_date, am, orphan_code, transfer_year, transfer_from
+						 FROM pupils WHERE id IN (SELECT pupil_id FROM (${CANDIDATE_ROWS}))`,
+						candidateArgs,
+					),
+					executeQuery<BuildEnrollment & { pupil_id: number }>(
+						`SELECT pupil_id, registration_year, class_id, class_year, instrument_id, teacher_id, evaluation
+						 FROM pupil_enrollments WHERE pupil_id IN (SELECT pupil_id FROM (${CANDIDATE_ROWS}))`,
+						candidateArgs,
+					),
+					executeQuery<{ id: number; name: string }>("SELECT id, name FROM instruments"),
+					executeQuery<{ pupil_id: number; instrument_id: number; overrides: string }>(
+						"SELECT pupil_id, instrument_id, overrides FROM exam_sheets WHERE school_year = ? AND kind = ?",
+						[year, kind.data],
+					),
+					loadSettings(),
+					loadSigners(),
+				]);
+
+				const pupilById = new Map(pupils.map((p) => [p.id, p]));
+				const enrollmentsOf = new Map<number, BuildEnrollment[]>();
+				for (const e of enrollments) enrollmentsOf.set(e.pupil_id, [...(enrollmentsOf.get(e.pupil_id) ?? []), e]);
+				const instrumentName = new Map(instruments.map((i) => [i.id, i.name]));
+				const overridesOf = new Map(stored.map((s) => [sheetKey(s.pupil_id, s.instrument_id), s.overrides]));
+				const decisions: Record<string, string> = {};
+				for (const [key, value] of settings) if (key.startsWith("decision:")) decisions[key.slice("decision:".length)] = value;
+
+				const seen = new Set<string>();
+				const sheets: z.infer<typeof z_ExamSheetEntry>[] = [];
+				for (const c of candidates) {
+					const key = sheetKey(c.pupil_id, c.instrument_id);
+					const pupil = pupilById.get(c.pupil_id);
+					if (seen.has(key) || !pupil) continue;
+					seen.add(key);
+					const name = c.class_id === 0 ? "Βυζαντινή Μουσική" : (instrumentName.get(c.instrument_id) ?? "Παραδοσιακή Μουσική");
+					const { sheet, warnings } = buildSheet({
+						kind: kind.data,
+						schoolYear: year,
+						classId: c.class_id,
+						instrumentId: c.instrument_id,
+						instrumentName: name,
+						pupil,
+						enrollments: enrollmentsOf.get(c.pupil_id) ?? [],
+						decisions,
+					});
+					let overrides: SheetOverrides = {};
+					try {
+						overrides = JSON.parse(overridesOf.get(key) ?? "{}");
+					} catch {
+						console.warn(`[exam-sheets] unreadable overrides for ${key}`);
+					}
+					sheets.push({
+						key,
+						pupil_id: c.pupil_id,
+						instrument_id: c.instrument_id,
+						class_id: c.class_id,
+						department: departmentKey(c.class_id, c.instrument_id),
+						department_label: name,
+						defaults: sheet,
+						overrides,
+						warnings,
+					});
+				}
+				sheets.sort(
+					(a, b) =>
+						a.class_id - b.class_id ||
+						a.department_label.localeCompare(b.department_label, "el") ||
+						a.defaults.name.split(" ").slice(-1)[0]!.localeCompare(b.defaults.name.split(" ").slice(-1)[0]!, "el"),
+				);
+
+				const batches: Record<string, z.infer<typeof z_ExamSheetBatch>> = {};
+				for (const department of new Set(sheets.map((s) => s.department))) {
+					const raw = settings.get(settingKey.batch(year, kind.data, department));
+					let saved: Partial<z.infer<typeof z_ExamSheetBatch>> = {};
+					try {
+						saved = raw ? JSON.parse(raw) : {};
+					} catch {
+						saved = {};
+					}
+					batches[department] = { protocol: saved.protocol ?? "", date: saved.date ?? "", exam_month: saved.exam_month || defaultExamMonth(year) };
+				}
+
+				return { sheets, batches, signers, director_id: directorOf(settings) };
+			}, "Σφάλμα κατά την ανάκτηση των δελτίων"),
+	),
+	save: new APIServer({ method: "PUT", path: "/exam-sheets/sheet", schema: z_ExamSheetSave }, [authenticateMiddleware], ({ body }) =>
+		handlerResult(async () => {
+			const args = [body.school_year, body.kind, body.pupil_id, body.instrument_id];
+			if (Object.keys(body.overrides).length === 0) {
+				await executeQuery("DELETE FROM exam_sheets WHERE school_year = ? AND kind = ? AND pupil_id = ? AND instrument_id = ?", args);
+				return "Το δελτίο επανήλθε στα στοιχεία του Μαθητολογίου";
+			}
+			await executeQuery(
+				`INSERT INTO exam_sheets (school_year, kind, pupil_id, instrument_id, overrides, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+				 ON CONFLICT (school_year, kind, pupil_id, instrument_id) DO UPDATE SET overrides = excluded.overrides, updated_at = excluded.updated_at`,
+				[...args, JSON.stringify(body.overrides), Date.now()],
+			);
+			return "Το δελτίο αποθηκεύτηκε";
+		}, "Σφάλμα κατά την αποθήκευση του δελτίου"),
+	),
+	setIncluded: new APIServer({ method: "PUT", path: "/exam-sheets/included", schema: z_ExamSheetsIncluded }, [authenticateMiddleware], ({ body }) =>
+		handlerResult(async () => {
+			const stored = await executeQuery<{ pupil_id: number; instrument_id: number; overrides: string }>(
+				"SELECT pupil_id, instrument_id, overrides FROM exam_sheets WHERE school_year = ? AND kind = ?",
+				[body.school_year, body.kind],
+			);
+			const storedOf = new Map(stored.map((s) => [sheetKey(s.pupil_id, s.instrument_id), s.overrides]));
+			for (const { pupil_id, instrument_id } of body.sheets) {
+				let overrides: SheetOverrides = {};
+				try {
+					overrides = JSON.parse(storedOf.get(sheetKey(pupil_id, instrument_id)) ?? "{}");
+				} catch {
+					overrides = {};
+				}
+				// Not sitting the exam is the default (buildSheet): only a ticked candidate is stored.
+				if (body.included) overrides.included = true;
+				else delete overrides.included;
+				const args = [body.school_year, body.kind, pupil_id, instrument_id];
+				if (Object.keys(overrides).length === 0)
+					await executeQuery("DELETE FROM exam_sheets WHERE school_year = ? AND kind = ? AND pupil_id = ? AND instrument_id = ?", args);
+				else
+					await executeQuery(
+						`INSERT INTO exam_sheets (school_year, kind, pupil_id, instrument_id, overrides, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+						 ON CONFLICT (school_year, kind, pupil_id, instrument_id) DO UPDATE SET overrides = excluded.overrides, updated_at = excluded.updated_at`,
+						[...args, JSON.stringify(overrides), Date.now()],
+					);
+			}
+			const n = body.sheets.length;
+			return body.included
+				? n === 1
+					? "Ο υποψήφιος επιλέχθηκε"
+					: `Επιλέχθηκαν ${n} υποψήφιοι`
+				: n === 1
+					? "Ο υποψήφιος αφαιρέθηκε"
+					: `Αφαιρέθηκαν ${n} υποψήφιοι`;
+		}, "Σφάλμα κατά την επιλογή των υποψηφίων"),
+	),
+	saveBatch: new APIServer({ method: "PUT", path: "/exam-sheets/batch", schema: z_ExamSheetBatchSave }, [authenticateMiddleware], ({ body }) =>
+		handlerResult(async () => {
+			const { protocol, date, exam_month } = body;
+			await putSetting(settingKey.batch(body.school_year, body.kind, body.department), JSON.stringify({ protocol, date, exam_month }));
+			return "Τα στοιχεία πρωτοκόλλου αποθηκεύτηκαν";
+		}, "Σφάλμα κατά την αποθήκευση των στοιχείων πρωτοκόλλου"),
+	),
+	decisions: new APIServer({ method: "GET", path: "/exam-sheets/decisions", responseSchema: z_ExamDecisions }, [authenticateMiddleware], () =>
+		handlerResult(async () => {
+			const rows = await executeQuery<{ key: string; value: string }>(
+				"SELECT key, value FROM exam_sheet_settings WHERE key LIKE 'decision:%' ORDER BY key",
+			);
+			return rows.map((r) => ({ year: r.key.slice("decision:".length), decision: r.value }));
+		}, "Σφάλμα κατά την ανάκτηση των αποφάσεων"),
+	),
+	saveDecisions: new APIServer({ method: "PUT", path: "/exam-sheets/decisions", schema: z_ExamDecisions }, [authenticateMiddleware], ({ body }) =>
+		handlerResult(async () => {
+			await executeQuery("DELETE FROM exam_sheet_settings WHERE key LIKE 'decision:%'");
+			for (const { year, decision } of body) if (decision.trim()) await putSetting(settingKey.decision(year), decision.trim());
+			return "Οι αποφάσεις αποθηκεύτηκαν";
+		}, "Σφάλμα κατά την αποθήκευση των αποφάσεων"),
+	),
+	signature: new APIServer({ method: "GET", path: "/exam-sheets/signature/[id:number]" }, [authenticateMiddleware], async ({ params }) => {
+		const teacher = await teacherOr404(params.id).catch(() => null);
+		const object = teacher?.signature ? await Bucket.get(SIGNATURE_PREFIX + teacher.signature) : null;
+		if (!object) return APIServer.jsonError("Δεν υπάρχει υπογραφή", HTTP.NOT_FOUND);
+		return new Response(await object.arrayBuffer(), {
+			headers: {
+				"Content-Type": object.httpMetadata?.contentType ?? "image/png",
+				"Cache-Control": "private, max-age=3600",
+				"X-Content-Type-Options": "nosniff",
+			},
+		});
+	}),
+	uploadSignature: new APIServer(
+		{ method: "PUT", path: "/exam-sheets/signature/[id:number]", rawBlob: true, schema: z_BlobUpload },
+		[authenticateMiddleware, requirePermission("signatures")],
+		({ params, body }) =>
+			handlerResult(async () => {
+				const teacher = await teacherOr404(params.id);
+				if (body.size > MAX_UPLOAD_BYTES) throw new APIError(HTTP.PAYLOAD_TOO_LARGE, "Το αρχείο είναι πολύ μεγάλο (έως 10 MB)");
+				if (!SIGNATURE_TYPES.includes(body.type)) throw new APIError(HTTP.UNSUPPORTED_MEDIA_TYPE, "Η υπογραφή πρέπει να είναι εικόνα PNG, JPEG ή WebP");
+				// A fresh name each time: the old file is deleted only once the row points at the new one.
+				const filename = `${teacher.id}-${crypto.randomUUID().slice(0, 12)}.${extensionOfType(body.type)}`;
+				await Bucket.put(await body.arrayBuffer(), SIGNATURE_PREFIX + filename, body.type);
+				await executeQuery("UPDATE teachers SET signature = ? WHERE id = ?", [filename, teacher.id]);
+				if (teacher.signature) await Bucket.delete(SIGNATURE_PREFIX + teacher.signature).catch((e) => console.warn("Old signature delete failed:", e));
+				return "Η υπογραφή αποθηκεύτηκε";
+			}, "Σφάλμα κατά την αποθήκευση της υπογραφής"),
+	),
+	deleteSignature: new APIServer(
+		{ method: "DELETE", path: "/exam-sheets/signature/[id:number]" },
+		[authenticateMiddleware, requirePermission("signatures")],
+		({ params }) =>
+			handlerResult(async () => {
+				const teacher = await teacherOr404(params.id);
+				await executeQuery("UPDATE teachers SET signature = '' WHERE id = ?", [teacher.id]);
+				if (teacher.signature) await Bucket.delete(SIGNATURE_PREFIX + teacher.signature).catch((e) => console.warn("Signature delete failed:", e));
+				return "Η υπογραφή διαγράφηκε";
+			}, "Σφάλμα κατά τη διαγραφή της υπογραφής"),
+	),
+	saveSigner: new APIServer(
+		{ method: "PUT", path: "/exam-sheets/signer", schema: z.object({ id: z.number().int().positive(), signature_name: z.string().trim().max(120) }) },
+		[authenticateMiddleware, requirePermission("signatures")],
+		({ body }) =>
+			handlerResult(async () => {
+				await teacherOr404(body.id);
+				await executeQuery("UPDATE teachers SET signature_name = ? WHERE id = ?", [body.signature_name, body.id]);
+				return "Το όνομα υπογραφής αποθηκεύτηκε";
+			}, "Σφάλμα κατά την αποθήκευση του ονόματος"),
+	),
+	saveDirector: new APIServer(
+		{ method: "PUT", path: "/exam-sheets/director", schema: z.object({ id: z.number().int().positive().nullable() }) },
+		[authenticateMiddleware, requirePermission("signatures")],
+		({ body }) =>
+			handlerResult(async () => {
+				if (body.id !== null) await teacherOr404(body.id);
+				await putSetting(settingKey.director, body.id === null ? "" : String(body.id));
+				return "Ο Διευθυντής ορίστηκε";
+			}, "Σφάλμα κατά τον ορισμό του Διευθυντή"),
+	),
+};

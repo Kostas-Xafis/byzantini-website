@@ -24,6 +24,8 @@ export const PERMISSIONS = {
 	activityLog: ["sysadmin", "owner"],
 	/** «Επαφές Google» — the school account's contacts synced from the register (GoogleContacts.*). */
 	googleContacts: ["sysadmin", "owner"],
+	/** The teachers' scanned signatures and the principal printed on the «Δελτία Υποψηφίων» (ExamSheets.uploadSignature, …). */
+	signatures: ["sysadmin", "owner"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Permission = keyof typeof PERMISSIONS;
 

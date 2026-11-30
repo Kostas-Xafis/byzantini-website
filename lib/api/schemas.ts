@@ -545,3 +545,90 @@ export const z_InterestDeclaration = z.object({
 	page: z.string(),
 	created_at: positiveInt(),
 });
+
+/*
+ * ---- «Δελτία Υποψηφίων» (ExamSheets.*, lib/examSheets) ----
+ */
+
+export const z_ExamKind = z.enum(["ptyxio", "diploma"], { message: "Μη έγκυρο είδος εξετάσεων" });
+const z_SchoolYear = z.string().regex(/^\d{4}-\d{4}$/, "Μη έγκυρο σχολικό έτος");
+const sheetText = (max = 200) => z.string().max(max, "Το κείμενο είναι πολύ μεγάλο");
+
+export const z_ExamSheet = z.object({
+	included: z.boolean(),
+	name: sheetText(),
+	father: sheetText(),
+	birth_date: sheetText(20),
+	gender: z.enum(["M", "F"]),
+	department: sheetText(),
+	institution: sheetText(300),
+	rows: z.array(z.object({ year: sheetText(20), level: sheetText(60) })).max(30),
+	am: sheetText(20),
+	narrative: sheetText(3000),
+	grades_title: sheetText(),
+	grades: z.array(z.object({ subject: sheetText(), grade: sheetText(60) })).max(30),
+	teacher_id: z.number().int().nullable(),
+});
+
+export const z_ExamSheetBatch = z.object({
+	protocol: sheetText(40),
+	/** yyyy-mm-dd, or '' */
+	date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Μη έγκυρη ημερομηνία")]),
+	exam_month: sheetText(60),
+});
+
+export const z_ExamSheetEntry = z.object({
+	key: z.string(),
+	pupil_id: positiveInt(),
+	instrument_id: z.number().int(),
+	class_id: z.number().int(),
+	department: z.string(),
+	department_label: z.string(),
+	defaults: z_ExamSheet,
+	overrides: z_ExamSheet.partial(),
+	warnings: z.array(z.string()),
+});
+
+export const z_ExamSheetSigner = z.object({
+	id: positiveInt(),
+	fullname: z.string(),
+	gender: z.enum(["M", "F"]),
+	signature_name: z.string(),
+	/** The stored signature's key (a cache-buster for the image URL), '' without one. */
+	signature: z.string(),
+	former: z.boolean(),
+});
+
+export const z_ExamSheetsList = z.object({
+	sheets: z.array(z_ExamSheetEntry),
+	batches: z.record(z.string(), z_ExamSheetBatch),
+	signers: z.array(z_ExamSheetSigner),
+	director_id: z.number().int().nullable(),
+});
+
+export const z_ExamSheetSave = z.object({
+	school_year: z_SchoolYear,
+	kind: z_ExamKind,
+	pupil_id: positiveInt(),
+	instrument_id: z.number().int().min(0),
+	overrides: z_ExamSheet.partial(),
+});
+
+export const z_ExamSheetBatchSave = z_ExamSheetBatch.extend({
+	school_year: z_SchoolYear,
+	kind: z_ExamKind,
+	department: z.string().regex(/^(byz|par-\d+)$/, "Μη έγκυρο τμήμα"),
+});
+
+/** Tick / untick candidates in one go (one, or a whole department). */
+export const z_ExamSheetsIncluded = z.object({
+	school_year: z_SchoolYear,
+	kind: z_ExamKind,
+	sheets: z
+		.array(z.object({ pupil_id: positiveInt(), instrument_id: z.number().int().min(0) }))
+		.min(1)
+		.max(500),
+	included: z.boolean(),
+});
+
+export const z_ExamDecisions = z.array(z.object({ year: z_SchoolYear, decision: sheetText(60) })).max(40);

@@ -1,0 +1,220 @@
+/*
+ * «Δελτίον Υποψηφίου» on A4: the layout of the principal's Word sheets (Palatino → Noto Serif, which has the
+ * polytonic glyphs; the header in Anaktoria). Shared by the editor's preview and the print page.
+ */
+
+@font-face {
+	font-family: "Anaktoria";
+	src: url("/fonts/ANAKTORIA.OTF");
+	font-display: swap;
+}
+
+.exam-sheet {
+	--sheet-red: #943634;
+	position: relative;
+	box-sizing: border-box;
+	width: 210mm;
+	height: 297mm;
+	padding: 12mm 18mm 0;
+	overflow: hidden;
+	background: #fff;
+	color: #000;
+	font-family: "Noto Serif", "Palatino Linotype", "Book Antiqua", Palatino, serif;
+	/* The body text size: ExamSheetPaper lowers it (down to 9pt) until the page fits on one A4. */
+	font-size: var(--sheet-font, 11.5pt);
+	line-height: 1.38;
+	display: flex;
+	flex-direction: column;
+}
+
+.exam-sheet * {
+	box-sizing: border-box;
+}
+
+/* The page is paper in both themes: the dashboard's dark mode colours every p/a/button (AdminLayout `html.dark p`). */
+.exam-sheet :where(p, a, button, input, textarea) {
+	color: inherit;
+}
+
+.exam-sheet__header {
+	display: grid;
+	grid-template-columns: 27mm 1fr;
+	align-items: center;
+	gap: 2mm;
+}
+
+.exam-sheet__logo {
+	width: 25mm;
+	height: 25mm;
+}
+
+.exam-sheet__school {
+	text-align: center;
+	font-family: "Anaktoria", "Noto Serif", serif;
+	line-height: 1.22;
+}
+
+.exam-sheet__school .red {
+	color: var(--sheet-red);
+	letter-spacing: 0.1em;
+}
+
+.exam-sheet__school .big {
+	font-size: 12.5pt;
+	white-space: nowrap;
+	font-weight: 700;
+}
+
+.exam-sheet__school .mid {
+	font-size: 11.5pt;
+	font-weight: 700;
+}
+
+.exam-sheet__school .small {
+	font-size: 9.5pt;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+}
+
+.exam-sheet__meta {
+	display: flex;
+	justify-content: space-between;
+	margin: 5mm 6mm 0;
+	font-size: 11pt;
+}
+
+.exam-sheet__meta .label {
+	color: var(--sheet-red);
+}
+
+.exam-sheet__titles {
+	margin-top: 4mm;
+	text-align: center;
+	font-weight: 700;
+	line-height: 1.5;
+}
+
+.exam-sheet__titles .sheet-title {
+	margin-top: 3mm;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.exam-sheet__person {
+	margin: 4mm 0 0 10mm;
+	line-height: 1.65;
+	font-size: 1.04em;
+}
+
+.exam-sheet__person b {
+	font-weight: 700;
+}
+
+.exam-sheet__person .dotted {
+	text-decoration: underline dotted;
+	text-underline-offset: 3px;
+}
+
+.exam-sheet__table {
+	width: 100%;
+	margin-top: 4mm;
+	border-collapse: collapse;
+	text-align: center;
+	font-size: 0.96em;
+}
+
+.exam-sheet__table th,
+.exam-sheet__table td {
+	border: 0.6pt solid #000;
+	padding: 1mm 1.5mm;
+	vertical-align: middle;
+}
+
+.exam-sheet__table th {
+	background: #d9d9d9;
+	font-weight: 400;
+	line-height: 1.2;
+}
+
+.exam-sheet__table .stack div {
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.exam-sheet__table .strong {
+	font-weight: 700;
+}
+
+.exam-sheet__narrative {
+	margin-top: 4mm;
+	text-align: justify;
+	text-indent: 10mm;
+	hyphens: manual;
+	white-space: pre-wrap;
+}
+
+.exam-sheet__grades {
+	margin-top: 3mm;
+	line-height: 1.4;
+}
+
+.exam-sheet__grades .title {
+	font-weight: 700;
+}
+
+.exam-sheet__grades b {
+	font-weight: 700;
+}
+
+.exam-sheet__signatures {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6mm;
+	margin-top: 4mm;
+	text-align: center;
+}
+
+.exam-sheet__signatures.single {
+	grid-template-columns: 1fr;
+}
+
+.exam-sheet__signature {
+	display: grid;
+	grid-template-rows: auto 18mm auto;
+	justify-items: center;
+}
+
+.exam-sheet__signature img {
+	max-height: 20mm;
+	max-width: 60mm;
+	align-self: center;
+	object-fit: contain;
+	/* A scan on white paper: the white of the scan must not cover the lines under it. */
+	mix-blend-mode: multiply;
+}
+
+.exam-sheet__footer {
+	margin-top: auto;
+	margin-left: -8mm;
+	margin-right: -8mm;
+	padding: 2mm 0 7mm;
+	border-top: 0.8pt solid var(--sheet-red);
+	color: var(--sheet-red);
+	text-align: center;
+	font-size: 8pt;
+	font-weight: 700;
+	letter-spacing: 0.05em;
+	line-height: 1.6;
+}
+
+.exam-sheet .blank {
+	color: #b00;
+	background: #fff3cd;
+}
+
+@media print {
+	.exam-sheet .blank {
+		background: none;
+		color: #000;
+	}
+}

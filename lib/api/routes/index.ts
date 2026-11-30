@@ -6,6 +6,7 @@ import { authenticationRoutes } from "./authentication";
 import { booksRoutes } from "./books";
 import { emailSubscriptionsRoutes } from "./emailSubscriptions";
 import { errorsRoutes, healthRoutes } from "./errors";
+import { examSheetsRoutes } from "./examSheets";
 import { feeCatalogRoutes } from "./feeCatalog";
 import { googleContactsRoutes } from "./googleContacts";
 import { instrumentsRoutes } from "./instruments";
@@ -56,6 +57,7 @@ export const routeGroups = {
 	Errors: errorsRoutes,
 	GoogleContacts: googleContactsRoutes,
 	InterestDeclarations: interestDeclarationsRoutes,
+	ExamSheets: examSheetsRoutes,
 	Health: healthRoutes,
 } as const;
 
