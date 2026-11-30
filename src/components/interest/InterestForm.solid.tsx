@@ -1,15 +1,19 @@
 import { APIRequestError, apiCall, validationMessages } from "@hooks/apiCall";
 import Icon from "@components/other/Icon.solid";
-import { Show, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import { INTEREST_DEPARTMENTS, interestDepartment, type InterestClassId } from "@lib/interest/departments";
 
 /**
  * «Δήλωση Ενδιαφέροντος» — the short public form for families thinking about the school (contact page; the home page's hero links to it):
- * name, email, phone and an optional question, posted to `InterestDeclarations.post`, which stores it and emails the
- * secretariat. The hidden `website` field is a honeypot (only bots fill it in).
+ * name, email, phone, the department (required) and, for Παραδοσιακή / Ευρωπαϊκή, the instrument or lesson (required),
+ * and an optional question, posted to `InterestDeclarations.post`, which stores it and emails the secretariat. The
+ * hidden `website` field is a honeypot (only bots fill it in).
  */
 
-/** `page`: where the form sits, stored with the declaration. */
-type Props = { page: "home" | "contact" };
+export type InterestInstrument = { id: number; name: string; type: "par" | "eur"; isInstrument: boolean };
+
+/** `page`: where the form sits, stored with the declaration. `instruments`: every instrument / lesson (`Instruments.get`). */
+type Props = { page: "home" | "contact"; instruments: InterestInstrument[] };
 
 const inputClass =
 	"w-full rounded-lg border border-red-900/30 bg-white px-3 py-2 text-base text-red-950 placeholder:text-red-950/40 transition-colors focus:border-red-900 focus:outline-hidden focus:ring-2 focus:ring-red-900/20";
@@ -31,6 +35,15 @@ export default function InterestForm(props: Props) {
 	const [sent, setSent] = createSignal(false);
 	const [error, setError] = createSignal<string | null>(null);
 	const ids = (name: string) => `interest-${props.page}-${name}`;
+	const [classId, setClassId] = createSignal<InterestClassId | null>(null);
+	const department = () => interestDepartment(classId());
+	/** The chosen department's instruments first, then its singing / theory lessons, each by name. */
+	const choices = createMemo(() => {
+		const type = department()?.instrumentType;
+		if (!type) return { instruments: [], lessons: [] };
+		const own = props.instruments.filter((i) => i.type === type).sort((a, b) => a.name.localeCompare(b.name, "el"));
+		return { instruments: own.filter((i) => i.isInstrument), lessons: own.filter((i) => !i.isInstrument) };
+	});
 
 	const submit = async (event: SubmitEvent) => {
 		event.preventDefault();
@@ -50,9 +63,12 @@ export default function InterestForm(props: Props) {
 					message: text("message"),
 					page: props.page,
 					website: text("website") || undefined,
+					class_id: classId()!,
+					instrument_id: department()?.instrumentType ? Number(text("instrument_id")) : undefined,
 				},
 			});
 			form.reset();
+			setClassId(null);
 			setSent(true);
 		} catch (err) {
 			setError(describeError(err));
@@ -109,6 +125,48 @@ export default function InterestForm(props: Props) {
 							/>
 						</label>
 					</div>
+					<fieldset class="grid gap-2">
+						<legend class="mb-1 text-sm font-semibold text-red-950">Τμήμα που σας ενδιαφέρει</legend>
+						<div class="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
+							<For each={INTEREST_DEPARTMENTS}>
+								{(option) => (
+									<label class="flex cursor-pointer items-center gap-2.5 rounded-lg border border-red-900/30 px-3 py-2.5 text-base text-red-950 transition-colors hover:border-red-900/60 has-checked:border-red-900 has-checked:bg-red-900/6 has-checked:font-semibold has-focus-visible:ring-2 has-focus-visible:ring-red-900/20">
+										<input
+											type="radio"
+											name="class_id"
+											value={option.class_id}
+											required
+											checked={classId() === option.class_id}
+											onChange={() => setClassId(option.class_id)}
+											class="size-4 shrink-0 accent-red-900"
+										/>
+										{option.label}
+									</label>
+								)}
+							</For>
+						</div>
+					</fieldset>
+					<Show when={department()?.instrumentType} keyed>
+						{/* keyed: a new department starts with no instrument chosen. */}
+						<label class={labelClass} for={ids("instrument_id")}>
+							Όργανο ή μάθημα
+							<select id={ids("instrument_id")} name="instrument_id" class={inputClass} required>
+								<option value="" disabled selected>
+									Επιλέξτε…
+								</option>
+								<Show when={choices().instruments.length > 0}>
+									<optgroup label="Όργανα">
+										<For each={choices().instruments}>{(instrument) => <option value={instrument.id}>{instrument.name}</option>}</For>
+									</optgroup>
+								</Show>
+								<Show when={choices().lessons.length > 0}>
+									<optgroup label="Τραγούδι και θεωρία">
+										<For each={choices().lessons}>{(lesson) => <option value={lesson.id}>{lesson.name}</option>}</For>
+									</optgroup>
+								</Show>
+							</select>
+						</label>
+					</Show>
 					<label class={labelClass} for={ids("message")}>
 						<span>
 							Η ερώτησή σας <span class="font-normal text-red-950/60">(προαιρετικό)</span>

@@ -3,7 +3,7 @@ import Icon from "@components/other/Icon.astro";
 import type { IconName } from "@lib/icons";
 import DeveloperCredit from "@components/other/DeveloperCredit.astro";
 import GMap from "@components/other/GMap.astro";
-import InterestForm from "@components/interest/InterestForm.solid";
+import InterestForm, { type InterestInstrument } from "@components/interest/InterestForm.solid";
 import JsonLd from "@components/seo/JsonLd.astro";
 import { API, useAPI } from "@hooks/useAPI.server";
 import Layout from "@layouts/Layout.astro";
@@ -90,6 +90,15 @@ try {
 	locations = res?.data || [];
 } catch (error) {
 	console.error("Σελίδα Επικοινωνία: αποτυχία φόρτωσης σπουδαστηρίων.", error);
+}
+
+// Όργανα και μαθήματα για τη «Δήλωση ενδιαφέροντος» (Παραδοσιακή / Ευρωπαϊκή ζητούν όργανο).
+let instruments: InterestInstrument[] = [];
+try {
+	const res = await useAPI(API.Instruments.get, undefined, Astro);
+	instruments = (res?.data || []).map(({ id, name, type, isInstrument }) => ({ id, name, type, isInstrument: Boolean(isInstrument) }));
+} catch (error) {
+	console.error("Σελίδα Επικοινωνία: αποτυχία φόρτωσης οργάνων.", error);
 }
 
 const seat = locations.find((l) => l.priority === 1) ?? locations[0];
@@ -229,7 +238,7 @@ const contactPageSchema = {
 				</p>
 			</div>
 			<div class="w-full max-w-225">
-				<InterestForm page="contact" client:visible />
+				<InterestForm page="contact" instruments={instruments} client:visible />
 			</div>
 		</section>
 

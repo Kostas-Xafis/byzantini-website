@@ -9,6 +9,8 @@ export type InterestDeclarationProps = {
 	last_name: string;
 	email: string;
 	phone: string;
+	/** «Παραδοσιακή Μουσική · Λαούτο», «Βυζαντινή Μουσική». */
+	department: string;
 	/** The family's question, or "—". Rendered with its line breaks (pre-wrap). */
 	message: string;
 	/** Where the form was filled in («Αρχική σελίδα», «Σελίδα επικοινωνίας»). */
@@ -26,11 +28,13 @@ const linkStyle = { color: COLORS.brand, fontWeight: 700, wordBreak: "break-all"
  * «Δήλωση Ενδιαφέροντος» — sent to the secretariat for every declaration the site's public form receives
  * (site: `InterestDeclarations.post`). The site sets the family's address as reply-to, so «Απάντηση» writes to them.
  */
-export function InterestDeclaration({ first_name, last_name, email, phone, message, page, date, admin_url }: InterestDeclarationProps) {
+export function InterestDeclaration({ first_name, last_name, email, phone, department, message, page, date, admin_url }: InterestDeclarationProps) {
 	return (
 		<EmailLayout preview={`Νέα δήλωση ενδιαφέροντος από ${first_name} ${last_name}`} badge="Δήλωση Ενδιαφέροντος">
 			<MailText>Μια νέα δήλωση ενδιαφέροντος καταχωρήθηκε στην ιστοσελίδα.</MailText>
 			<Section style={{ margin: "0 0 8px" }}>
+				<Text style={labelStyle}>Τμήμα</Text>
+				<Text style={valueStyle}>{department}</Text>
 				<Text style={labelStyle}>Ονοματεπώνυμο</Text>
 				<Text style={valueStyle}>
 					{first_name} {last_name}

@@ -4,6 +4,7 @@ import type { APIResponse } from "@routes/index.client";
 import { For, Show, createSignal, onMount } from "solid-js";
 import { Badge, PanelPage, cardClass, hintClass, secondaryButtonClass } from "./Panel.solid";
 import { toast } from "./toast";
+import { interestDepartmentLabel } from "@lib/interest/departments";
 
 /**
  * «Δηλώσεις ενδιαφέροντος» (every admin): what families left on the public «Δήλωση Ενδιαφέροντος» form (contact
@@ -80,6 +81,14 @@ export default function InterestPage() {
 										</Show>
 										<span class={`${hintClass} ml-auto`}>{dateTime(row.created_at)}</span>
 									</div>
+									<Show when={interestDepartmentLabel(row.class_id, row.instrument)}>
+										{(label) => (
+											<p class="flex items-center gap-2 font-semibold text-ink">
+												<Icon name="music" class="text-accent-ink" />
+												{label()}
+											</p>
+										)}
+									</Show>
 									<div class="flex flex-wrap gap-x-6 gap-y-2">
 										<a class={linkClass} href={`tel:${row.phone.replace(/[^\d+]/g, "")}`}>
 											<Icon name="phone" />

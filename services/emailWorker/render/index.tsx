@@ -75,6 +75,7 @@ export const templates: TemplateDef[] = [
 				last_name={"{{last_name}}"}
 				email={"{{email}}"}
 				phone={"{{phone}}"}
+				department={"{{department}}"}
 				message={"{{message}}"}
 				page={"{{page}}"}
 				date={"{{date}}"}

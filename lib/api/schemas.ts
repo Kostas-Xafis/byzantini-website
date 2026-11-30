@@ -524,15 +524,23 @@ const z_InterestPhone = z
  * Public «Δήλωση Ενδιαφέροντος» form (InterestDeclarations.post): the bare minimum to call or write back.
  * `website` is a honeypot — hidden from people, filled in only by bots (the route then stores nothing).
  */
-export const z_InterestDeclarationInput = z.object({
-	first_name: z.string("Μη έγκυρο όνομα").trim().min(1, "Συμπληρώστε το όνομα").max(80, "Το όνομα είναι πολύ μεγάλο"),
-	last_name: z.string("Μη έγκυρο επώνυμο").trim().min(1, "Συμπληρώστε το επώνυμο").max(80, "Το επώνυμο είναι πολύ μεγάλο"),
-	email: z.string().trim().pipe(z.email("Μη έγκυρο email").max(254, "Το email είναι πολύ μεγάλο")),
-	phone: z_InterestPhone,
-	message: z.string("Μη έγκυρο μήνυμα").trim().max(2000, "Το μήνυμα είναι πολύ μεγάλο (έως 2000 χαρακτήρες)").default(""),
-	page: z.enum(INTEREST_PAGES).optional(),
-	website: z.string().optional(),
-});
+export const z_InterestDeclarationInput = z
+	.object({
+		first_name: z.string("Μη έγκυρο όνομα").trim().min(1, "Συμπληρώστε το όνομα").max(80, "Το όνομα είναι πολύ μεγάλο"),
+		last_name: z.string("Μη έγκυρο επώνυμο").trim().min(1, "Συμπληρώστε το επώνυμο").max(80, "Το επώνυμο είναι πολύ μεγάλο"),
+		email: z.string().trim().pipe(z.email("Μη έγκυρο email").max(254, "Το email είναι πολύ μεγάλο")),
+		phone: z_InterestPhone,
+		message: z.string("Μη έγκυρο μήνυμα").trim().max(2000, "Το μήνυμα είναι πολύ μεγάλο (έως 2000 χαρακτήρες)").default(""),
+		page: z.enum(INTEREST_PAGES).optional(),
+		website: z.string().optional(),
+		/** The department (0 Βυζαντινή, 1 Παραδοσιακή, 2 Ευρωπαϊκή), required. */
+		class_id: z.union([z.literal(0), z.literal(1), z.literal(2)], { message: "Επιλέξτε τμήμα" }),
+		/** Instrument or lesson, required for Παραδοσιακή / Ευρωπαϊκή (the route checks it belongs to that department). */
+		instrument_id: positiveInt("Επιλέξτε όργανο").optional(),
+	})
+	.superRefine((value, ctx) => {
+		if (value.class_id !== 0 && value.instrument_id === undefined) ctx.addIssue({ code: "custom", path: ["instrument_id"], message: "Επιλέξτε όργανο" });
+	});
 
 /** A stored «Δήλωση Ενδιαφέροντος» as the admin page lists it. */
 export const z_InterestDeclaration = z.object({
@@ -544,6 +552,10 @@ export const z_InterestDeclaration = z.object({
 	message: z.string(),
 	page: z.string(),
 	created_at: positiveInt(),
+	/** NULL on declarations made before the form asked for the department (migration 0016). */
+	class_id: z.number().int().nullable(),
+	/** The instrument's name (joined), NULL for Βυζαντινή, older declarations or a deleted instrument. */
+	instrument: z.string().nullable(),
 });
 
 /*

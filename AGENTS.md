@@ -389,14 +389,15 @@ The person data that used to live on `registrations` is split into two tables
 
 ## Δήλωση Ενδιαφέροντος (interest declarations)
 
-- A short public form for families with questions before they register: first name, surname, email, phone and an
-  optional message (`src/components/interest/InterestForm.solid.tsx`) — once, on `/epikoinonia/`
+- A short public form for families with questions before they register: first name, surname, email, phone, the
+  department (required; for Παραδοσιακή / Ευρωπαϊκή also the instrument or lesson, required, from `instruments` of
+  that type; `lib/interest/departments.ts`, migration 0016 `class_id` / `instrument_id`) and an optional message (`src/components/interest/InterestForm.solid.tsx`) — once, on `/epikoinonia/`
   (`#dilosi-endiaferontos`, after «Στοιχεία τμημάτων»); the home page's hero links to it with the «Δήλωση Ενδιαφέροντος / για νέους σπουδαστές»
   box under the registrations card (`Landing.astro`, `#dilosiLink`). Hidden `website` field = honeypot (a filled one answers success and stores nothing).
 - `InterestDeclarations.post` (public, `rateLimitMiddleware("interest")`, migration 0013 `interest_declarations`)
   stores the row, then emails each secretariat inbox the `interest_declaration.html` template
   (`services/emailWorker/render/emails/InterestDeclaration.tsx`) with **reply-to = the family** (`replyTo` on
-  `sendAutomatedEmail` → the worker's `reply_to`). Inboxes: both departments' addresses
+  `sendAutomatedEmail` → the worker's `reply_to`); the department is in the subject and the body. Inboxes: both departments' addresses
   (`DEFAULT_INTEREST_RECIPIENTS`), or `INTEREST_NOTIFY_EMAILS` (comma-separated var) to override. A mail failure is
   logged, never fails the request (the row is already saved). Rows older than 12 months are pruned on each insert
   (privacy policy «Δήλωση ενδιαφέροντος» / «Πόσο χρόνο κρατάμε τα δεδομένα»).
