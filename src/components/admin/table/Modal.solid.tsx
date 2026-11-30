@@ -1,6 +1,6 @@
 import { ExtendedFormData } from "@utilities/forms";
 import { isAsyncGeneratorFunction } from "@utilities/functionValidation";
-import { For, Show, batch, createEffect, createSignal, untrack } from "solid-js";
+import { For, Show, batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { Props as InputProps } from "../../input/Input.solid";
 import Input from "../../input/Input.solid";
@@ -103,6 +103,22 @@ export default function Modal(props: Props) {
 
 	const isDelete = () => actionStore.action.type === ActionEnum.DELETE;
 	const hasInputs = () => Object.values(actionStore.action.inputs).some((input) => !!input.name && input.type !== "hidden");
+	const fields = () => Object.values(actionStore.action.inputs).filter((input) => !!input.name) as InputProps[];
+	// Fields with a `section` are grouped under its heading (consecutive fields, in their order); a form without any
+	// keeps the plain flowing grid.
+	const sections = createMemo(() => {
+		const list = fields();
+		if (!list.some((input) => input.section)) return undefined;
+		const groups: { title: string; fields: InputProps[] }[] = [];
+		for (const input of list) {
+			if (input.type === "hidden") continue;
+			const title = input.section ?? "";
+			const last = groups.at(-1);
+			if (last && last.title === title) last.fields.push(input);
+			else groups.push({ title, fields: [input] });
+		}
+		return groups;
+	});
 
 	return (
 		<Dialog
@@ -148,15 +164,36 @@ export default function Modal(props: Props) {
 					onInput={() => setDirty(true)}
 					onChange={() => setDirty(true)}
 					class={
-						"modal-form group/form grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-x-6 gap-y-7 " +
+						"modal-form group/form grid auto-rows-max " +
+						(sections() ? "gap-y-8 " : "grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-x-6 gap-y-7 ") +
 						(hasInputs() ? "px-6 pt-8 pb-6 max-sm:px-3 max-sm:pt-6" : "p-0")
 					}>
-					<Show when={Object.entries(actionStore.action.inputs).length > 0}>
-						<For each={Object.values(actionStore.action.inputs).filter((input) => !!input.name)}>
-							{(inputProps) => {
-								return <Input {...(inputProps as InputProps)} prefix={MODAL_PREFIX}></Input>;
-							}}
-						</For>
+					<Show
+						when={sections()}
+						fallback={
+							<For each={fields()}>
+								{(inputProps) => {
+									return <Input {...(inputProps as InputProps)} prefix={MODAL_PREFIX}></Input>;
+								}}
+							</For>
+						}>
+						{(groups) => (
+							<For each={groups()}>
+								{(group) => (
+									<section class="grid gap-y-5" aria-label={group.title || undefined}>
+										<Show when={group.title}>
+											<h3 class="border-b border-line pb-1.5 font-anaktoria text-2xl text-accent-ink">{group.title}</h3>
+										</Show>
+										{/* Equal columns: every field fills its cell (the inputs cap their own width outside sections). */}
+										<div class="grid grid-cols-3 items-start gap-x-6 gap-y-7 *:max-w-none! max-lg:grid-cols-2 max-sm:grid-cols-1">
+											<For each={group.fields}>
+												{(inputProps) => <Input {...(inputProps as InputProps)} prefix={MODAL_PREFIX}></Input>}
+											</For>
+										</div>
+									</section>
+								)}
+							</For>
+						)}
 					</Show>
 				</form>
 			</div>

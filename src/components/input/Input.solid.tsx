@@ -143,6 +143,8 @@ type InputProps = {
 	filePreview?: (file: FileProxy<AnyRecord>) => Promise<DOMElement>;
 	/** Content of a `type: "custom"` input; it renders (and names) its own form controls. */
 	render?: () => JSX.Element;
+	/** The heading of the group this field belongs to in a modal form (`Modal` groups consecutive fields by it). */
+	section?: string;
 };
 
 export type Props = PartialBy<InputProps, "prefix">;
@@ -310,7 +312,7 @@ export default function Input(props: InputProps) {
 				<Show when={icon}>
 					<Icon name={icon!} class="absolute text-lg text-gray-500 top-1/2 -translate-y-1/2 left-6 z-20 drop-shadow-[-1px_1px_1px_rgba(0,0,0,0.2)]" />
 				</Show>
-				<div class="m-2 pl-8 py-3 text-xl font-didact max-w-[calc(30ch-1rem)] bg-surface text-red-950 dark:text-red-50 shadow-md shadow-gray-400 dark:shadow-gray-700 rounded-md focus:shadow-gray-500 dark:focus:shadow-gray-700 focus:shadow-lg overflow-x-hidden z-10">
+				<div class="m-2 pl-8 py-3 text-xl font-didact bg-surface text-red-950 dark:text-red-50 shadow-md shadow-gray-400 dark:shadow-gray-700 rounded-md focus:shadow-gray-500 dark:focus:shadow-gray-700 focus:shadow-lg overflow-x-hidden z-10">
 					<Index each={multiselectList}>
 						{(selectItem) =>
 							selectItem().value !== null || selectItem().value !== undefined ? (

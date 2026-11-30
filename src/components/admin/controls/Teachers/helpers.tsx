@@ -74,12 +74,12 @@ export const TeachersInputs = (
 			let c = teacherInstruments && teacherInstruments.find((t) => t.instrument_id === i.id);
 			return { value: i.id, label: i.name, selected: !!c };
 		});
-	return {
+	const fields: Record<keyof FullTeachers | ExtraInputs, InputProps> = {
+		// Not shown: nothing reads it from the form.
 		id: {
 			name: "id",
 			label: "Id",
-			type: "number",
-			icon: "hash",
+			type: "hidden",
 		},
 		fullname: {
 			name: "fullname",
@@ -280,6 +280,32 @@ export const TeachersInputs = (
 			multiselectList: multiselectInstrumentsEuropean,
 		},
 	};
+	// The modal shows the fields in this order, under these headings. The department fields line up in columns
+	// (Βυζαντινή · Παραδοσιακή · Ευρωπαϊκή).
+	const layout: [section: string, keys: (keyof typeof fields)[]][] = [
+		["", ["id"]],
+		["Στοιχεία", ["fullname", "email", "telephone", "amka", "title", "gender"]],
+		[
+			"Τμήματα",
+			[
+				"teacherClasses",
+				"teacherInstrumentsTraditional",
+				"teacherInstrumentsEuropean",
+				"ae_byz",
+				"ae_par",
+				"ae_eur",
+				"priority_byz",
+				"priority_par",
+				"priority_eur",
+				"teacherLocations",
+			],
+		],
+		["Ιστοσελίδα", ["visible", "online", "former", "picture", "cv", "linktree", "bio"]],
+		["Υπογραφή στα Δελτία Υποψηφίων", ["signature", "signature_name"]],
+	];
+	return Object.fromEntries(
+		layout.flatMap(([section, keys]) => keys.map((key) => [key, { ...fields[key], section: section || undefined }])),
+	) as typeof fields;
 };
 
 export const class_types = [
