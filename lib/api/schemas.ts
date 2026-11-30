@@ -534,7 +534,7 @@ export const z_InterestDeclarationInput = z
 		page: z.enum(INTEREST_PAGES).optional(),
 		website: z.string().optional(),
 		/** The department (0 Βυζαντινή, 1 Παραδοσιακή, 2 Ευρωπαϊκή), required. */
-		class_id: z.union([z.literal(0), z.literal(1), z.literal(2)], { message: "Επιλέξτε τμήμα" }),
+		class_id: z.literal([0, 1, 2], { error: "Επιλέξτε τμήμα" }),
 		/** Instrument or lesson, required for Παραδοσιακή / Ευρωπαϊκή (the route checks it belongs to that department). */
 		instrument_id: positiveInt("Επιλέξτε όργανο").optional(),
 	})

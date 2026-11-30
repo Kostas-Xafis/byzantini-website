@@ -92,7 +92,8 @@ test("--interest-- the department is required; Παραδοσιακή / Ευρω
 	const { class_id: _, ...withoutDepartment } = valid(uniqueEmail());
 	const noDepartment = await post(withoutDepartment);
 	expect(noDepartment.status).toBe(400);
-	expect(await fieldErrors(noDepartment)).toContain("class_id");
+	const departmentErrors = ((await noDepartment.json()) as { details?: { properties?: Record<string, { errors: string[] }> } }).details?.properties;
+	expect(departmentErrors?.class_id?.errors).toEqual(["Επιλέξτε τμήμα"]);
 
 	const noInstrument = await post({ ...valid(uniqueEmail()), class_id: 1 });
 	expect(noInstrument.status).toBe(400);
