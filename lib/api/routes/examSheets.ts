@@ -39,6 +39,9 @@ import { authenticateMiddleware } from "./middleware/authenticate";
  * - `save` stores one sheet's edits (only the fields that differ from the register; none = the row is deleted).
  * - The teachers' signatures (Teachers.signature*) are uploaded on the «Καθηγητές» page; `list` only says who has one.
  * - `saveDirector`: the teacher who signs every sheet as «Ὁ Διευθυντής τῆς Σχολῆς».
+ * - `font`: the principal's uncial font for the sheet's header (ANNA-MAPIA). Its licence is unknown and the repository is
+ *   public, so it is not in `public/`: it lives in R2 at `exam-sheets/anna-byzant.ttf` (not a public prefix) and only
+ *   signed-in admins load it; without it the header falls back to Anaktoria.
  * - `stamp` / `stampUpload` / `stampDelete`: the school's round stamp, printed between the two signatures. Like the
  *   signatures it lives in R2 under `signatures/` (NOT a public prefix): only `stamp` streams it, to a signed-in admin.
  */
@@ -80,6 +83,7 @@ async function putSetting(key: string, value: string) {
 	await executeQuery("INSERT INTO exam_sheet_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, value]);
 }
 
+const HEADER_FONT_KEY = "exam-sheets/anna-byzant.ttf";
 const STAMP_PREFIX = "signatures/";
 const STAMP_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
@@ -272,6 +276,13 @@ export const examSheetsRoutes = {
 				return "Ο Διευθυντής ορίστηκε";
 			}, "Σφάλμα κατά τον ορισμό του Διευθυντή"),
 	),
+	font: new APIServer({ method: "GET", path: "/exam-sheets/font" }, [authenticateMiddleware], async () => {
+		const object = await Bucket.get(HEADER_FONT_KEY);
+		if (!object) return APIServer.jsonError("Δεν υπάρχει η γραμματοσειρά", HTTP.NOT_FOUND);
+		return new Response(await object.arrayBuffer(), {
+			headers: { "Content-Type": "font/ttf", "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
+		});
+	}),
 	stamp: new APIServer({ method: "GET", path: "/exam-sheets/stamp" }, [authenticateMiddleware], async () => {
 		const file = (await loadSettings()).get(settingKey.stamp);
 		const object = file ? await Bucket.get(STAMP_PREFIX + file) : null;

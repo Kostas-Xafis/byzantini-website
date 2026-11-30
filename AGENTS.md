@@ -445,6 +445,12 @@ The person data that used to live on `registrations` is split into two tables
   `exam_sheet_settings` key `stamp`; uploaded, replaced or removed in «Διευθυντής και αποφάσεις» → «Σφραγίδα της Σχολής»
   (`ExamSheets.stamp` / `stampUpload` / `stampDelete`; `list` answers `stamp`). The original is in the principal's Word
   files (`deltia-mathiton/stamp.jpeg`).
+- **Header font**: the letterhead (only the header, owner's/principal's wish) is in the principal's uncial «Anna
+  Byzant» (ANNA-MAPIA-600). Its licence is unknown and the repo is public, so it is NOT in `public/fonts/`: it is the R2
+  object `exam-sheets/anna-byzant.ttf` (not a public prefix), streamed to signed-in admins by `ExamSheets.font`;
+  without it the header falls back to Anaktoria. A copy is in the gitignored `deltia-mathiton/fonts/`; load it with
+  `bunx wrangler r2 object put byzantini-bucket/exam-sheets/anna-byzant.ttf --file deltia-mathiton/fonts/anna-byzant.ttf
+  --content-type font/ttf` plus `--local --persist-to .wrangler/state` (dev) or `--remote` (production).
 - **Printing**: `/admin/exam-sheets/print?year=&kind=&keys=` (`src/pages/admin/exam-sheets/print.astro`, same session
   gate) renders the sheets (`ExamSheetPaper`, A4 in mm, Noto Serif from Google Fonts for polytonic, header in Anaktoria)
   and opens the print dialog once fonts and signatures are loaded («Αποθήκευση ως PDF» gives the PDF); `&preview=1`

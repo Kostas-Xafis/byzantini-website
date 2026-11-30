@@ -29,6 +29,7 @@ test("--exam-sheets-- anonymous callers get nothing", async () => {
 	expect((await rawAPI("GET", "/teachers/signature/1")).status).toBe(401);
 	expect((await rawAPI("GET", "/exam-sheets/stamp")).status).toBe(401);
 	expect((await rawAPI("DELETE", "/exam-sheets/stamp")).status).toBe(401);
+	expect((await rawAPI("GET", "/exam-sheets/font")).status).toBe(401);
 	expect((await rawAPI("PUT", "/exam-sheets/sheet", {})).status).toBe(401);
 });
 
@@ -166,4 +167,11 @@ test("--exam-sheets-- the school stamp is uploaded, served only to admins, and t
 	} finally {
 		if (previousBlob) await useTestAPI("ExamSheets.stampUpload", { RequestObject: previousBlob });
 	}
+});
+
+test("--exam-sheets-- the header font is served to admins only (404 when it was never stored)", async () => {
+	const font = await useTestAPI("ExamSheets.font");
+	expect([200, 404]).toContain(font.status);
+	if (font.status === 200) expect(font.headers.get("content-type")).toBe("font/ttf");
+	expect((await fetch(new URL("/exam-sheets/anna-byzant.ttf", process.env.VITE_URL ?? "http://localhost:4321"))).status).toBe(404);
 });
