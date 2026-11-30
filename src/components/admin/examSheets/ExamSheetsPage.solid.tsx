@@ -273,7 +273,12 @@ export default function ExamSheetsPage() {
 					icon="feather"
 					title="Διευθυντής και αποφάσεις"
 					description="Ο Διευθυντής που υπογράφει τα δελτία και οι υπουργικές αποφάσεις των κατατακτηρίων.">
-					<ExamSheetsSettings signers={data()?.signers ?? []} directorId={data()?.director_id ?? null} onChanged={() => void load()} />
+					<ExamSheetsSettings
+						signers={data()?.signers ?? []}
+						directorId={data()?.director_id ?? null}
+						stamp={data()?.stamp ?? ""}
+						onChanged={() => void load()}
+					/>
 				</PanelCollapsible>
 			</div>
 
@@ -284,6 +289,7 @@ export default function ExamSheetsPage() {
 				schoolYear={year()}
 				signers={data()?.signers ?? []}
 				directorId={data()?.director_id ?? null}
+				stamp={data()?.stamp ?? ""}
 				onClose={() => setEditing(null)}
 				onSaved={updateEntry}
 			/>

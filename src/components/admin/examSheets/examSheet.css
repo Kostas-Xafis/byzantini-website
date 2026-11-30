@@ -178,8 +178,48 @@
 	grid-template-columns: 1fr;
 }
 
+/* The school's stamp sits between the two signatures (teacher left, principal right), as on the principal's sheets. */
+.exam-sheet__signatures.stamped {
+	grid-template-columns: 1fr 32mm 1fr;
+	gap: 2mm;
+}
+
+.exam-sheet__signatures.stamped > .exam-sheet__signature:first-of-type {
+	grid-column: 1;
+}
+
+.exam-sheet__signatures.stamped > .exam-sheet__signature:last-of-type {
+	grid-column: 3;
+}
+
+/* One signer (the teacher is the principal): the signature stays centred, the stamp to its left. */
+.exam-sheet__signatures.stamped.single {
+	grid-template-columns: 1fr auto 1fr;
+}
+
+.exam-sheet__signatures.stamped.single > .exam-sheet__signature {
+	grid-column: 2;
+}
+
+.exam-sheet__stamp {
+	grid-row: 1;
+	grid-column: 2;
+	align-self: center;
+	justify-self: center;
+	width: 32mm;
+	height: 32mm;
+	object-fit: contain;
+	mix-blend-mode: multiply;
+}
+
+.exam-sheet__signatures.stamped.single > .exam-sheet__stamp {
+	grid-column: 1;
+	justify-self: end;
+}
+
 .exam-sheet__signature {
 	display: grid;
+	grid-row: 1;
 	grid-template-rows: auto 18mm auto;
 	justify-items: center;
 }
@@ -187,7 +227,11 @@
 .exam-sheet__signature img {
 	max-height: 20mm;
 	max-width: 60mm;
-	align-self: center;
+	/* The signature dips onto the printed name below it, as a hand signature does (the principal's wish). */
+	align-self: end;
+	margin-bottom: -3.5mm;
+	position: relative;
+	z-index: 1;
 	object-fit: contain;
 	/* A scan on white paper: the white of the scan must not cover the lines under it. */
 	mix-blend-mode: multiply;
@@ -201,9 +245,9 @@
 	border-top: 0.8pt solid var(--sheet-red);
 	color: var(--sheet-red);
 	text-align: center;
-	font-size: 8pt;
+	/* One line for both departments' address lines. */
+	font-size: 7.5pt;
 	font-weight: 700;
-	letter-spacing: 0.05em;
 	line-height: 1.6;
 }
 

@@ -437,6 +437,12 @@ The person data that used to live on `registrations` is split into two tables
   «Διευθυντής και αποφάσεις» (`ExamSheets.saveDirector`). Bulk load from a folder of PNGs + `signatures.json`:
   `bun scripts/examSignatures.ts <folder>` (dry run; `--apply`; `--remote` for production). The scans are personal
   data: never in the repository (the repo is public; `deltia-mathiton/` is gitignored).
+- **The school's stamp** (principal's request) is printed between the teacher's and the principal's signature (left of
+  the one signature when the teacher is the principal); the signatures dip onto the printed names below them. One image
+  for every sheet: R2 `signatures/stamp-<id>.<ext>` (private, like the signatures), its file name in
+  `exam_sheet_settings` key `stamp`; uploaded, replaced or removed in «Διευθυντής και αποφάσεις» → «Σφραγίδα της Σχολής»
+  (`ExamSheets.stamp` / `stampUpload` / `stampDelete`; `list` answers `stamp`). The original is in the principal's Word
+  files (`deltia-mathiton/stamp.jpeg`).
 - **Printing**: `/admin/exam-sheets/print?year=&kind=&keys=` (`src/pages/admin/exam-sheets/print.astro`, same session
   gate) renders the sheets (`ExamSheetPaper`, A4 in mm, Noto Serif from Google Fonts for polytonic, header in Anaktoria)
   and opens the print dialog once fonts and signatures are loaded («Αποθήκευση ως PDF» gives the PDF); `&preview=1`

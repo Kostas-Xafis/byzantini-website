@@ -619,6 +619,8 @@ export const z_ExamSheetsList = z.object({
 	batches: z.record(z.string(), z_ExamSheetBatch),
 	signers: z.array(z_ExamSheetSigner),
 	director_id: z.number().int().nullable(),
+	/** The school stamp's file (`ExamSheets.stamp` streams it), or "" when none was uploaded. */
+	stamp: z.string(),
 });
 
 export const z_ExamSheetSave = z.object({

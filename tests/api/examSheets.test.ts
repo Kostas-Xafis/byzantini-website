@@ -27,6 +27,8 @@ const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
 test("--exam-sheets-- anonymous callers get nothing", async () => {
 	expect((await rawAPI("GET", `/exam-sheets/list/${YEAR}/ptyxio`)).status).toBe(401);
 	expect((await rawAPI("GET", "/teachers/signature/1")).status).toBe(401);
+	expect((await rawAPI("GET", "/exam-sheets/stamp")).status).toBe(401);
+	expect((await rawAPI("DELETE", "/exam-sheets/stamp")).status).toBe(401);
 	expect((await rawAPI("PUT", "/exam-sheets/sheet", {})).status).toBe(401);
 });
 
@@ -141,4 +143,27 @@ test("--exam-sheets-- a teacher's signature (Teachers.signature*) is uploaded, s
 
 	expect((await useTestAPI("Teachers.signatureDelete", { UrlArgs: { id: teacher.id } })).status).toBe(200);
 	expect((await useTestAPI("Teachers.signature", { UrlArgs: { id: teacher.id } })).status).toBe(404);
+});
+
+test("--exam-sheets-- the school stamp is uploaded, served only to admins, and the previous one is restored", async () => {
+	const before = (await list()).stamp;
+	const previous = before ? await useTestAPI("ExamSheets.stamp") : null;
+	const previousBlob = previous ? new Blob([await previous.arrayBuffer()], { type: previous.headers.get("content-type") ?? "image/png" }) : null;
+	try {
+		expect((await useTestAPI("ExamSheets.stampUpload", { RequestObject: new Blob(["x"], { type: "text/plain" }) })).status).toBe(415);
+		expect((await useTestAPI("ExamSheets.stampUpload", { RequestObject: new Blob([PNG], { type: "image/png" }) })).status).toBe(200);
+		const stamp = (await list()).stamp;
+		expect(stamp).toMatch(/^stamp-[0-9a-f-]+\.png$/);
+		const image = await useTestAPI("ExamSheets.stamp");
+		expect(image.status).toBe(200);
+		expect(new Uint8Array(await image.arrayBuffer())).toEqual(PNG);
+		expect((await rawAPI("GET", "/exam-sheets/stamp")).status).toBe(401);
+		expect((await fetch(new URL(`/signatures/${stamp}`, process.env.VITE_URL ?? "http://localhost:4321"))).status).toBe(404);
+
+		expect((await useTestAPI("ExamSheets.stampDelete")).status).toBe(200);
+		expect((await list()).stamp).toBe("");
+		expect((await useTestAPI("ExamSheets.stamp")).status).toBe(404);
+	} finally {
+		if (previousBlob) await useTestAPI("ExamSheets.stampUpload", { RequestObject: previousBlob });
+	}
 });

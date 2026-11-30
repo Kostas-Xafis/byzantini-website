@@ -43,6 +43,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"Teachers.signatureDelete": "Διαγραφή υπογραφής καθηγητή",
 	"Teachers.signatureName": "Όνομα υπογραφής καθηγητή",
 	"ExamSheets.saveDirector": "Ορισμός Διευθυντή στα δελτία",
+	"ExamSheets.stampUpload": "Σφραγίδα δελτίων υποψηφίων",
+	"ExamSheets.stampDelete": "Διαγραφή σφραγίδας δελτίων υποψηφίων",
 	"Instruments.post": "Νέο όργανο",
 	"Instruments.delete": "Διαγραφή οργάνων",
 

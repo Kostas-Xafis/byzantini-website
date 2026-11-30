@@ -84,6 +84,7 @@ export default function ExamSheetsPrint() {
 							classId={entry.class_id}
 							signers={data()!.signers}
 							directorId={data()!.director_id}
+							stamp={data()!.stamp}
 						/>
 					</div>
 				)}

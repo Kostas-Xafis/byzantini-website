@@ -15,6 +15,9 @@ export type Signer = APIResponse["ExamSheets.list"]["signers"][number];
 /** The signature image of a teacher (signed-in admins only; `v` changes with every new upload, so a cached old one is never shown). */
 export const signatureUrl = (signer: Pick<Signer, "id" | "signature">) => `/api/teachers/signature/${signer.id}?v=${encodeURIComponent(signer.signature)}`;
 
+/** The school's stamp (signed-in admins only; `v` is the stored file's name, so a replaced stamp is never served from cache). */
+export const stampUrl = (file: string) => `/api/exam-sheets/stamp?v=${encodeURIComponent(file)}`;
+
 /** The name printed under a signature: the one set with the signature, else the register's name in polytonic. */
 export const signerName = (signer: Signer | undefined) => (signer ? signer.signature_name || toPolytonic(signer.fullname) : "");
 
@@ -37,6 +40,8 @@ type Props = {
 	classId: number;
 	signers: Signer[];
 	directorId: number | null;
+	/** The stamp's stored file ("" = none): printed between the two signatures. */
+	stamp: string;
 };
 
 /** A value nobody gave yet: highlighted on screen, a dotted blank on paper. */
@@ -59,7 +64,7 @@ export default function ExamSheetPaper(props: Props) {
 	let paper!: HTMLElement;
 	// Re-fit whenever what the page shows changes, and once the web font has arrived (it changes the line widths).
 	createEffect(() => {
-		JSON.stringify([props.sheet, props.batch, props.signers, props.directorId]);
+		JSON.stringify([props.sheet, props.batch, props.signers, props.directorId, props.stamp]);
 		const frame = requestAnimationFrame(() => fitToPage(paper));
 		onCleanup(() => cancelAnimationFrame(frame));
 	});
@@ -198,7 +203,10 @@ export default function ExamSheetPaper(props: Props) {
 				</div>
 			</Show>
 
-			<div class="exam-sheet__signatures" classList={{ single: teacherIsDirector() }}>
+			<div class="exam-sheet__signatures" classList={{ single: teacherIsDirector(), stamped: !!props.stamp }}>
+				<Show when={props.stamp}>
+					<img class="exam-sheet__stamp" src={stampUrl(props.stamp)} alt="" />
+				</Show>
 				<Show
 					when={teacherIsDirector()}
 					fallback={

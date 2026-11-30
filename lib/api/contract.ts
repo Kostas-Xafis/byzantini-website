@@ -155,5 +155,8 @@ export const APIEndpoints = {
 	"ExamSheets.decisions": { method: "GET", path: "/exam-sheets/decisions", multipart: false, rawBlob: false },
 	"ExamSheets.saveDecisions": { method: "PUT", path: "/exam-sheets/decisions", multipart: false, rawBlob: false },
 	"ExamSheets.saveDirector": { method: "PUT", path: "/exam-sheets/director", multipart: false, rawBlob: false },
+	"ExamSheets.stamp": { method: "GET", path: "/exam-sheets/stamp", multipart: false, rawBlob: false },
+	"ExamSheets.stampUpload": { method: "PUT", path: "/exam-sheets/stamp", multipart: false, rawBlob: true },
+	"ExamSheets.stampDelete": { method: "DELETE", path: "/exam-sheets/stamp", multipart: false, rawBlob: false },
 	"Health.get": { method: "GET", path: "/health", multipart: false, rawBlob: false },
 } as const satisfies Record<APIEndpointNames, APIContractEntry>;

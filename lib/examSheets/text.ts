@@ -17,8 +17,8 @@ export const SCHOOL_HEADER = {
 
 /** Footer per music type (each department's own address line, as on its sheets). */
 export const FOOTERS: Record<0 | 1, string> = {
-	0: "Χλόης & Ὀδυσσέως * τ.κ. 14452 * τηλ. 6983380631 & 210-2850060 * site: www.inmm.gr * e-mail: byzscholemousikhs@gmail.com",
-	1: "Χλόης 28 & Ὀδυσσέως * τ.κ. 14452 * τηλ. 6983380631 * site: musicschool-metamorfosi.gr * e-mail: music@inmm.gr",
+	0: "Χλόης & Ὀδυσσέως 28 * τ.κ. 14452 * τηλ. 6983380631 & 210-2850060 * site: musicschool-metamorfosi.gr * e-mail: byzscholemousikhs@gmail.com",
+	1: "Χλόης & Ὀδυσσέως 28 * τ.κ. 14452 * τηλ. 6983380631 * site: musicschool-metamorfosi.gr * e-mail: music@inmm.gr",
 };
 
 export const SHEET_TITLE = "ΔΕΛΤΙΟΝ ΥΠΟΨΗΦΙΟΥ";

@@ -24,6 +24,7 @@ type Props = {
 	schoolYear: string;
 	signers: Signer[];
 	directorId: number | null;
+	stamp: string;
 	onClose: () => void;
 	onSaved: (key: string, overrides: SheetOverrides) => void;
 };
@@ -391,6 +392,7 @@ export default function ExamSheetEditor(props: Props) {
 									classId={props.entry!.class_id}
 									signers={props.signers}
 									directorId={props.directorId}
+									stamp={props.stamp}
 								/>
 							</div>
 						</div>

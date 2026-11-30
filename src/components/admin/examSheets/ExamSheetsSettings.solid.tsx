@@ -4,23 +4,25 @@ import { schoolYearOf } from "@lib/pupils/years";
 import { For, Show, createSignal, onMount } from "solid-js";
 import { hintClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
-import { type Signer } from "./ExamSheetPaper.solid";
+import { stampUrl, type Signer } from "./ExamSheetPaper.solid";
 
 /**
  * The settings behind the sheets:
  * - the ministry decision of each year's κατατακτήριες (quoted by «Κατετάγη …»; every admin);
- * - the principal, who signs every sheet. The teachers' signatures are uploaded on the «Καθηγητές» page.
+ * - the principal, who signs every sheet. The teachers' signatures are uploaded on the «Καθηγητές» page;
+ * - the school's stamp, printed between the two signatures.
  */
 
 const field = "w-full rounded-lg border border-line bg-surface-muted px-3 py-2 text-ink focus:outline-hidden focus:ring-2 focus:ring-accent-ink/40";
 
-type Props = { signers: Signer[]; directorId: number | null; onChanged: () => void };
+type Props = { signers: Signer[]; directorId: number | null; stamp: string; onChanged: () => void };
 
 export default function ExamSheetsSettings(props: Props) {
 	return (
 		<div class="grid gap-6">
 			<Decisions />
 			<Principal {...props} />
+			<Stamp stamp={props.stamp} onChanged={props.onChanged} />
 		</div>
 	);
 }
@@ -142,6 +144,60 @@ function Principal(props: Props) {
 				, στην «Επεξεργασία» κάθε καθηγητή.
 				<Show when={missing() > 0}> {missing()} καθηγητές δεν έχουν ακόμη υπογραφή.</Show>
 			</p>
+		</section>
+	);
+}
+
+/** The school's round stamp, printed between the teacher's and the principal's signature on every sheet. */
+function Stamp(props: { stamp: string; onChanged: () => void }) {
+	const [busy, setBusy] = createSignal(false);
+	let picker!: HTMLInputElement;
+
+	const run = async (action: () => Promise<unknown>, done: string) => {
+		setBusy(true);
+		try {
+			await action();
+			toast.success(done);
+			props.onChanged();
+		} catch (error) {
+			toast.error(error, { title: "Η ενέργεια απέτυχε" });
+		} finally {
+			setBusy(false);
+		}
+	};
+	const upload = (file: File | undefined) => {
+		if (!file) return;
+		void run(() => apiCall("ExamSheets.stampUpload", { RequestObject: file }), "Η σφραγίδα αποθηκεύτηκε");
+		picker.value = "";
+	};
+
+	return (
+		<section class="grid gap-3">
+			<h3 class="font-bold">Σφραγίδα της Σχολής</h3>
+			<p class={hintClass}>Τυπώνεται σε κάθε δελτίο ανάμεσα στην υπογραφή του διδάσκοντος και του Διευθυντή. Εικόνα PNG, JPEG ή WebP σε λευκό φόντο.</p>
+			<div class="flex flex-wrap items-center gap-4">
+				<Show when={props.stamp} fallback={<p class="text-sm font-semibold text-amber-700 dark:text-amber-300">Δεν έχει ανέβει σφραγίδα.</p>}>
+					<img class="size-28 rounded-lg bg-white object-contain p-1 ring-1 ring-line" src={stampUrl(props.stamp)} alt="Σφραγίδα της Σχολής" />
+				</Show>
+				<input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onChange={(e) => upload(e.currentTarget.files?.[0])} />
+				<button type="button" class={secondaryButtonClass} disabled={busy()} onClick={() => picker.click()}>
+					<Icon name="image" />
+					{props.stamp ? "Αλλαγή σφραγίδας" : "Ανέβασμα σφραγίδας"}
+				</button>
+				<Show when={props.stamp}>
+					<button
+						type="button"
+						class={secondaryButtonClass}
+						disabled={busy()}
+						onClick={() =>
+							window.confirm("Να αφαιρεθεί η σφραγίδα από τα δελτία;") &&
+							void run(() => apiCall("ExamSheets.stampDelete"), "Η σφραγίδα αφαιρέθηκε")
+						}>
+						<Icon name="trash" />
+						Αφαίρεση
+					</button>
+				</Show>
+			</div>
 		</section>
 	);
 }

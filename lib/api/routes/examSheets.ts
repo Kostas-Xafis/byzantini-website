@@ -1,5 +1,6 @@
 import { z } from "astro/zod";
 import {
+	z_BlobUpload,
 	z_ExamDecisions,
 	z_ExamKind,
 	z_ExamSheetBatchSave,
@@ -21,9 +22,12 @@ import {
 	type ExamKind,
 	type SheetOverrides,
 } from "@lib/examSheets/build";
+import { Bucket } from "@lib/bucket";
+import { extensionOfType } from "@lib/bucket/fileNames";
+import { MAX_UPLOAD_BYTES } from "@lib/bucket/publicFiles";
 import { executeQuery } from "@lib/utils.server";
 import { APIError } from "./APIError";
-import { APIServer, handlerResult } from "./APIServer";
+import { APIServer, handlerResult, HTTP } from "./APIServer";
 import { authenticateMiddleware } from "./middleware/authenticate";
 
 /**
@@ -35,10 +39,13 @@ import { authenticateMiddleware } from "./middleware/authenticate";
  * - `save` stores one sheet's edits (only the fields that differ from the register; none = the row is deleted).
  * - The teachers' signatures (Teachers.signature*) are uploaded on the «Καθηγητές» page; `list` only says who has one.
  * - `saveDirector`: the teacher who signs every sheet as «Ὁ Διευθυντής τῆς Σχολῆς».
+ * - `stamp` / `stampUpload` / `stampDelete`: the school's round stamp, printed between the two signatures. Like the
+ *   signatures it lives in R2 under `signatures/` (NOT a public prefix): only `stamp` streams it, to a signed-in admin.
  */
 
 const settingKey = {
 	director: "director_teacher_id",
+	stamp: "stamp",
 	decision: (year: string) => `decision:${year}`,
 	batch: (year: string, kind: ExamKind, department: string) => `batch:${year}:${kind}:${department}`,
 };
@@ -72,6 +79,9 @@ const directorOf = (settings: Map<string, string>) => {
 async function putSetting(key: string, value: string) {
 	await executeQuery("INSERT INTO exam_sheet_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, value]);
 }
+
+const STAMP_PREFIX = "signatures/";
+const STAMP_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 async function teacherOr404(id: number) {
 	const [teacher] = await executeQuery<{ id: number; signature: string }>("SELECT id, signature FROM teachers WHERE id = ?", [id]);
@@ -175,7 +185,7 @@ export const examSheetsRoutes = {
 					batches[department] = { protocol: saved.protocol ?? "", date: saved.date ?? "", exam_month: saved.exam_month || defaultExamMonth(year) };
 				}
 
-				return { sheets, batches, signers, director_id: directorOf(settings) };
+				return { sheets, batches, signers, director_id: directorOf(settings), stamp: settings.get(settingKey.stamp) ?? "" };
 			}, "Σφάλμα κατά την ανάκτηση των δελτίων"),
 	),
 	save: new APIServer({ method: "PUT", path: "/exam-sheets/sheet", schema: z_ExamSheetSave }, [authenticateMiddleware], ({ body }) =>
@@ -261,5 +271,38 @@ export const examSheetsRoutes = {
 				await putSetting(settingKey.director, body.id === null ? "" : String(body.id));
 				return "Ο Διευθυντής ορίστηκε";
 			}, "Σφάλμα κατά τον ορισμό του Διευθυντή"),
+	),
+	stamp: new APIServer({ method: "GET", path: "/exam-sheets/stamp" }, [authenticateMiddleware], async () => {
+		const file = (await loadSettings()).get(settingKey.stamp);
+		const object = file ? await Bucket.get(STAMP_PREFIX + file) : null;
+		if (!object) return APIServer.jsonError("Δεν υπάρχει σφραγίδα", HTTP.NOT_FOUND);
+		return new Response(await object.arrayBuffer(), {
+			headers: {
+				"Content-Type": object.httpMetadata?.contentType ?? "image/png",
+				"Cache-Control": "private, max-age=3600",
+				"X-Content-Type-Options": "nosniff",
+			},
+		});
+	}),
+	stampUpload: new APIServer({ method: "PUT", path: "/exam-sheets/stamp", rawBlob: true, schema: z_BlobUpload }, [authenticateMiddleware], ({ body }) =>
+		handlerResult(async () => {
+			if (body.size > MAX_UPLOAD_BYTES) throw new APIError(HTTP.PAYLOAD_TOO_LARGE, "Το αρχείο είναι πολύ μεγάλο (έως 10 MB)");
+			if (!STAMP_TYPES.includes(body.type)) throw new APIError(HTTP.UNSUPPORTED_MEDIA_TYPE, "Η σφραγίδα πρέπει να είναι εικόνα PNG, JPEG ή WebP");
+			const previous = (await loadSettings()).get(settingKey.stamp);
+			// A fresh name each time: the old file is deleted only once the setting points at the new one.
+			const filename = `stamp-${crypto.randomUUID().slice(0, 12)}.${extensionOfType(body.type)}`;
+			await Bucket.put(await body.arrayBuffer(), STAMP_PREFIX + filename, body.type);
+			await putSetting(settingKey.stamp, filename);
+			if (previous) await Bucket.delete(STAMP_PREFIX + previous).catch((e) => console.warn("Old stamp delete failed:", e));
+			return "Η σφραγίδα αποθηκεύτηκε";
+		}, "Σφάλμα κατά την αποθήκευση της σφραγίδας"),
+	),
+	stampDelete: new APIServer({ method: "DELETE", path: "/exam-sheets/stamp" }, [authenticateMiddleware], () =>
+		handlerResult(async () => {
+			const previous = (await loadSettings()).get(settingKey.stamp);
+			await executeQuery("DELETE FROM exam_sheet_settings WHERE key = ?", [settingKey.stamp]);
+			if (previous) await Bucket.delete(STAMP_PREFIX + previous).catch((e) => console.warn("Stamp delete failed:", e));
+			return "Η σφραγίδα διαγράφηκε";
+		}, "Σφάλμα κατά τη διαγραφή της σφραγίδας"),
 	),
 };
