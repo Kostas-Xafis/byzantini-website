@@ -438,7 +438,9 @@ The person data that used to live on `registrations` is split into two tables
   `bun scripts/examSignatures.ts <folder>` (dry run; `--apply`; `--remote` for production). The scans are personal
   data: never in the repository (the repo is public; `deltia-mathiton/` is gitignored).
 - **The school's stamp** (principal's request) is printed between the teacher's and the principal's signature (left of
-  the one signature when the teacher is the principal); the signatures dip onto the printed names below them. One image
+  the one signature when the teacher is the principal); the signatures dip onto the printed names below them; the
+  signatures and the stamp print in pen blue whatever the scan's colour (SVG filter `InkFilter` in
+  `ExamSheetPaper.solid.tsx`; the stored files are untouched). One image
   for every sheet: R2 `signatures/stamp-<id>.<ext>` (private, like the signatures), its file name in
   `exam_sheet_settings` key `stamp`; uploaded, replaced or removed in «Διευθυντής και αποφάσεις» → «Σφραγίδα της Σχολής»
   (`ExamSheets.stamp` / `stampUpload` / `stampDelete`; `list` answers `stamp`). The original is in the principal's Word

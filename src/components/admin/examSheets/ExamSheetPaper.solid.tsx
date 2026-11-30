@@ -2,7 +2,7 @@ import { EXAM_KIND_LABELS, issueDateParts, type ExamKind, type Sheet, type Sheet
 import { toPolytonic } from "@lib/examSheets/polytonic";
 import { BLANK, DIRECTOR_LABEL, FOOTERS, SCHOOL_HEADER, SHEET_TITLE, TEACHER_AND_DIRECTOR_LABEL, TEACHER_LABEL } from "@lib/examSheets/text";
 import type { APIResponse } from "@routes/index.client";
-import { For, Show, createEffect, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createEffect, createUniqueId, onCleanup, onMount, type JSX } from "solid-js";
 import "./examSheet.css";
 
 /**
@@ -20,6 +20,32 @@ export const stampUrl = (file: string) => `/api/exam-sheets/stamp?v=${encodeURIC
 
 /** The name printed under a signature: the one set with the signature, else the register's name in polytonic. */
 export const signerName = (signer: Signer | undefined) => (signer ? signer.signature_name || toPolytonic(signer.fullname) : "");
+
+/**
+ * Pen-blue ink for the signatures and the stamp (the principal's wish: blue, not black, whatever colour the scan is).
+ * An SVG filter: the scan's brightness L becomes `ink + L × (1 − ink)` per channel, so dark strokes turn blue and the
+ * paper stays white. The first step raises the contrast: a scan's near-white paper becomes white (no blue haze around a
+ * signature) and faint or already-blue strokes become full ink.
+ */
+const INK = { r: 0.12, g: 0.24, b: 0.56 };
+const LUMA = [0.2126, 0.7152, 0.0722];
+const inkRow = (c: number) => [...LUMA.map((l) => +(l * (1 - c)).toFixed(4)), 0, c].join(" ");
+const INK_MATRIX = [inkRow(INK.r), inkRow(INK.g), inkRow(INK.b), "0 0 0 1 0"].join("  ");
+
+function InkFilter(props: { id: string }) {
+	return (
+		<svg class="exam-sheet__defs" aria-hidden="true" width="0" height="0">
+			<filter id={props.id} color-interpolation-filters="sRGB">
+				<feComponentTransfer>
+					<feFuncR type="linear" slope="2" intercept="-0.85" />
+					<feFuncG type="linear" slope="2" intercept="-0.85" />
+					<feFuncB type="linear" slope="2" intercept="-0.85" />
+				</feComponentTransfer>
+				<feColorMatrix type="matrix" values={INK_MATRIX} />
+			</filter>
+		</svg>
+	);
+}
 
 let fontRequested = false;
 /** Noto Serif (polytonic Greek) from Google Fonts, which the dashboard's CSP allows. */
@@ -74,12 +100,15 @@ export default function ExamSheetPaper(props: Props) {
 	const teacherIsDirector = () => props.directorId !== null && props.sheet.teacher_id === props.directorId;
 	const date = () => issueDateParts(props.batch.date);
 	const byz = () => props.classId === 0;
+	// One filter per page (ids must be unique when several sheets are printed together).
+	const inkId = `exam-sheet-ink-${createUniqueId().replace(/[^\w-]/g, "")}`;
+	const ink = { filter: `url(#${inkId})` };
 
 	const Signature = (p: { label: string; signer: Signer | undefined }) => (
 		<div class="exam-sheet__signature">
 			<div>{p.label}</div>
 			<Show when={p.signer?.signature} fallback={<span />}>
-				<img src={signatureUrl(p.signer!)} alt="" />
+				<img src={signatureUrl(p.signer!)} alt="" style={ink} />
 			</Show>
 			<div>{signerName(p.signer) || BLANK}</div>
 		</div>
@@ -100,6 +129,7 @@ export default function ExamSheetPaper(props: Props) {
 
 	return (
 		<article class="exam-sheet" ref={paper}>
+			<InkFilter id={inkId} />
 			<header class="exam-sheet__header">
 				<img class="exam-sheet__logo" src="/logo.svg" alt="" />
 				<div class="exam-sheet__school">
@@ -205,7 +235,7 @@ export default function ExamSheetPaper(props: Props) {
 
 			<div class="exam-sheet__signatures" classList={{ single: teacherIsDirector(), stamped: !!props.stamp }}>
 				<Show when={props.stamp}>
-					<img class="exam-sheet__stamp" src={stampUrl(props.stamp)} alt="" />
+					<img class="exam-sheet__stamp" src={stampUrl(props.stamp)} alt="" style={ink} />
 				</Show>
 				<Show
 					when={teacherIsDirector()}

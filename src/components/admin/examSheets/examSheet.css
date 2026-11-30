@@ -262,3 +262,11 @@
 		color: #000;
 	}
 }
+
+/* The ink filter's definitions take no room on the page. */
+.exam-sheet__defs {
+	position: absolute;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+}
