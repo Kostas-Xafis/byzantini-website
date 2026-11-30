@@ -6,6 +6,8 @@ type PreviewOptions = {
 	alt?: string;
 	/** Align the picture to its top edge (portraits, a PDF's first page). */
 	top?: boolean;
+	/** Show the whole picture (a signature) instead of filling the box. */
+	contain?: boolean;
 };
 
 /**
@@ -23,7 +25,7 @@ export function filePreviewImage<T extends AnyRecord>(file: FileProxy<T>, stored
 	const img = document.createElement("img");
 	img.alt = options.alt ?? file.getName();
 	img.decoding = "async";
-	img.className = "h-full w-full object-cover" + (options.top ? " object-top" : "");
+	img.className = "h-full w-full " + (options.contain ? "object-contain bg-white" : "object-cover") + (options.top ? " object-top" : "");
 	img.addEventListener("error", () => img.replaceWith(previewFallback(file.getName())), { once: true });
 
 	const stored = file.isProxy() && storedUrl ? storedUrl(file) : undefined;

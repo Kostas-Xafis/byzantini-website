@@ -8,7 +8,19 @@ import { InputFields } from "../../../input/Input.solid";
 import { createAlert, pushAlert } from "../../Alert.solid";
 import { ActionEnum, ActionIcon, type EmptyAction } from "../../table/TableControlTypes";
 import type { Action } from "../../table/TableControls.solid";
-import { PREFIX, TeachersInputs, class_types, cvPreview, fileUpload, picturePreview, type APIHook, type TeacherJoins, type TeachersMetadata } from "./helpers";
+import {
+	PREFIX,
+	TeachersInputs,
+	class_types,
+	cvPreview,
+	fileUpload,
+	picturePreview,
+	signaturePreview,
+	signatureSave,
+	type APIHook,
+	type TeacherJoins,
+	type TeachersMetadata,
+} from "./helpers";
 
 export const onAdd = function (hydrate: CacheMutationsReturnType, store: Partial<APIResponse>, apiHook: APIHook) {
 	return createMemo((): Action | EmptyAction => {
@@ -21,7 +33,7 @@ export const onAdd = function (hydrate: CacheMutationsReturnType, store: Partial
 		const instruments = store[API.Instruments.get];
 		if (!locations || !locationsList || !instruments) return addModal;
 
-		const submit = async function (fd: ExtendedFormData<Teachers & TeacherJoins>) {
+		const submit = async function (fd: ExtendedFormData<Teachers & TeacherJoins & { signature_name: string }>) {
 			const data: Omit<Teachers & TeacherJoins, "id"> = {
 				fullname: fd.string("fullname"),
 				amka: fd.string("amka", ""),
@@ -52,6 +64,9 @@ export const onAdd = function (hydrate: CacheMutationsReturnType, store: Partial
 			pictureHandler.setMetadata({ teacher_id: id, type: "picture" });
 			cvHandler.setMetadata({ teacher_id: id, type: "cv" });
 			await Promise.all([fileUpload(pictureHandler, apiHook), fileUpload(cvHandler, apiHook)]);
+			const signatureHandler = FileHandler.getHandler<TeachersMetadata>(PREFIX + addModal.type + "signature");
+			signatureHandler.setMetadata({ teacher_id: id, type: "signature" });
+			await signatureSave(signatureHandler, id, fd.string("signature_name", "").trim(), "", apiHook);
 
 			hydrate({ action: ActionEnum.ADD, id });
 			pushAlert(createAlert("success", "Επιτυχής εισαγωγή καθηγητή"));
@@ -66,6 +81,9 @@ export const onAdd = function (hydrate: CacheMutationsReturnType, store: Partial
 					} else if (key === "cv") {
 						field.metadata = { teacher_id: 0, type: "cv" };
 						field.filePreview = cvPreview as any;
+					} else if (key === "signature") {
+						field.metadata = { teacher_id: 0, type: "signature" };
+						field.filePreview = signaturePreview as any;
 					}
 				})
 				.getInputs(),

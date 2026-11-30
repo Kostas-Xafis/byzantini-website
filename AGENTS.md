@@ -428,11 +428,15 @@ The person data that used to live on `registrations` is split into two tables
   (`ExamSheets.setIncluded`, one request for many sheets, keeps their other edits).
 - `exam_sheet_settings` (key/value): `decision:<school year>` (ministry decision of the κατατακτήριες, edited in the
   page), `batch:<year>:<kind>:<department>` (Αριθμ. Πρωτ., date, exam month: one per department), `director_teacher_id`.
-- **Signatures**: `teachers.signature` (R2 key under `signatures/`, **not** a public prefix: `ExamSheets.signature`
-  streams it to signed-in admins only) and `teachers.signature_name` (the printed name, polytonic with the title). Upload,
-  delete, names and the principal are open to every admin (the secretariat uploads new signatures; owner's decision). Bulk load from a folder of PNGs +
-  `signatures.json`: `bun scripts/examSignatures.ts <folder>` (dry run; `--apply`; `--remote` for production). The scans
-  are personal data: never in the repository (`deltia-mathiton/` is gitignored).
+- **Signatures** belong to the teachers: the «Υπογραφή» file field and «Όνομα υπογραφής» in the teacher's
+  «Προσθήκη» / «Επεξεργασία» modal on the «Καθηγητές» page (every admin; `signatureSave` in
+  `controls/Teachers/helpers.tsx`). `teachers.signature` is an R2 key under `signatures/`,
+  **not** a public prefix: only `Teachers.signature` streams it, to signed-in admins; `teachers.signature_name` is the
+  printed name (polytonic, with the title); both come with `Teachers.get` but are written only through `Teachers.signature`
+  / `signatureUpload` / `signatureDelete` / `signatureName`. The principal who signs every sheet is set in «Δελτία Υποψηφίων» →
+  «Διευθυντής και αποφάσεις» (`ExamSheets.saveDirector`). Bulk load from a folder of PNGs + `signatures.json`:
+  `bun scripts/examSignatures.ts <folder>` (dry run; `--apply`; `--remote` for production). The scans are personal
+  data: never in the repository (the repo is public; `deltia-mathiton/` is gitignored).
 - **Printing**: `/admin/exam-sheets/print?year=&kind=&keys=` (`src/pages/admin/exam-sheets/print.astro`, same session
   gate) renders the sheets (`ExamSheetPaper`, A4 in mm, Noto Serif from Google Fonts for polytonic, header in Anaktoria)
   and opens the print dialog once fonts and signatures are loaded («Αποθήκευση ως PDF» gives the PDF); `&preview=1`

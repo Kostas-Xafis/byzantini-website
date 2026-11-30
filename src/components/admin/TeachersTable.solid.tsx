@@ -27,7 +27,7 @@ import { INSTRUMENTS_PREFIX, PREFIX } from "./controls/Teachers/helpers";
 import { toggleCheckboxes } from "./table/Row.solid";
 import Table, { type ColumnType } from "./table/Table.solid";
 
-type TeachersTableType = Omit<FullTeachers, "instruments" | "bio"> & {
+type TeachersTableType = Omit<FullTeachers, "instruments" | "bio" | "signature" | "signature_name"> & {
 	priority_byz: number;
 	priority_par: number;
 	priority_eur: number;

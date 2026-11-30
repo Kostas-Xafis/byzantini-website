@@ -26,7 +26,7 @@ const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
 
 test("--exam-sheets-- anonymous callers get nothing", async () => {
 	expect((await rawAPI("GET", `/exam-sheets/list/${YEAR}/ptyxio`)).status).toBe(401);
-	expect((await rawAPI("GET", "/exam-sheets/signature/1")).status).toBe(401);
+	expect((await rawAPI("GET", "/teachers/signature/1")).status).toBe(401);
 	expect((await rawAPI("PUT", "/exam-sheets/sheet", {})).status).toBe(401);
 });
 
@@ -114,28 +114,31 @@ test("--exam-sheets-- the department batch is kept", async () => {
 	expect(invalid.status).toBe(400);
 });
 
-test("--exam-sheets-- a signature is uploaded, served only to admins and deleted", async () => {
+test("--exam-sheets-- a teacher's signature (Teachers.signature*) is uploaded, served only to admins and deleted", async () => {
 	const { signers } = await list();
 	const teacher = signers.find((s) => !s.signature);
 	if (!teacher) return console.warn("every teacher has a signature: skipped");
 
-	const wrongType = await useTestAPI("ExamSheets.uploadSignature", { RequestObject: new Blob(["x"], { type: "text/plain" }), UrlArgs: { id: teacher.id } });
+	const wrongType = await useTestAPI("Teachers.signatureUpload", { RequestObject: new Blob(["x"], { type: "text/plain" }), UrlArgs: { id: teacher.id } });
 	expect(wrongType.status).toBe(415);
 
-	const upload = await useTestAPI("ExamSheets.uploadSignature", { RequestObject: new Blob([PNG], { type: "image/png" }), UrlArgs: { id: teacher.id } });
+	const upload = await useTestAPI("Teachers.signatureUpload", { RequestObject: new Blob([PNG], { type: "image/png" }), UrlArgs: { id: teacher.id } });
 	expect(upload.status).toBe(200);
 	const stored = (await list()).signers.find((s) => s.id === teacher.id)!;
+	// The teacher record carries the key (the «Επεξεργασία» form previews it).
+	const row = (await getJson<APIResponse["Teachers.getById"]>(await useTestAPI("Teachers.getById", { RequestObject: [teacher.id] }))).data;
+	expect(row.signature).toBe(stored.signature);
 	expect(stored.signature).toMatch(new RegExp(`^${teacher.id}-[0-9a-f-]+\\.png$`));
 
-	const image = await useTestAPI("ExamSheets.signature", { UrlArgs: { id: teacher.id } });
+	const image = await useTestAPI("Teachers.signature", { UrlArgs: { id: teacher.id } });
 	expect(image.status).toBe(200);
 	expect(image.headers.get("content-type")).toBe("image/png");
 	expect(new Uint8Array(await image.arrayBuffer())).toEqual(PNG);
-	expect((await rawAPI("GET", `/exam-sheets/signature/${teacher.id}`)).status).toBe(401);
+	expect((await rawAPI("GET", `/teachers/signature/${teacher.id}`)).status).toBe(401);
 	// Not a public file either.
 	const publicFile = await fetch(new URL(`/signatures/${stored.signature}`, process.env.VITE_URL ?? "http://localhost:4321"));
 	expect(publicFile.status).toBe(404);
 
-	expect((await useTestAPI("ExamSheets.deleteSignature", { UrlArgs: { id: teacher.id } })).status).toBe(200);
-	expect((await useTestAPI("ExamSheets.signature", { UrlArgs: { id: teacher.id } })).status).toBe(404);
+	expect((await useTestAPI("Teachers.signatureDelete", { UrlArgs: { id: teacher.id } })).status).toBe(200);
+	expect((await useTestAPI("Teachers.signature", { UrlArgs: { id: teacher.id } })).status).toBe(404);
 });

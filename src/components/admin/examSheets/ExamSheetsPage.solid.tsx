@@ -271,8 +271,8 @@ export default function ExamSheetsPage() {
 				<PanelCollapsible
 					id="exam-sheets-settings"
 					icon="feather"
-					title="Υπογραφές και αποφάσεις"
-					description="Οι υπογραφές των καθηγητών, ο Διευθυντής και οι υπουργικές αποφάσεις των κατατακτηρίων.">
+					title="Διευθυντής και αποφάσεις"
+					description="Ο Διευθυντής που υπογράφει τα δελτία και οι υπουργικές αποφάσεις των κατατακτηρίων.">
 					<ExamSheetsSettings signers={data()?.signers ?? []} directorId={data()?.director_id ?? null} onChanged={() => void load()} />
 				</PanelCollapsible>
 			</div>

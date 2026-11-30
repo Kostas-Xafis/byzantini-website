@@ -16,6 +16,8 @@ import {
 	fileDelete,
 	fileUpload,
 	picturePreview,
+	signaturePreview,
+	signatureSave,
 	type APIHook,
 	type TeacherJoins,
 	type TeachersMetadata,
@@ -38,7 +40,7 @@ export const onModify = function (hydrate: CacheMutationsReturnType, store: Part
 		const teacherInstruments = store[API.Teachers.getInstruments];
 		if (!teacher || !classList || !locations || !locationsList || !instruments || !teacherInstruments) return modifyModal;
 
-		const submit = async function (fd: ExtendedFormData<Teachers & TeacherJoins>, form?: HTMLFormElement) {
+		const submit = async function (fd: ExtendedFormData<Teachers & TeacherJoins & { signature_name: string }>, form?: HTMLFormElement) {
 			if (!form) return;
 			const classes = fd.multiSelect("teacherClasses", "number", { single: false });
 			const data: Teachers & TeacherJoins = {
@@ -82,6 +84,9 @@ export const onModify = function (hydrate: CacheMutationsReturnType, store: Part
 
 			await Promise.all([fileDelete(pictureHandler, apiHook), fileDelete(cvHandler, apiHook)]);
 			await Promise.all([fileUpload(pictureHandler, apiHook), fileUpload(cvHandler, apiHook)]);
+			const signatureHandler = FileHandler.getHandler<TeachersMetadata>(PREFIX + modifyModal.type + "signature");
+			signatureHandler.setMetadata({ teacher_id: teacher.id, type: "signature" });
+			await signatureSave(signatureHandler, teacher.id, fd.string("signature_name", "").trim(), teacher.signature_name ?? "", apiHook);
 
 			if (teacher.fullname !== data.fullname) {
 				await apiHook(API.Teachers.fileRename, { UrlArgs: { id: teacher.id } });
@@ -110,6 +115,13 @@ export const onModify = function (hydrate: CacheMutationsReturnType, store: Part
 						field.filePreview = cvPreview as any;
 						if (teacher.cv) {
 							field.value = [teacher.cv, metadata];
+						}
+					} else if (key === "signature") {
+						const metadata = { teacher_id: teacher.id, type: "signature" };
+						field.metadata = metadata;
+						field.filePreview = signaturePreview as any;
+						if (teacher.signature) {
+							field.value = [teacher.signature, metadata];
 						}
 					} else if (key in teacher) {
 						//@ts-ignore

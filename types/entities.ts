@@ -53,7 +53,7 @@ export type SysUserIdentity = z.infer<typeof z_SysUserIdentity>;
 
 export type Teachers = z.infer<typeof z_Teachers>;
 
-export type SimpleTeacher = Omit<Teachers, "picture" | "cv">;
+export type SimpleTeacher = Omit<Teachers, "picture" | "cv" | "signature" | "signature_name">;
 
 export type TeacherLocations = z.infer<typeof z_TeacherLocations>;
 

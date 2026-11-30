@@ -76,13 +76,13 @@ test("--roles-- an invited admin is a secretary: no query logs, fee catalog, del
 		const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) =>
 			c.charCodeAt(0),
 		);
-		const upload = await fetch(`${base}/api/exam-sheets/signature/${teacher.id}`, {
+		const upload = await fetch(`${base}/api/teachers/signature/${teacher.id}`, {
 			method: "PUT",
 			headers: { Cookie: `session_id=${secretary.cookie}`, Origin: base, "Content-Type": "image/png" },
 			body: png,
 		});
 		expect(upload.status).toBe(200);
-		await expectStatus("DELETE", `/exam-sheets/signature/${teacher.id}`, secretary.cookie, 200);
+		await expectStatus("DELETE", `/teachers/signature/${teacher.id}`, secretary.cookie, 200);
 	}
 });
 

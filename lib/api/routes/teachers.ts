@@ -29,10 +29,19 @@ async function deletePictureThumbs(picture: string | null | undefined) {
 	for (const r of results) if (r.status === "rejected") console.warn("Teacher thumbnail delete failed:", r.reason);
 }
 
+const SIGNATURE_PREFIX = "signatures/";
+const SIGNATURE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+async function signatureTeacherOr404(id: number) {
+	const [teacher] = await executeQuery<{ id: number; signature: string }>("SELECT id, signature FROM teachers WHERE id = ?", [id]);
+	if (!teacher) throw APIError.notFound("Ο καθηγητής δεν βρέθηκε");
+	return teacher;
+}
+
 const positiveInt = (message = "Μη έγκυρος θετικός ακέραιος") => z.number().int().min(0, message);
 
 // ---- Group-specific request schemas (kept inside this file) ----
-const z_SimpleTeacher = z_Teachers.omit({ picture: true, cv: true });
+const z_SimpleTeacher = z_Teachers.omit({ picture: true, cv: true, signature: true, signature_name: true });
 
 const teacherJoins = z.object({
 	teacherClasses: z.array(z.number().int()),
@@ -292,5 +301,56 @@ export const teachersRoutes = {
 			await T.executeQuery(`DELETE FROM teacher_classes WHERE teacher_id IN (???)`, body);
 			return "Teacher/s marked as former";
 		}, "Σφάλμα κατά τον ορισμό ως πρώην"),
+	),
+	/**
+	 * The teachers' scanned signatures for the «Δελτία Υποψηφίων» (migration 0015), set in the teacher's «Επεξεργασία» / «Προσθήκη»
+	 * form by every admin. The files live in R2 under `signatures/`, which is NOT a public prefix (lib/bucket/publicFiles.ts):
+	 * only `signature` streams one, to a signed-in admin. `signature_name` is the name printed under it.
+	 */
+	signature: new APIServer({ method: "GET", path: "/teachers/signature/[id:number]" }, [authenticateMiddleware], async ({ params }) => {
+		const teacher = await signatureTeacherOr404(params.id).catch(() => null);
+		const object = teacher?.signature ? await Bucket.get(SIGNATURE_PREFIX + teacher.signature) : null;
+		if (!object) return APIServer.jsonError("Δεν υπάρχει υπογραφή", HTTP.NOT_FOUND);
+		return new Response(await object.arrayBuffer(), {
+			headers: {
+				"Content-Type": object.httpMetadata?.contentType ?? "image/png",
+				"Cache-Control": "private, max-age=3600",
+				"X-Content-Type-Options": "nosniff",
+			},
+		});
+	}),
+	signatureUpload: new APIServer(
+		{ method: "PUT", path: "/teachers/signature/[id:number]", rawBlob: true, schema: z_BlobUpload },
+		[authenticateMiddleware],
+		({ params, body }) =>
+			handlerResult(async () => {
+				const teacher = await signatureTeacherOr404(params.id);
+				if (body.size > MAX_UPLOAD_BYTES) throw new APIError(HTTP.PAYLOAD_TOO_LARGE, "Το αρχείο είναι πολύ μεγάλο (έως 10 MB)");
+				if (!SIGNATURE_TYPES.includes(body.type)) throw new APIError(HTTP.UNSUPPORTED_MEDIA_TYPE, "Η υπογραφή πρέπει να είναι εικόνα PNG, JPEG ή WebP");
+				// A fresh name each time: the old file is deleted only once the row points at the new one.
+				const filename = `${teacher.id}-${crypto.randomUUID().slice(0, 12)}.${extensionOfType(body.type)}`;
+				await Bucket.put(await body.arrayBuffer(), SIGNATURE_PREFIX + filename, body.type);
+				await executeQuery("UPDATE teachers SET signature = ? WHERE id = ?", [filename, teacher.id]);
+				if (teacher.signature) await Bucket.delete(SIGNATURE_PREFIX + teacher.signature).catch((e) => console.warn("Old signature delete failed:", e));
+				return "Η υπογραφή αποθηκεύτηκε";
+			}, "Σφάλμα κατά την αποθήκευση της υπογραφής"),
+	),
+	signatureDelete: new APIServer({ method: "DELETE", path: "/teachers/signature/[id:number]" }, [authenticateMiddleware], ({ params }) =>
+		handlerResult(async () => {
+			const teacher = await signatureTeacherOr404(params.id);
+			await executeQuery("UPDATE teachers SET signature = '' WHERE id = ?", [teacher.id]);
+			if (teacher.signature) await Bucket.delete(SIGNATURE_PREFIX + teacher.signature).catch((e) => console.warn("Signature delete failed:", e));
+			return "Η υπογραφή διαγράφηκε";
+		}, "Σφάλμα κατά τη διαγραφή της υπογραφής"),
+	),
+	signatureName: new APIServer(
+		{ method: "PUT", path: "/teachers/signature-name", schema: z.object({ id: z.number().int().positive(), signature_name: z.string().trim().max(120) }) },
+		[authenticateMiddleware],
+		({ body }) =>
+			handlerResult(async () => {
+				await signatureTeacherOr404(body.id);
+				await executeQuery("UPDATE teachers SET signature_name = ? WHERE id = ?", [body.signature_name, body.id]);
+				return "Το όνομα υπογραφής αποθηκεύτηκε";
+			}, "Σφάλμα κατά την αποθήκευση του ονόματος"),
 	),
 };

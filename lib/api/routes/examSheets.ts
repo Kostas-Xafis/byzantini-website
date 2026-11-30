@@ -1,6 +1,5 @@
 import { z } from "astro/zod";
 import {
-	z_BlobUpload,
 	z_ExamDecisions,
 	z_ExamKind,
 	z_ExamSheetBatchSave,
@@ -11,9 +10,6 @@ import {
 	type z_ExamSheetEntry,
 	type z_ExamSheetSigner,
 } from "@lib/api/schemas";
-import { Bucket } from "@lib/bucket";
-import { extensionOfType } from "@lib/bucket/fileNames";
-import { MAX_UPLOAD_BYTES } from "@lib/bucket/publicFiles";
 import {
 	buildSheet,
 	defaultExamMonth,
@@ -27,7 +23,7 @@ import {
 } from "@lib/examSheets/build";
 import { executeQuery } from "@lib/utils.server";
 import { APIError } from "./APIError";
-import { APIServer, handlerResult, HTTP } from "./APIServer";
+import { APIServer, handlerResult } from "./APIServer";
 import { authenticateMiddleware } from "./middleware/authenticate";
 
 /**
@@ -37,14 +33,9 @@ import { authenticateMiddleware } from "./middleware/authenticate";
  *   Β' Ανωτέρα, or the diploma's Β' year) and returns it with the secretariat's stored edits (`exam_sheets`), the
  *   department batches (protocol number, date), the teachers' signature state and the principal. Every admin.
  * - `save` stores one sheet's edits (only the fields that differ from the register; none = the row is deleted).
- * - The teachers' scanned signatures live in R2 under `signatures/` — NOT a public prefix (lib/bucket/publicFiles.ts),
- *   so the public catch-all never serves them; `signature` streams one to a signed-in admin. Uploading, removing,
- *   the printed name and the principal are open to every
- *   signed-in admin (the secretariat included, owner's decision).
+ * - The teachers' signatures (Teachers.signature*) are uploaded on the «Καθηγητές» page; `list` only says who has one.
+ * - `saveDirector`: the teacher who signs every sheet as «Ὁ Διευθυντής τῆς Σχολῆς».
  */
-
-const SIGNATURE_PREFIX = "signatures/";
-const SIGNATURE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 const settingKey = {
 	director: "director_teacher_id",
@@ -260,52 +251,6 @@ export const examSheetsRoutes = {
 			for (const { year, decision } of body) if (decision.trim()) await putSetting(settingKey.decision(year), decision.trim());
 			return "Οι αποφάσεις αποθηκεύτηκαν";
 		}, "Σφάλμα κατά την αποθήκευση των αποφάσεων"),
-	),
-	signature: new APIServer({ method: "GET", path: "/exam-sheets/signature/[id:number]" }, [authenticateMiddleware], async ({ params }) => {
-		const teacher = await teacherOr404(params.id).catch(() => null);
-		const object = teacher?.signature ? await Bucket.get(SIGNATURE_PREFIX + teacher.signature) : null;
-		if (!object) return APIServer.jsonError("Δεν υπάρχει υπογραφή", HTTP.NOT_FOUND);
-		return new Response(await object.arrayBuffer(), {
-			headers: {
-				"Content-Type": object.httpMetadata?.contentType ?? "image/png",
-				"Cache-Control": "private, max-age=3600",
-				"X-Content-Type-Options": "nosniff",
-			},
-		});
-	}),
-	uploadSignature: new APIServer(
-		{ method: "PUT", path: "/exam-sheets/signature/[id:number]", rawBlob: true, schema: z_BlobUpload },
-		[authenticateMiddleware],
-		({ params, body }) =>
-			handlerResult(async () => {
-				const teacher = await teacherOr404(params.id);
-				if (body.size > MAX_UPLOAD_BYTES) throw new APIError(HTTP.PAYLOAD_TOO_LARGE, "Το αρχείο είναι πολύ μεγάλο (έως 10 MB)");
-				if (!SIGNATURE_TYPES.includes(body.type)) throw new APIError(HTTP.UNSUPPORTED_MEDIA_TYPE, "Η υπογραφή πρέπει να είναι εικόνα PNG, JPEG ή WebP");
-				// A fresh name each time: the old file is deleted only once the row points at the new one.
-				const filename = `${teacher.id}-${crypto.randomUUID().slice(0, 12)}.${extensionOfType(body.type)}`;
-				await Bucket.put(await body.arrayBuffer(), SIGNATURE_PREFIX + filename, body.type);
-				await executeQuery("UPDATE teachers SET signature = ? WHERE id = ?", [filename, teacher.id]);
-				if (teacher.signature) await Bucket.delete(SIGNATURE_PREFIX + teacher.signature).catch((e) => console.warn("Old signature delete failed:", e));
-				return "Η υπογραφή αποθηκεύτηκε";
-			}, "Σφάλμα κατά την αποθήκευση της υπογραφής"),
-	),
-	deleteSignature: new APIServer({ method: "DELETE", path: "/exam-sheets/signature/[id:number]" }, [authenticateMiddleware], ({ params }) =>
-		handlerResult(async () => {
-			const teacher = await teacherOr404(params.id);
-			await executeQuery("UPDATE teachers SET signature = '' WHERE id = ?", [teacher.id]);
-			if (teacher.signature) await Bucket.delete(SIGNATURE_PREFIX + teacher.signature).catch((e) => console.warn("Signature delete failed:", e));
-			return "Η υπογραφή διαγράφηκε";
-		}, "Σφάλμα κατά τη διαγραφή της υπογραφής"),
-	),
-	saveSigner: new APIServer(
-		{ method: "PUT", path: "/exam-sheets/signer", schema: z.object({ id: z.number().int().positive(), signature_name: z.string().trim().max(120) }) },
-		[authenticateMiddleware],
-		({ body }) =>
-			handlerResult(async () => {
-				await teacherOr404(body.id);
-				await executeQuery("UPDATE teachers SET signature_name = ? WHERE id = ?", [body.signature_name, body.id]);
-				return "Το όνομα υπογραφής αποθηκεύτηκε";
-			}, "Σφάλμα κατά την αποθήκευση του ονόματος"),
 	),
 	saveDirector: new APIServer(
 		{ method: "PUT", path: "/exam-sheets/director", schema: z.object({ id: z.number().int().positive().nullable() }) },

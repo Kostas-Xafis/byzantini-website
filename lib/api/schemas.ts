@@ -155,6 +155,9 @@ export const z_Teachers = z.object({
 	/** «Πρώην διδάσκων»: no longer teaches at the school; kept for the enrollment history (migration 0012). */
 	former: looseBoolean("Μη έγκυρη τιμή «Πρώην διδάσκων»").default(false),
 	amka: z.union([z.string().length(11), z.literal("")], { message: "Μη έγκυρο ΑΜΚΑ" }),
+	/** «Δελτία Υποψηφίων» (migration 0015): the private R2 key of the scanned signature, and the name printed under it. Written only by `Teachers.signature*`. */
+	signature: z.string().default(""),
+	signature_name: z.string().default(""),
 });
 // Public shape: what the website and the registration form need — no ΑΜΚΑ, phone or email.
 export const z_PublicTeacher = z_Teachers.pick({

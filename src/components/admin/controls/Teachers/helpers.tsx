@@ -7,7 +7,7 @@ import { type Props as InputProps } from "../../../input/Input.solid";
 import { createComponent } from "solid-js";
 import { TeacherBioField } from "./TeacherBioField.solid";
 
-export type TeachersMetadata = { teacher_id: number; type: "cv" | "picture" };
+export type TeachersMetadata = { teacher_id: number; type: "cv" | "picture" | "signature" };
 
 export type TeacherJoins = {
 	teacherClasses: number[];
@@ -191,6 +191,21 @@ export const TeachersInputs = (
 			fileExtension: ".pdf",
 			value: teacher?.cv || undefined,
 		},
+		signature: {
+			name: "signature",
+			label: "Υπογραφή",
+			type: "file",
+			icon: "feather",
+			fileExtension: "image/png,image/jpeg,image/webp",
+			value: teacher?.signature || undefined,
+		},
+		signature_name: {
+			name: "signature_name",
+			label: "Όνομα υπογραφής",
+			type: "text",
+			icon: "feather",
+			value: teacher?.signature_name || "",
+		},
 		linktree: {
 			name: "linktree",
 			label: "Σύνδεσμος",
@@ -289,6 +304,8 @@ export const fileDelete = (fileHandler: FileHandler<TeachersMetadata>, apiHook: 
 		return;
 	}
 	const { teacher_id, type } = deletedFile.getMetadata();
+	// Only the photo and the CV: the signature has its own route (`signatureSave`).
+	if (type === "signature") return;
 	return apiHook(API.Teachers.fileDelete, {
 		RequestObject: {
 			id: teacher_id,
@@ -296,6 +313,22 @@ export const fileDelete = (fileHandler: FileHandler<TeachersMetadata>, apiHook: 
 		},
 	});
 };
+
+/** A stored signature is private: it loads through the signed-in `Teachers.signature` route, never a public URL. */
+export function signaturePreview(file: FileProxy<TeachersMetadata>) {
+	return filePreviewImage(file, (f) => `/api/teachers/signature/${f.getMetadata().teacher_id}`, { alt: "Υπογραφή", contain: true });
+}
+
+/**
+ * Saves the form's signature: a removed one is deleted, a new one uploaded (the route replaces the old file), and the
+ * printed name stored when it changed.
+ */
+export async function signatureSave(handler: FileHandler<TeachersMetadata>, teacherId: number, name: string, previousName: string, apiHook: APIHook) {
+	const added = handler.getNewFiles().at(0);
+	if (added) await apiHook(API.Teachers.signatureUpload, { RequestObject: await handler.fileToBlob(0), UrlArgs: { id: teacherId } });
+	else if (handler.getRemovedFiles().at(0)) await apiHook(API.Teachers.signatureDelete, { UrlArgs: { id: teacherId } });
+	if (name !== previousName) await apiHook(API.Teachers.signatureName, { RequestObject: { id: teacherId, signature_name: name } });
+}
 
 export function picturePreview(file: FileProxy<TeachersMetadata>) {
 	return filePreviewImage(file, (f) => `/kathigites/picture/${f.getName()}`, { alt: "Φωτογραφία", top: true });

@@ -13,7 +13,7 @@ import "./examSheet.css";
 export type Signer = APIResponse["ExamSheets.list"]["signers"][number];
 
 /** The signature image of a teacher (signed-in admins only; `v` changes with every new upload, so a cached old one is never shown). */
-export const signatureUrl = (signer: Signer) => `/api/exam-sheets/signature/${signer.id}?v=${encodeURIComponent(signer.signature)}`;
+export const signatureUrl = (signer: Pick<Signer, "id" | "signature">) => `/api/teachers/signature/${signer.id}?v=${encodeURIComponent(signer.signature)}`;
 
 /** The name printed under a signature: the one set with the signature, else the register's name in polytonic. */
 export const signerName = (signer: Signer | undefined) => (signer ? signer.signature_name || toPolytonic(signer.fullname) : "");
