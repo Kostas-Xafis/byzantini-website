@@ -28,7 +28,7 @@ import {
 import { executeQuery } from "@lib/utils.server";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
-import { authenticateMiddleware, requirePermission } from "./middleware/authenticate";
+import { authenticateMiddleware } from "./middleware/authenticate";
 
 /**
  * «Δελτία Υποψηφίων» (migration 0015, lib/examSheets): the candidate sheets of the Πτυχιακές / Διπλωματικές exams.
@@ -39,7 +39,8 @@ import { authenticateMiddleware, requirePermission } from "./middleware/authenti
  * - `save` stores one sheet's edits (only the fields that differ from the register; none = the row is deleted).
  * - The teachers' scanned signatures live in R2 under `signatures/` — NOT a public prefix (lib/bucket/publicFiles.ts),
  *   so the public catch-all never serves them; `signature` streams one to a signed-in admin. Uploading, removing,
- *   the printed name and the principal are `signatures` (owner + sysadmin).
+ *   the printed name and the principal are open to every
+ *   signed-in admin (the secretariat included, owner's decision).
  */
 
 const SIGNATURE_PREFIX = "signatures/";
@@ -274,7 +275,7 @@ export const examSheetsRoutes = {
 	}),
 	uploadSignature: new APIServer(
 		{ method: "PUT", path: "/exam-sheets/signature/[id:number]", rawBlob: true, schema: z_BlobUpload },
-		[authenticateMiddleware, requirePermission("signatures")],
+		[authenticateMiddleware],
 		({ params, body }) =>
 			handlerResult(async () => {
 				const teacher = await teacherOr404(params.id);
@@ -288,20 +289,17 @@ export const examSheetsRoutes = {
 				return "Η υπογραφή αποθηκεύτηκε";
 			}, "Σφάλμα κατά την αποθήκευση της υπογραφής"),
 	),
-	deleteSignature: new APIServer(
-		{ method: "DELETE", path: "/exam-sheets/signature/[id:number]" },
-		[authenticateMiddleware, requirePermission("signatures")],
-		({ params }) =>
-			handlerResult(async () => {
-				const teacher = await teacherOr404(params.id);
-				await executeQuery("UPDATE teachers SET signature = '' WHERE id = ?", [teacher.id]);
-				if (teacher.signature) await Bucket.delete(SIGNATURE_PREFIX + teacher.signature).catch((e) => console.warn("Signature delete failed:", e));
-				return "Η υπογραφή διαγράφηκε";
-			}, "Σφάλμα κατά τη διαγραφή της υπογραφής"),
+	deleteSignature: new APIServer({ method: "DELETE", path: "/exam-sheets/signature/[id:number]" }, [authenticateMiddleware], ({ params }) =>
+		handlerResult(async () => {
+			const teacher = await teacherOr404(params.id);
+			await executeQuery("UPDATE teachers SET signature = '' WHERE id = ?", [teacher.id]);
+			if (teacher.signature) await Bucket.delete(SIGNATURE_PREFIX + teacher.signature).catch((e) => console.warn("Signature delete failed:", e));
+			return "Η υπογραφή διαγράφηκε";
+		}, "Σφάλμα κατά τη διαγραφή της υπογραφής"),
 	),
 	saveSigner: new APIServer(
 		{ method: "PUT", path: "/exam-sheets/signer", schema: z.object({ id: z.number().int().positive(), signature_name: z.string().trim().max(120) }) },
-		[authenticateMiddleware, requirePermission("signatures")],
+		[authenticateMiddleware],
 		({ body }) =>
 			handlerResult(async () => {
 				await teacherOr404(body.id);
@@ -311,7 +309,7 @@ export const examSheetsRoutes = {
 	),
 	saveDirector: new APIServer(
 		{ method: "PUT", path: "/exam-sheets/director", schema: z.object({ id: z.number().int().positive().nullable() }) },
-		[authenticateMiddleware, requirePermission("signatures")],
+		[authenticateMiddleware],
 		({ body }) =>
 			handlerResult(async () => {
 				if (body.id !== null) await teacherOr404(body.id);

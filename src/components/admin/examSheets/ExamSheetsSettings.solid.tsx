@@ -3,7 +3,6 @@ import { apiCall } from "@hooks/apiCall";
 import { toPolytonic } from "@lib/examSheets/polytonic";
 import { schoolYearOf } from "@lib/pupils/years";
 import { For, Show, createMemo, createSignal, onMount } from "solid-js";
-import { useCurrentUser } from "../currentUser";
 import { hintClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import { signatureUrl, signerName, type Signer } from "./ExamSheetPaper.solid";
@@ -11,8 +10,8 @@ import { signatureUrl, signerName, type Signer } from "./ExamSheetPaper.solid";
 /**
  * The settings behind the sheets:
  * - the ministry decision of each year's κατατακτήριες (quoted by «Κατετάγη …»; every admin);
- * - the principal (signs every sheet) and each teacher's scanned signature and printed name (owner + sysadmin,
- *   permission `signatures`; everyone else sees them read-only). Signatures are private files, never public.
+ * - the principal (signs every sheet) and each teacher's scanned signature and printed name (every admin, the
+ *   secretariat included). Signatures are private files, never public.
  */
 
 const field = "w-full rounded-lg border border-line bg-surface-muted px-3 py-2 text-ink focus:outline-hidden focus:ring-2 focus:ring-accent-ink/40";
@@ -20,13 +19,10 @@ const field = "w-full rounded-lg border border-line bg-surface-muted px-3 py-2 t
 type Props = { signers: Signer[]; directorId: number | null; onChanged: () => void };
 
 export default function ExamSheetsSettings(props: Props) {
-	const user = useCurrentUser();
-	const canEdit = () => user()?.permissions.signatures === true;
-
 	return (
 		<div class="grid gap-6">
 			<Decisions />
-			<Signatures {...props} canEdit={canEdit()} />
+			<Signatures {...props} />
 		</div>
 	);
 }
@@ -101,7 +97,7 @@ function Decisions() {
 	);
 }
 
-function Signatures(props: Props & { canEdit: boolean }) {
+function Signatures(props: Props) {
 	const [query, setQuery] = createSignal("");
 	const [showFormer, setShowFormer] = createSignal(false);
 	const [busy, setBusy] = createSignal<number | null>(null);
@@ -138,14 +134,12 @@ function Signatures(props: Props & { canEdit: boolean }) {
 			<p class={hintClass}>
 				Η σκαναρισμένη υπογραφή κάθε καθηγητή (PNG ή JPEG, σε λευκό φόντο) και το όνομα που τυπώνεται κάτω από αυτή, σε πολυτονικό και με τον τίτλο
 				(π.χ. «Πρωτ. Σωτήριος Ἀλεβιζάκης»). Οι υπογραφές δεν δημοσιεύονται πουθενά: φαίνονται μόνο εδώ και στα δελτία.
-				<Show when={!props.canEdit}> Αλλαγές κάνει μόνο ο ιδιοκτήτης ή ο διαχειριστής συστήματος.</Show>
 			</p>
 
 			<label class="grid max-w-md gap-1 text-sm font-semibold">
 				Διευθυντής της Σχολής (υπογράφει όλα τα δελτία)
 				<select
 					class={field}
-					disabled={!props.canEdit}
 					value={props.directorId ?? ""}
 					onChange={(e) => {
 						const id = e.currentTarget.value ? Number(e.currentTarget.value) : null;
@@ -191,7 +185,7 @@ function Signatures(props: Props & { canEdit: boolean }) {
 							</div>
 							<SignerName
 								signer={signer}
-								disabled={!props.canEdit || busy() === signer.id}
+								disabled={busy() === signer.id}
 								onSave={(name) =>
 									run(
 										signer.id,
@@ -200,42 +194,38 @@ function Signatures(props: Props & { canEdit: boolean }) {
 									)
 								}
 							/>
-							<Show when={props.canEdit}>
-								<div class="flex gap-2">
-									<label
-										class={`${secondaryButtonClass} cursor-pointer`}
-										classList={{ "pointer-events-none opacity-50": busy() === signer.id }}>
-										<Icon name={busy() === signer.id ? "spinner" : "image"} spin={busy() === signer.id} />
-										{signer.signature ? "Αλλαγή" : "Ανέβασμα"}
-										<input
-											type="file"
-											accept="image/png,image/jpeg,image/webp"
-											class="sr-only"
-											onChange={(e) => {
-												upload(signer, e.currentTarget.files?.[0]);
-												e.currentTarget.value = "";
-											}}
-										/>
-									</label>
-									<Show when={signer.signature}>
-										<button
-											type="button"
-											class={secondaryButtonClass}
-											aria-label={`Διαγραφή υπογραφής: ${signer.fullname}`}
-											disabled={busy() === signer.id}
-											onClick={() => {
-												if (!window.confirm(`Διαγραφή της υπογραφής του/της ${signer.fullname};`)) return;
-												void run(
-													signer.id,
-													() => apiCall("ExamSheets.deleteSignature", { UrlArgs: { id: signer.id } }),
-													"Η υπογραφή διαγράφηκε",
-												);
-											}}>
-											<Icon name="trash" />
-										</button>
-									</Show>
-								</div>
-							</Show>
+							<div class="flex gap-2">
+								<label class={`${secondaryButtonClass} cursor-pointer`} classList={{ "pointer-events-none opacity-50": busy() === signer.id }}>
+									<Icon name={busy() === signer.id ? "spinner" : "image"} spin={busy() === signer.id} />
+									{signer.signature ? "Αλλαγή" : "Ανέβασμα"}
+									<input
+										type="file"
+										accept="image/png,image/jpeg,image/webp"
+										class="sr-only"
+										onChange={(e) => {
+											upload(signer, e.currentTarget.files?.[0]);
+											e.currentTarget.value = "";
+										}}
+									/>
+								</label>
+								<Show when={signer.signature}>
+									<button
+										type="button"
+										class={secondaryButtonClass}
+										aria-label={`Διαγραφή υπογραφής: ${signer.fullname}`}
+										disabled={busy() === signer.id}
+										onClick={() => {
+											if (!window.confirm(`Διαγραφή της υπογραφής του/της ${signer.fullname};`)) return;
+											void run(
+												signer.id,
+												() => apiCall("ExamSheets.deleteSignature", { UrlArgs: { id: signer.id } }),
+												"Η υπογραφή διαγράφηκε",
+											);
+										}}>
+										<Icon name="trash" />
+									</button>
+								</Show>
+							</div>
 						</li>
 					)}
 				</For>

@@ -67,6 +67,23 @@ test("--roles-- an invited admin is a secretary: no query logs, fee catalog, del
 	await expectStatus("GET", "/sys", secretary.cookie, 200);
 	await expectStatus("GET", "/pupils/years", secretary.cookie, 200);
 	await expectStatus("GET", "/auth/sessions", secretary.cookie, 200);
+
+	// «Δελτία Υποψηφίων»: the secretariat uploads and removes teachers' signatures (owner's decision).
+	const list = await getJson<APIResponse["ExamSheets.list"]>(await rawAPI("GET", `/exam-sheets/list/${SCHOOL_YEAR}/ptyxio`, undefined, secretary.cookie));
+	const teacher = list.data.signers.find((s) => !s.signature);
+	if (teacher) {
+		const base = (process.env.VITE_URL ?? "http://localhost:4321").replace(/\/+$/, "");
+		const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) =>
+			c.charCodeAt(0),
+		);
+		const upload = await fetch(`${base}/api/exam-sheets/signature/${teacher.id}`, {
+			method: "PUT",
+			headers: { Cookie: `session_id=${secretary.cookie}`, Origin: base, "Content-Type": "image/png" },
+			body: png,
+		});
+		expect(upload.status).toBe(200);
+		await expectStatus("DELETE", `/exam-sheets/signature/${teacher.id}`, secretary.cookie, 200);
+	}
 });
 
 test("--roles-- the sysadmin promotes a secretary to owner; the owner gets the fee catalog and deletion", async () => {

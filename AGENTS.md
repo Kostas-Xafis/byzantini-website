@@ -430,7 +430,7 @@ The person data that used to live on `registrations` is split into two tables
   page), `batch:<year>:<kind>:<department>` (Αριθμ. Πρωτ., date, exam month: one per department), `director_teacher_id`.
 - **Signatures**: `teachers.signature` (R2 key under `signatures/`, **not** a public prefix: `ExamSheets.signature`
   streams it to signed-in admins only) and `teachers.signature_name` (the printed name, polytonic with the title). Upload,
-  delete, names and the principal need the `signatures` permission (sysadmin + owner). Bulk load from a folder of PNGs +
+  delete, names and the principal are open to every admin (the secretariat uploads new signatures; owner's decision). Bulk load from a folder of PNGs +
   `signatures.json`: `bun scripts/examSignatures.ts <folder>` (dry run; `--apply`; `--remote` for production). The scans
   are personal data: never in the repository (`deltia-mathiton/` is gitignored).
 - **Printing**: `/admin/exam-sheets/print?year=&kind=&keys=` (`src/pages/admin/exam-sheets/print.astro`, same session
