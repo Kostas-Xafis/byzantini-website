@@ -4,6 +4,7 @@ import { EXAM_KINDS, mergeSheet, type ExamKind } from "@lib/examSheets/build";
 import type { APIResponse } from "@routes/index.client";
 import { For, Show, createSignal, onMount } from "solid-js";
 import ExamSheetPaper from "./ExamSheetPaper.solid";
+import { signaturesTrimmed } from "./signatureTrim";
 
 /**
  * Print page of the «Δελτία Υποψηφίων» (`/admin/exam-sheets/print?year=…&kind=…&keys=…`, opened in a new tab by the
@@ -39,6 +40,8 @@ export default function ExamSheetsPrint() {
 			document.title = `Δελτία Υποψηφίων ${year}`;
 			// Print only once the page is complete: the polytonic font and every signature image.
 			await document.fonts.ready;
+			await signaturesTrimmed();
+			await new Promise((resolve) => requestAnimationFrame(resolve));
 			await Promise.all([...document.images].map((img) => (img.complete ? Promise.resolve() : img.decode().catch(() => undefined))));
 			if (autoPrint && entries().length > 0) setTimeout(print, 300);
 		} catch (e) {

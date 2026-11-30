@@ -2,8 +2,9 @@ import { EXAM_KIND_LABELS, issueDateParts, type ExamKind, type Sheet, type Sheet
 import { toPolytonic } from "@lib/examSheets/polytonic";
 import { BLANK, DIRECTOR_LABEL, FOOTERS, SCHOOL_HEADER, SHEET_TITLE, TEACHER_AND_DIRECTOR_LABEL, TEACHER_LABEL } from "@lib/examSheets/text";
 import type { APIResponse } from "@routes/index.client";
-import { For, Show, createEffect, createUniqueId, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createEffect, createResource, createUniqueId, onCleanup, onMount, type JSX } from "solid-js";
 import "./examSheet.css";
+import { trimmedSignature } from "./signatureTrim";
 
 /**
  * One «Δελτίον Υποψηφίου» as an A4 page (210 × 297 mm): the layout of the principal's Word sheets. Used by the
@@ -104,15 +105,22 @@ export default function ExamSheetPaper(props: Props) {
 	const inkId = `exam-sheet-ink-${createUniqueId().replace(/[^\w-]/g, "")}`;
 	const ink = { filter: `url(#${inkId})` };
 
-	const Signature = (p: { label: string; signer: Signer | undefined }) => (
-		<div class="exam-sheet__signature">
-			<div>{p.label}</div>
-			<Show when={p.signer?.signature} fallback={<span />}>
-				<img src={signatureUrl(p.signer!)} alt="" style={ink} />
-			</Show>
-			<div>{signerName(p.signer) || BLANK}</div>
-		</div>
-	);
+	const Signature = (p: { label: string; signer: Signer | undefined }) => {
+		// Cropped to its ink first (signatureTrim.ts), so every signature is centred on its strokes and sits on the name.
+		const [src] = createResource(
+			() => (p.signer?.signature ? signatureUrl(p.signer) : undefined),
+			(url) => trimmedSignature(url),
+		);
+		return (
+			<div class="exam-sheet__signature">
+				<div>{p.label}</div>
+				<Show when={src()} fallback={<span />}>
+					<img src={src()} alt="" style={ink} />
+				</Show>
+				<div class="exam-sheet__signer">{signerName(p.signer) || BLANK}</div>
+			</div>
+		);
+	};
 
 	// No line break inside «Μετ/σεως»: a word joiner after each slash.
 	const institutionCell = () => <td>{props.sheet.institution.replace(/\//g, "/\u2060")}</td>;

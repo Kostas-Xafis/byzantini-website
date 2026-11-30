@@ -438,15 +438,17 @@ The person data that used to live on `registrations` is split into two tables
   `bun scripts/examSignatures.ts <folder>` (dry run; `--apply`; `--remote` for production). The scans are personal
   data: never in the repository (the repo is public; `deltia-mathiton/` is gitignored).
 - **The school's stamp** (principal's request) is printed between the teacher's and the principal's signature (left of
-  the one signature when the teacher is the principal); the signatures dip onto the printed names below them; the
+  the one signature when the teacher is the principal); each signature is cropped to its ink in the browser before it
+  is placed (`signatureTrim.ts`: centred on its strokes, whatever margins the scan has; the print page waits for the
+  crops) and dips onto the printed name below it; the
   signatures and the stamp print in pen blue whatever the scan's colour (SVG filter `InkFilter` in
   `ExamSheetPaper.solid.tsx`; the stored files are untouched). One image
   for every sheet: R2 `signatures/stamp-<id>.<ext>` (private, like the signatures), its file name in
   `exam_sheet_settings` key `stamp`; uploaded, replaced or removed in «Διευθυντής και αποφάσεις» → «Σφραγίδα της Σχολής»
   (`ExamSheets.stamp` / `stampUpload` / `stampDelete`; `list` answers `stamp`). The original is in the principal's Word
   files (`deltia-mathiton/stamp.jpeg`).
-- **Header font**: the letterhead (only the header, owner's/principal's wish) is in the principal's uncial «Anna
-  Byzant» (ANNA-MAPIA-600). Its licence is unknown and the repo is public, so it is NOT in `public/fonts/`: it is the R2
+- **Header font**: the school's name (the three red lines of the letterhead only, principal's wish) is in the
+  principal's uncial «Anna Byzant» (ANNA-MAPIA-600); the lines under it stay in Anaktoria. Its licence is unknown and the repo is public, so it is NOT in `public/fonts/`: it is the R2
   object `exam-sheets/anna-byzant.ttf` (not a public prefix), streamed to signed-in admins by `ExamSheets.font`;
   without it the header falls back to Anaktoria. A copy is in the gitignored `deltia-mathiton/fonts/`; load it with
   `bunx wrangler r2 object put byzantini-bucket/exam-sheets/anna-byzant.ttf --file deltia-mathiton/fonts/anna-byzant.ttf

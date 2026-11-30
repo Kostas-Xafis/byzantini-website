@@ -1,7 +1,7 @@
 /*
  * «Δελτίον Υποψηφίου» on A4: the layout of the principal's Word sheets (Palatino → Noto Serif, which has the
- * polytonic glyphs; the header in the principal's uncial «Anna Byzant», Anaktoria until it loads or when it is
- * missing). Shared by the editor's preview and the print page.
+ * polytonic glyphs; the header in Anaktoria, its three red lines (the school's name) in the principal's uncial «Anna
+ * Byzant», Anaktoria until it loads or when it is missing). Shared by the editor's preview and the print page.
  */
 
 /* Private: streamed to signed-in admins by ExamSheets.font (unknown licence: kept out of the public repository). */
@@ -58,11 +58,13 @@
 
 .exam-sheet__school {
 	text-align: center;
-	font-family: "Anna Byzant", "Anaktoria", "Noto Serif", serif;
+	font-family: "Anaktoria", "Noto Serif", serif;
 	line-height: 1.22;
 }
 
+/* The school's name (the three red lines) in the principal's uncial; the lines under it stay in Anaktoria. */
 .exam-sheet__school .red {
+	font-family: "Anna Byzant", "Anaktoria", "Noto Serif", serif;
 	color: var(--sheet-red);
 	letter-spacing: 0.1em;
 }
@@ -237,7 +239,7 @@
 	max-width: 60mm;
 	/* The signature dips onto the printed name below it, as a hand signature does (the principal's wish). */
 	align-self: end;
-	margin-bottom: -3.5mm;
+	margin-bottom: -4.5mm;
 	position: relative;
 	z-index: 1;
 	object-fit: contain;
