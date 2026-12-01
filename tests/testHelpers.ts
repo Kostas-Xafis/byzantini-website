@@ -143,3 +143,22 @@ export async function fetchBucketFile(filename: string, { asAdmin = false }: { a
 	if (!res.ok) throw new Error(`Bucket proxy GET failed (${res.status}) for ${filename}`);
 	return res.arrayBuffer();
 }
+
+const instrumentsByType = new Map<string, number>();
+/**
+ * An instrument the public form accepts for that department (`Pupils.post` checks it): 0 for Βυζαντινή, otherwise the
+ * first instrument of type `par` / `eur` in the dev database.
+ */
+export async function departmentInstrument(classId: 0 | 1 | 2): Promise<number> {
+	if (classId === 0) return 0;
+	const type = classId === 1 ? "par" : "eur";
+	if (!instrumentsByType.has(type)) {
+		const instruments: { id: number; type: string }[] = (
+			await getJson<APIResponse["Instruments.get"]>(await useTestAPI("Instruments.get", undefined, false))
+		).data;
+		const found = instruments.find((instrument) => instrument.type === type);
+		if (!found) throw new Error(`No instrument of type ${type} in the dev database`);
+		instrumentsByType.set(type, found.id);
+	}
+	return instrumentsByType.get(type)!;
+}

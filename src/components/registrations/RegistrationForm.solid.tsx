@@ -5,6 +5,7 @@ import type { APIResourceStore } from "@hooks/createAPIResource.solid";
 import { useAPIClient, type APIClient } from "@hooks/useAPIClient.solid";
 import { classYearsByMusicType, MusicType, MusicTypeArr } from "@lib/classYears";
 import { isMinor } from "@lib/pupils/age";
+import { AMKA_PATTERN } from "@lib/pupils/normalize";
 import { currentSchoolYear, currentSchoolYearShort, isRegistrationWindowOpen, REGISTRATION_WINDOW_LABEL } from "@lib/pupils/years";
 import { API, type APIArgs, type APIResponse } from "@routes/index.client";
 import { AnimTimeline } from "@utilities/dom";
@@ -314,7 +315,8 @@ const PICKER: Route = { step: "type", type: MusicType.None };
  *  - once identified (or "new student" chosen), every department goes straight to the form; before that, a
  *    form entry reached by Back/Forward or a link shows the identification step instead (`resolveRoute`).
  *  - after a successful submit (closing the success popup) the identification is reset — the next registration,
- *    e.g. a sibling, starts again from the ΑΜ + ΑΜΚΑ step — and Back returns to the picker.
+ *    e.g. a sibling, starts again from the ΑΜ + ΑΜΚΑ step — and Back returns to the picker. That step then also offers
+ *    the pupil just registered («Ο ίδιος μαθητής σε άλλο τμήμα», with the token the registration answered).
  * There is at most one entry above the picker, so "back to the picker" is `history.back()` from depth 1.
  */
 
@@ -468,6 +470,10 @@ export function RegistrationForm() {
 	const [foundByName, setFoundByName] = createSignal(false);
 	// The pupil's ΑΜ as the registration returned it (a new pupil's is given then): the success popup shows it.
 	const [registeredAm, setRegisteredAm] = createSignal<number | null>(null);
+	// The pupil just registered, as an identification (the token `Pupils.post` answers): the identification step then
+	// offers «Ο ίδιος μαθητής σε άλλο τμήμα», so a further department goes to that pupil (never a second pupil with a new
+	// ΑΜ), while a sibling still starts from the usual choices. Kept until the next registration replaces it.
+	const [lastRegistered, setLastRegistered] = createSignal<PupilIdentity | null>(null);
 	// The pupil has no ΑΜ yet: "new student" was chosen, or an old record without one was identified. The form then
 	// shows no ΑΜ field and sends the '000' placeholder: the server gives the next ΑΜ (a returning new student with the
 	// same ΑΜΚΑ, surname and birth date lands on their record) and the success popup shows it.
@@ -705,6 +711,16 @@ export function RegistrationForm() {
 		window.scrollTo({ top: 0 });
 	};
 
+	/** «Ο ίδιος μαθητής σε άλλο τμήμα»: the pupil just registered, identified by the token their registration gave. */
+	const onSamePupil = () => {
+		const found = lastRegistered();
+		if (!found) return;
+		setLookupError("");
+		applyIdentity(found, false);
+		goTo({ step: "form", type: musicType() });
+		window.scrollTo({ top: 0 });
+	};
+
 	/** Refused as new (see `amkaTaken`): back to the identification, which otherwise happens only once, with the ΑΜΚΑ already typed in. */
 	const onHasAm = () => {
 		setLookupAm("");
@@ -759,7 +775,8 @@ export function RegistrationForm() {
 			last_name: formData.string("last_name"),
 			first_name: formData.string("first_name"),
 			am: withoutAm() ? "000" : formData.string("am"),
-			amka: formData.string("amka"),
+			// Spaces typed between the digits are dropped; anything else must be exactly 11 digits (checked below).
+			amka: formData.string("amka").replace(/\s+/g, ""),
 			fathers_name: formData.string("fathers_name"),
 			telephone: formData.string("telephone", "-"),
 			cellphone: formData.string("cellphone"),
@@ -780,7 +797,7 @@ export function RegistrationForm() {
 		};
 		setRegistrationData(data);
 		try {
-			if (data.amka.length !== 11) {
+			if (!AMKA_PATTERN.test(data.amka)) {
 				throw Error("Ο ΑΜΚΑ αποτελείται μόνο από 11 ψηφία.");
 			}
 			if (data.teacher_id === -1 && data.class_year !== "Α' Προκαταρκτική" && data.class_year !== "Υπό Κατάταξη") {
@@ -799,6 +816,31 @@ export function RegistrationForm() {
 			if ("data" in res && res.data) {
 				setDirty(false);
 				setRegisteredAm(res.data.am);
+				const { token, am } = res.data;
+				setLastRegistered(
+					token
+						? {
+								token,
+								am: am === null ? "" : String(am),
+								amka: data.amka,
+								last_class_id: data.class_id,
+								pupil: {
+									first_name: data.first_name,
+									last_name: data.last_name,
+									fathers_name: data.fathers_name,
+									birth_date: data.birth_date,
+									road: data.road,
+									number: data.number,
+									tk: data.tk,
+									region: data.region,
+									telephone: data.telephone,
+									cellphone: data.cellphone,
+									email: data.email,
+									media_consent: data.media_consent == null ? null : data.media_consent ? 1 : 0,
+								},
+							}
+						: null,
+				);
 				PopupShow();
 				setRegistrationData((prevReg) => {
 					return {
@@ -818,6 +860,7 @@ export function RegistrationForm() {
 				setIdentityResolved(false);
 				setIdentified(false);
 				setIdentity(null);
+				setLastRegistered(null);
 				setLookupError(err.message);
 				setLookupMode("choose");
 				goTo({ step: "lookup", type: musicType() });
@@ -1094,6 +1137,16 @@ export function RegistrationForm() {
 
 								<Show when={lookupMode() === "choose"}>
 									<div class="grid gap-y-3" role="group" aria-label="Τρόπος εγγραφής">
+										<Show when={lastRegistered()}>
+											{(last) => (
+												<LookupChoice
+													icon="check-circle"
+													title="Ο ίδιος μαθητής σε άλλο τμήμα"
+													description={`${last().pupil.first_name} ${last().pupil.last_name}${last().am ? ` (Αριθμός Μητρώου Μαθητού ${last().am})` : ""}, χωρίς να συμπληρώσετε ξανά τα στοιχεία.`}
+													onClick={onSamePupil}
+												/>
+											)}
+										</Show>
 										<LookupChoice
 											icon="id-card"
 											title="Γνωρίζω τον Αριθμό Μητρώου Μαθητού"

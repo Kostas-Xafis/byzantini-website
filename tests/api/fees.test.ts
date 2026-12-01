@@ -15,7 +15,7 @@ import { Random as R } from "@lib/random.ts";
 import { type APIResponse } from "@lib/routes/index.client.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { withLocalDb } from "../localDb.ts";
-import { getJson, useTestAPI } from "../testHelpers.ts";
+import { departmentInstrument, getJson, useTestAPI } from "../testHelpers.ts";
 
 const YEAR = schoolYearOf(currentSchoolYearStart() + 1);
 const SEED_YEAR = "2026-2027";
@@ -51,7 +51,7 @@ afterAll(() => {
 // ---------------------------------------------------------------------------
 type Enrollment = APIResponse["Pupils.get"]["enrollments"][number];
 
-async function register(fields: { class_id: 0 | 1 | 2; class_year: string; teacher_id?: number; instrument_id?: number }) {
+async function register(fields: { class_id: 0 | 1 | 2; class_year: string; teacher_id?: number }) {
 	const email = `pupils.test.fees.${R.hex(6)}@example.com`;
 	emails.push(email);
 	const res = await useTestAPI(
@@ -74,7 +74,8 @@ async function register(fields: { class_id: 0 | 1 | 2; class_year: string; teach
 				email,
 				registration_year: YEAR,
 				teacher_id: -1,
-				instrument_id: 0,
+				// The public form takes only an instrument of the department.
+				instrument_id: await departmentInstrument(fields.class_id),
 				date: Date.now(),
 				pass: false,
 				...fields,
@@ -230,7 +231,7 @@ describe("fees", () => {
 	let tradB = 0;
 	let byzB = 0;
 	test("--fees-- #5 adding a Byzantine later re-orders: the earlier Traditional becomes half", async () => {
-		const reg = await register({ class_id: 1, class_year: "Γ' Μέση", instrument_id: 1 });
+		const reg = await register({ class_id: 1, class_year: "Γ' Μέση" });
 		pupilB = reg.pupilId;
 		tradB = reg.insertId;
 		expect((await yearOf(pupilB)).get(tradB)!.total_payment).toBe(50);
@@ -304,7 +305,7 @@ describe("fees", () => {
 	test("--fees-- #10 a catalog edit after registration does not change existing enrollments", async () => {
 		const before = await yearOf(pupilA);
 		// A pupil whose only enrollment (Traditional Α' Ανωτέρα, full price) is pinned to v1.
-		const solo = await register({ class_id: 1, class_year: "Α' Ανωτέρα", instrument_id: 1 });
+		const solo = await register({ class_id: 1, class_year: "Α' Ανωτέρα" });
 		expect((await yearOf(solo.pupilId)).get(solo.insertId)).toMatchObject({ fee_catalog_id: v1, fee_base: 100, total_payment: 100 });
 		const v2 = await createCatalog({
 			...seed,

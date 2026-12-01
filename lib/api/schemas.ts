@@ -7,6 +7,7 @@
 import { z } from "astro/zod";
 import { ROLES } from "@lib/auth/roles";
 import { isSafeFileName, UPLOAD_IMAGE_TYPES } from "@lib/bucket/publicFiles";
+import { AMKA_PATTERN } from "@lib/pupils/normalize";
 
 const looseBoolean = (message = "Μη έγκυρο loose boolean") =>
 	z.union([z.boolean(), z.literal(0), z.literal(1)], { message }).transform((v) => v === true || v === 1);
@@ -212,6 +213,8 @@ export const z_TeacherInstruments = z.object({
 	instrument_id: positiveInt("Μη έγκυρο instrument_id"),
 });
 
+const AMKA_MESSAGE = "Ο ΑΜΚΑ αποτελείται μόνο από 11 ψηφία";
+
 /**
  * The public registration form's payload (`Pupils.post`): the pupil's identity
  * plus the enrollment applied for. Ids, payment fields and the registration link
@@ -219,7 +222,9 @@ export const z_TeacherInstruments = z.object({
  */
 export const z_PupilRegistrationForm = z.object({
 	am: z.string("Μη έγκυρο ΑΜ"),
-	amka: z.union([z.string().length(11), z.literal("")], { message: "Μη έγκυρο ΑΜΚΑ" }),
+	// Exactly 11 digits: «12345678 90» would count as a real ΑΜΚΑ that the identification can never match. "" is still
+	// accepted (the form never sends it; older clients and the API tests create a record without ΑΜΚΑ, as in 2023-24).
+	amka: z.union([z.string().regex(AMKA_PATTERN, AMKA_MESSAGE), z.literal("")], { message: AMKA_MESSAGE }),
 	first_name: z.string("Μη έγκυρο όνομα"),
 	last_name: z.string("Μη έγκυρο επώνυμο"),
 	fathers_name: z.string("Μη έγκυρο όνομα πατέρα"),

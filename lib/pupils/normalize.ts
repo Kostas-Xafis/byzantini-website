@@ -25,6 +25,9 @@ export function isPlaceholderAmka(amka: string): boolean {
 	return /^(\d)\1{10}$/.test(amka);
 }
 
+/** An ΑΜΚΑ as the public form must send it: exactly 11 digits, nothing else (no spaces, no dashes). */
+export const AMKA_PATTERN = /^\d{11}$/;
+
 /** Marks the ΑΜ the public form uses for a brand-new pupil. */
 const NEW_PUPIL_AM = 0;
 

@@ -1,8 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
+import { currentSchoolYearStart, schoolYearOf } from "@lib/pupils/years";
 import { Random as R } from "@lib/random.ts";
 import { type APIResponse } from "@lib/routes/index.client.ts";
 import { uniqueTestAm, withLocalDb } from "../localDb.ts";
-import { getJson, useTestAPI } from "../testHelpers.ts";
+import { departmentInstrument, getJson, useTestAPI } from "../testHelpers.ts";
 
 // New pupils (Pupils.post, lib/api/routes/pupils.ts): a "new student" gets the next ΑΜ at once; registering as new
 // again with the same ΑΜΚΑ, surname and birth date lands on the same record; anyone else's ΑΜΚΑ is refused; an old
@@ -67,9 +68,12 @@ test("--new pupils-- a new student gets the next ΑΜ; registering as new again 
 	);
 	expect(byName.data.am).toBe(String(am));
 
-	// «Νέος μαθητής» again next year (the first name typed differently): the same pupil, no second ΑΜ.
-	const again = await register("000", amka, "Δοκιμαστικος");
-	expect(again).toBe(pupilId);
+	// «Νέος μαθητής» again next year (the first name typed differently): the same pupil, no second ΑΜ. (The same year
+	// would answer the enrollment already written: see pupilsRegistration.test.ts.)
+	const nextYear = { ...registration("000", amka, "Δοκιμαστικος"), registration_year: schoolYearOf(currentSchoolYearStart() + 1) };
+	const again = await useTestAPI("Pupils.post", { RequestObject: nextYear }, false);
+	expect(again.status).toBe(200);
+	expect((await getJson<APIResponse["Pupils.post"]>(again)).data.pupilId).toBe(pupilId);
 	const after = await getJson<APIResponse["Pupils.get"]>(await useTestAPI("Pupils.get", { UrlArgs: { id: pupilId } }));
 	expect(after.data.enrollments).toHaveLength(2);
 });
@@ -79,7 +83,14 @@ test("--new pupils-- a new pupil can enroll in several classes the same year, on
 	const first = await register("000", amka, "Δοκιμαστικός");
 	const res = await useTestAPI(
 		"Pupils.post",
-		{ RequestObject: { ...registration("000", amka, "Δοκιμαστικός"), class_id: 1, class_year: "Υπό Κατάταξη" } },
+		{
+			RequestObject: {
+				...registration("000", amka, "Δοκιμαστικός"),
+				class_id: 1,
+				class_year: "Υπό Κατάταξη",
+				instrument_id: await departmentInstrument(1),
+			},
+		},
 		false,
 	);
 	expect(res.status).toBe(200);

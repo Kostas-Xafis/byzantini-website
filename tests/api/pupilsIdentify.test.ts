@@ -92,14 +92,21 @@ test("--identify-- a pupil without ΑΜΚΑ is found by ΑΜ + phone and by name
 	expect(id).toBeGreaterThan(0);
 });
 
-test("--identify-- a pupil with an ΑΜΚΑ needs the ΑΜΚΑ, not the phone", async () => {
+test("--identify-- a pupil with an ΑΜΚΑ needs the ΑΜΚΑ, not the phone; the miss does not say whether ΑΜ N has an ΑΜΚΑ", async () => {
 	const am = uniqueTestAm();
 	const cell = fakeCell();
 	const amka = fakeAmka();
 	await createPupil({ am, amka, cellphone: cell, last_name: lastName() });
 	const byPhone = await identify({ by: "am", am, proof: cell });
 	expect(byPhone.status).toBe(404);
-	expect((await byPhone.json()).error).toContain("ΑΜΚΑ");
+	const miss = (await byPhone.json()).error as string;
+	expect(miss).toContain("ΑΜΚΑ"); // still tells the family what to try
+	// The same answer as a wrong phone for a pupil without ΑΜΚΑ.
+	const other = uniqueTestAm();
+	await createPupil({ am: other, cellphone: fakeCell(), last_name: lastName() });
+	const wrongPhone = await identify({ by: "am", am: other, proof: cell });
+	expect(wrongPhone.status).toBe(404);
+	expect((await wrongPhone.json()).error).toBe(miss);
 	const byAmka = await identify({ by: "am", am, proof: amka });
 	expect(byAmka.status).toBe(200);
 	expect(((await byAmka.json()).data as APIResponse["Pupils.identify"]).amka).toBe(amka);
