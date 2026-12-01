@@ -1352,6 +1352,18 @@ export default function PupilsPage() {
 											<Icon name={ActionIcon.ADD} />
 											Νέα εγγραφή
 										</button>
+										{/* The «Βοηθήματα» certificates of this pupil (the tab opens with the pupil chosen). */}
+										<a class={BTN_SECONDARY} href={`/admin/voithimata?pupil=${data().pupil.id}`} title="Βεβαίωση σπουδών (Βοηθήματα)">
+											<Icon name="certificate" />
+											Βεβαίωση σπουδών
+										</a>
+										<a
+											class={BTN_SECONDARY}
+											href={`/admin/voithimata?tab=kataxis&pupil=${data().pupil.id}`}
+											title="Βεβαίωση κατάταξης (Βοηθήματα)">
+											<Icon name="graduation-cap" />
+											Βεβαίωση κατάταξης
+										</a>
 										<button
 											type="button"
 											class={BTN_DANGER}

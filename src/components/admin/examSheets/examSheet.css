@@ -273,6 +273,13 @@
 	}
 }
 
+/* A document's later pages (DocumentPaper `pageNumber`): the number at the top centre, where the letterhead was. */
+.exam-sheet__page-number {
+	text-align: center;
+	font-size: 11pt;
+	margin-bottom: 4mm;
+}
+
 /* The ink filter's definitions take no room on the page. */
 .exam-sheet__defs {
 	position: absolute;

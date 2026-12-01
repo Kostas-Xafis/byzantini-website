@@ -1,0 +1,83 @@
+/*
+ * The «Βοηθήματα» certificates (Βεβαίωση σπουδών, Βεβαίωση κατάταξης) on the school's A4 page (`DocumentPaper`,
+ * documents/paperKit.solid.tsx; its `.exam-sheet*` styles in examSheet.css): the layout of the principal's Word files,
+ * a date line on the right, the title, one justified paragraph with wide lines, and the principal's signature with
+ * the stamp to its left.
+ */
+
+/* A little larger than the candidate sheets' body text, as on the principal's certificates (still fitted: --sheet-font). */
+.exam-sheet.certificate {
+	font-size: calc(var(--sheet-font, 11.5pt) * 1.1);
+}
+
+.certificate__date {
+	margin: 12mm 4mm 0 auto;
+	text-align: right;
+}
+
+.certificate__date .label {
+	color: var(--sheet-red);
+}
+
+.certificate__title {
+	margin: 14mm 0 9mm;
+	text-align: center;
+	font-size: 1.12em;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.certificate__text {
+	margin: 0;
+	text-align: justify;
+	text-indent: 10mm;
+	line-height: 1.9;
+	white-space: pre-wrap;
+}
+
+.certificate__line {
+	margin: 1.5mm 0 0;
+	line-height: 1.9;
+	white-space: pre-wrap;
+}
+
+.certificate__line.indent {
+	text-indent: 10mm;
+}
+
+.certificate__table.exam-sheet__table {
+	width: 78%;
+	margin: 5mm auto 4mm;
+}
+
+.certificate__table td {
+	vertical-align: top;
+}
+
+.certificate__table td.am {
+	vertical-align: middle;
+}
+
+/* The principal's signature on the right, the stamp just left of it (as on his certificates). */
+.certificate__signoff {
+	display: grid;
+	grid-template-columns: 1fr 34mm 78mm;
+	align-items: center;
+	margin-top: 8mm;
+	text-align: center;
+}
+
+.certificate__stamp {
+	grid-row: 1;
+	grid-column: 2;
+	width: 32mm;
+	height: 32mm;
+	object-fit: contain;
+	mix-blend-mode: multiply;
+}
+
+.certificate__signoff > .exam-sheet__signature {
+	grid-column: 3;
+}

@@ -1,6 +1,6 @@
 import Icon from "@components/other/Icon.solid";
 import type { IconName } from "@lib/icons";
-import { useSearchParams } from "@solidjs/router";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import { For, Match, Switch } from "solid-js";
 import { PanelPage } from "../Panel.solid";
 import FinalMinutesTab from "./FinalMinutesTab.solid";
@@ -24,8 +24,13 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 export default function VoithimataPage() {
-	const [params, setParams] = useSearchParams<{ tab?: string }>();
+	const [params] = useSearchParams<{ tab?: string }>();
+	const navigate = useNavigate();
 	const tab = (): TabId => (TABS.find((t) => t.id === params.tab)?.id ?? "spoudon") as TabId;
+	/** Another tab starts afresh: the previous tab's parameters (`?pupil=` …) are dropped, so nothing opens by itself. */
+	const switchTo = (id: TabId) => {
+		if (id !== tab()) navigate(id === "spoudon" ? "/admin/voithimata" : `/admin/voithimata?tab=${id}`);
+	};
 
 	return (
 		<PanelPage title="Βοηθήματα" subtitle="Βεβαιώσεις και πρακτικά της Σχολής, έτοιμα για υπογραφή και εκτύπωση.">
@@ -40,7 +45,7 @@ export default function VoithimataPage() {
 								"inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors " +
 								(tab() === t.id ? "border-transparent bg-brand text-brand-ink" : "border-line bg-surface text-ink hover:bg-surface-muted")
 							}
-							onClick={() => setParams({ tab: t.id === "spoudon" ? undefined : t.id })}>
+							onClick={() => switchTo(t.id)}>
 							<Icon name={t.icon} />
 							{t.label}
 						</button>

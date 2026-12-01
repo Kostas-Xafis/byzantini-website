@@ -567,6 +567,88 @@ export const z_InterestDeclaration = z.object({
 });
 
 /*
+ * ---- «Βοηθήματα»: βεβαιώσεις σπουδών / κατάταξης (Certificates.*, lib/documents/certificates) ----
+ */
+
+const z_CertificateYear = z.string().regex(/^\d{4}-\d{4}$/, "Μη έγκυρο σχολικό έτος");
+
+/** What a certificate needs of a pupil (the shape lib/documents/certificates takes). */
+export const z_CertificatePupil = z.object({
+	id: positiveInt(),
+	first_name: z.string(),
+	last_name: z.string(),
+	fathers_name: z.string(),
+	birth_date: z.number().int(),
+	am: z.number().int().nullable(),
+	orphan_code: z.string(),
+	transfer_year: z.string(),
+	transfer_from: z.string(),
+	stopped_year: z.string(),
+});
+
+export const z_CertificateEnrollment = z.object({
+	registration_year: z.string(),
+	class_id: z.number().int(),
+	class_year: z.string(),
+	instrument_id: z.number().int(),
+	teacher_id: z.number().int(),
+	evaluation: z.number().int(),
+});
+
+/** The principal who signs (the shape of `ExamSheets.list`'s signers). */
+export const z_CertificateSigner = z.object({
+	id: positiveInt(),
+	fullname: z.string(),
+	gender: z.enum(["M", "F"]),
+	signature_name: z.string(),
+	signature: z.string(),
+	former: z.boolean(),
+});
+
+/** One pupil's register, for the «Βεβαίωση σπουδών» (and the «Βεβαίωση κατάταξης» of a pupil picked by name). */
+export const z_CertificatePupilData = z.object({
+	pupil: z_CertificatePupil,
+	enrollments: z.array(z_CertificateEnrollment),
+	/** instrument id → name, for the pupil's instruments. */
+	instruments: z.record(z.string(), z.string()),
+	/** Ministry decision of each year's κατατακτήριες (`decision:<year>`), by school year. */
+	decisions: z.record(z.string(), z.string()),
+	/** Day of each year's κατατακτήριες (`placement_date:<year>`, yyyy-mm-dd), by school year. */
+	placement_dates: z.record(z.string(), z.string()),
+	director: z_CertificateSigner.nullable(),
+	/** The school stamp's file (`ExamSheets.stamp` streams it), or "". */
+	stamp: z.string(),
+});
+
+/** The pupils placed by one school year's κατατακτήριες. */
+export const z_CertificatePlacements = z.object({
+	year: z_CertificateYear,
+	exam_date: z.string(),
+	decision: z.string(),
+	rows: z.array(
+		z.object({
+			pupil: z_CertificatePupil,
+			class_id: z.number().int(),
+			instrument_id: z.number().int(),
+			instrument_name: z.string(),
+			class_year: z.string(),
+			/** Marked «Κατάταξη» in the Μαθητολόγιο (false: a first enrollment above the starting class, without the mark). */
+			flagged: z.boolean(),
+		}),
+	),
+	/** Enrollments of that year still awaiting placement (no class yet): no certificate until they have one. */
+	pending: positiveInt(),
+	director: z_CertificateSigner.nullable(),
+	stamp: z.string(),
+});
+
+export const z_PlacementDateSave = z.object({
+	school_year: z_CertificateYear,
+	/** yyyy-mm-dd, or '' to clear it. */
+	date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Μη έγκυρη ημερομηνία")]),
+});
+
+/*
  * ---- «Δελτία Υποψηφίων» (ExamSheets.*, lib/examSheets) ----
  */
 
@@ -654,3 +736,77 @@ export const z_ExamSheetsIncluded = z.object({
 });
 
 export const z_ExamDecisions = z.array(z.object({ year: z_SchoolYear, decision: sheetText(60) })).max(40);
+
+/*
+ * ---- «Πρακτικά» of the exams (ExamMinutes.*, lib/documents/minutes.ts, the «Βοηθήματα» page) ----
+ */
+
+export const z_MinutesKind = z.enum(["final", "placement"], { message: "Μη έγκυρο είδος πρακτικού" });
+const minutesText = (max = 200) => z.string().trim().max(max, "Το κείμενο είναι πολύ μεγάλο");
+const z_Gender = z.enum(["M", "F"], { message: "Μη έγκυρο φύλο" });
+const z_EntryExam = z.enum(["ptyxio", "diploma", ""], { message: "Μη έγκυρο είδος εξετάσεων" });
+
+export const z_MinutesMember = z.object({
+	teacher_id: z.number().int().positive().nullable(),
+	/** «Επώνυμο Όνομα», nominative (the signatures). */
+	name: minutesText(120),
+	/** The accusative of the committee list; '' = guessed from `name`. */
+	name_acc: minutesText(120),
+	role: minutesText(200),
+});
+
+export const z_MinutesEntry = z.object({
+	pupil_id: z.number().int().positive().nullable(),
+	exam: z_EntryExam,
+	first_name: minutesText(80),
+	last_name: minutesText(80),
+	father: minutesText(80),
+	title: minutesText(60),
+	grade: minutesText(40),
+});
+
+/** One Πρακτικό as the editor sends it (`id` null = a new one). */
+export const z_MinutesSave = z.object({
+	id: z.number().int().positive().nullable(),
+	kind: z_MinutesKind,
+	school_year: z
+		.string()
+		.regex(/^\d{4}-\d{4}$/, "Μη έγκυρο σχολικό έτος")
+		.refine((y) => Number(y.slice(5)) === Number(y.slice(0, 4)) + 1, "Μη έγκυρο σχολικό έτος"),
+	department: z.string().regex(/^(byz|par-\d+)$/, "Μη έγκυρο τμήμα"),
+	department_title: minutesText(120),
+	exam_date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Μη έγκυρη ημερομηνία")]),
+	exam_time: z.union([z.literal(""), z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/, "Μη έγκυρη ώρα (π.χ. 18:00)")]),
+	decision: minutesText(80),
+	name_order: z.enum(["first_last", "last_first"]),
+	committee: z.array(z_MinutesMember).min(1, "Η επιτροπή χρειάζεται τουλάχιστον τον Πρόεδρο").max(15, "Έως 15 μέλη επιτροπής"),
+	representative: z.object({ name: minutesText(120), gender: z_Gender }),
+	entries: z.array(z_MinutesEntry).max(200, "Έως 200 υποψήφιοι"),
+});
+
+export const z_Minutes = z_MinutesSave.extend({
+	id: z.number().int().positive(),
+	created_at: z.number().int(),
+	updated_at: z.number().int(),
+});
+
+export const z_MinutesCandidate = z.object({
+	pupil_id: z.number().int().positive(),
+	department: z.string(),
+	exam: z_EntryExam,
+	first_name: z.string(),
+	last_name: z.string(),
+	father: z.string(),
+	title: z.string(),
+});
+
+export const z_MinutesList = z.object({
+	minutes: z.array(z_Minutes),
+	candidates: z.array(z_MinutesCandidate),
+	/** Every department with candidates or a Πρακτικό this year: its label (Βυζαντινή Μουσική / the instrument). */
+	departments: z.array(z.object({ key: z.string(), label: z.string(), class_id: z.number().int() })),
+	/** The teachers who can sit on a committee (former ones last). */
+	teachers: z.array(z.object({ id: z.number().int(), fullname: z.string(), gender: z_Gender, former: z.boolean() })),
+	/** The principal («Δελτία Υποψηφίων» → «Διευθυντής και αποφάσεις»), who presides. */
+	director_id: z.number().int().nullable(),
+});

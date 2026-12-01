@@ -522,6 +522,34 @@ The person data that used to live on `registrations` is split into two tables
   The «Δελτία Υποψηφίων» use the same kit. Styles: `examSheet.css` (`.exam-sheet*`).
 - Routes: `Certificates.*` (`lib/api/routes/certificates.ts`) and `ExamMinutes.*` (`lib/api/routes/examMinutes.ts`);
   activity-log category «Βοηθήματα».
+- **«Βεβαίωση σπουδών» / «Βεβαίωση κατάταξης»** (tabs `spoudon` / `kataxis`, `?pupil=<id>`; also two buttons on the
+  pupil's card in the Μαθητολόγιο): computed from the register by `lib/documents/certificates.ts` (client-safe,
+  unit-tested; reuses `entryOf` / `departmentEnrollments` / `levelLabel` of `lib/examSheets/build.ts`), corrected in an
+  editor with a live A4 preview, printed at `/admin/voithimata/print?doc=<id>`. **Nothing of a certificate is stored**:
+  the corrected certificates reach the print tab through `localStorage`, moved at once into that tab's
+  `sessionStorage` (`certificatePrint.ts`). Text fields accept `**bold**`.
+  - Study certificate: `history` (how the pupil came in: ἐνεγράφη / κατετάγη with the year's `decision:<year>` /
+    μετεγγράφη; the years table with the ΑΜ; a closing line: still attending, «Περάτωσε …» after the final class,
+    otherwise «Ὡστόσο δὲν περάτωσε …», `stopped_year` forcing the latter) or `year` (enrolled for one school year, no
+    table). Signed by the principal (`director_teacher_id`), the stamp to the left.
+  - Placement certificate: placements are enrollments with `evaluation = 1` and a class (ticked), plus, on request, a
+    department's first enrollment above its starting class without the mark (not diploma years, not the transfer
+    year). Routes `Certificates.pupil` / `placements` / `savePlacementDate`; the exam day is the only stored value
+    (`exam_sheet_settings` key `placement_date:<school year>`); the decision comes from `decision:<year>` and can be
+    changed for one print. The father's name in the genitive by `fatherGenitive` (best effort, editable).
+- **«Πρακτικό απολυτηρίων εξετάσεων»** (tab `praktiko-apolytirion`; migration 0018 `exam_minutes`; routes
+  `ExamMinutes.*`; logic in `lib/documents/minutes.ts`, fixed text in `minutesText.ts`, monotonic, copied from the
+  principal's files): one Πρακτικό per exam day and department (Βυζαντινή or one traditional instrument). Its
+  candidates are the ones ticked in «Δελτία Υποψηφίων» of that year, both kinds (ΤΙΤΛΟΣ ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ, ΒΑΘΜΟΣ blank
+  by default). The committee is stored «Επώνυμο Όνομα» in the nominative (for the signatures); the list at the top
+  prints the accusative, guessed by `accusativeName` unless typed in (`name_acc`). The principal presides. Names are
+  stored as typed: a later change in the register does not rewrite signed minutes.
+  - Printing: `/admin/voithimata/praktiko?id=…`. `MinutesPaper` splits rows across A4 pages by measuring
+    (`rowsThatFit`): letterhead on page 1 only, page number from page 2, table header on every page, the last 2 rows go
+    with the signatures. `DocumentPaper` has optional `letterhead` / `pageNumber` / `fit` props for multi-page documents.
+- **«Πρακτικό κατατακτηρίων»** (`kind = 'placement'` in `exam_minutes`): storage and routes are ready (candidates are the
+  year's enrollments with `evaluation = 1` and a class); the tab waits for the principal's sample.
+- Release: apply migration 0018 remotely before deploying the site.
 
 ## Admin authentication (sign-in, sessions, providers)
 

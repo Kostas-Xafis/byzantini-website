@@ -45,6 +45,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"ExamSheets.saveDirector": "Ορισμός Διευθυντή στα δελτία",
 	"ExamSheets.stampUpload": "Σφραγίδα δελτίων υποψηφίων",
 	"ExamSheets.stampDelete": "Διαγραφή σφραγίδας δελτίων υποψηφίων",
+	"Certificates.savePlacementDate": "Ημερομηνία κατατακτηρίων εξετάσεων",
 	"Instruments.post": "Νέο όργανο",
 	"Instruments.delete": "Διαγραφή οργάνων",
 
@@ -78,6 +79,9 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"GoogleContacts.connect": "Σύνδεση λογαριασμού Google για τις επαφές",
 	"GoogleContacts.disconnect": "Αποσύνδεση λογαριασμού Google των επαφών",
 	"GoogleContacts.apply": "Συγχρονισμός επαφών Google",
+
+	"ExamMinutes.save": "Αποθήκευση πρακτικού εξετάσεων",
+	"ExamMinutes.delete": "Διαγραφή πρακτικού εξετάσεων",
 };
 
 /** The page's category filter: endpoint group → Greek name. */

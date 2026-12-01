@@ -160,5 +160,12 @@ export const APIEndpoints = {
 	"ExamSheets.stamp": { method: "GET", path: "/exam-sheets/stamp", multipart: false, rawBlob: false },
 	"ExamSheets.stampUpload": { method: "PUT", path: "/exam-sheets/stamp", multipart: false, rawBlob: true },
 	"ExamSheets.stampDelete": { method: "DELETE", path: "/exam-sheets/stamp", multipart: false, rawBlob: false },
+	"Certificates.pupil": { method: "GET", path: "/certificates/pupil/[id:number]", multipart: false, rawBlob: false },
+	"Certificates.placements": { method: "GET", path: "/certificates/placements/[year:string]", multipart: false, rawBlob: false },
+	"Certificates.savePlacementDate": { method: "PUT", path: "/certificates/placement-date", multipart: false, rawBlob: false },
+	"ExamMinutes.list": { method: "GET", path: "/exam-minutes/list/[year:string]/[kind:string]", multipart: false, rawBlob: false },
+	"ExamMinutes.get": { method: "GET", path: "/exam-minutes/[id:number]", multipart: false, rawBlob: false },
+	"ExamMinutes.save": { method: "PUT", path: "/exam-minutes", multipart: false, rawBlob: false },
+	"ExamMinutes.delete": { method: "DELETE", path: "/exam-minutes/[id:number]", multipart: false, rawBlob: false },
 	"Health.get": { method: "GET", path: "/health", multipart: false, rawBlob: false },
 } as const satisfies Record<APIEndpointNames, APIContractEntry>;

@@ -25,7 +25,7 @@ export const FINAL_CLASS: Record<ExamKind, Record<0 | 1, string>> = {
 	diploma: { 0: "Β' Έτος Διπλώματος", 1: "Β' Διπλώματος" },
 };
 
-const isDiplomaClass = (classYear: string) => classYear.includes("Διπλώματος");
+export const isDiplomaClass = (classYear: string) => classYear.includes("Διπλώματος");
 
 export type SheetRow = { year: string; level: string };
 export type SheetGrade = { subject: string; grade: string };
@@ -138,19 +138,16 @@ export const defaultExamMonth = (schoolYear: string) => `ΙΟΥΝΙΟΥ ${school
 /** The department's name in the genitive, for «Τμῆμα …» and the narrative. */
 export const departmentGenitive = (instrumentId: number, instrumentName: string) => DEPARTMENT_GENITIVE[instrumentId] ?? toPolytonic(instrumentName);
 
-/** The rows of the year table: every year of this department up to the exam year, in order (repeated classes too). */
-export function sheetEnrollments(input: Pick<BuildInput, "kind" | "schoolYear" | "classId" | "instrumentId" | "enrollments">): BuildEnrollment[] {
-	const order = classYearsForClassId(input.classId);
+/**
+ * Every placed year of one department (Βυζαντινή: class 0; a traditional department: its instrument), in order, one
+ * row per school year and class (repeated classes too; an enrollment still awaiting placement has no class and is left
+ * out). Shared with the «Βοηθήματα» (lib/documents/certificates.ts).
+ */
+export function departmentEnrollments(classId: number, instrumentId: number, enrollments: BuildEnrollment[]): BuildEnrollment[] {
+	const order = classYearsForClassId(classId);
 	const seen = new Set<string>();
-	return input.enrollments
-		.filter(
-			(e) =>
-				e.class_id === input.classId &&
-				(input.classId === 0 || e.instrument_id === input.instrumentId) &&
-				e.class_year !== "" &&
-				e.registration_year <= input.schoolYear &&
-				isDiplomaClass(e.class_year) === (input.kind === "diploma"),
-		)
+	return enrollments
+		.filter((e) => e.class_id === classId && (classId === 0 || e.instrument_id === instrumentId) && e.class_year !== "")
 		.sort((a, b) => a.registration_year.localeCompare(b.registration_year) || order.indexOf(a.class_year) - order.indexOf(b.class_year))
 		.filter((e) => {
 			const key = `${e.registration_year}|${e.class_year}`;
@@ -160,16 +157,26 @@ export function sheetEnrollments(input: Pick<BuildInput, "kind" | "schoolYear" |
 		});
 }
 
-const STARTING_CLASS: Record<0 | 1, string> = { 0: "Α' Έτος", 1: "Α' Προκαταρκτική" };
+/** The rows of the year table: every year of this department up to the exam year, in order (repeated classes too). */
+export function sheetEnrollments(input: Pick<BuildInput, "kind" | "schoolYear" | "classId" | "instrumentId" | "enrollments">): BuildEnrollment[] {
+	return departmentEnrollments(input.classId, input.instrumentId, input.enrollments).filter(
+		(e) => e.registration_year <= input.schoolYear && isDiplomaClass(e.class_year) === (input.kind === "diploma"),
+	);
+}
 
-type Entry = "start" | "placement" | "transfer";
+/** The class a department begins with (Βυζαντινή, Παραδοσιακή): a first class above it means a placement. */
+export const STARTING_CLASS: Record<0 | 1, string> = { 0: "Α' Έτος", 1: "Α' Προκαταρκτική" };
 
-function entryOf(input: BuildInput, first: BuildEnrollment): Entry {
-	const { transfer_year } = input.pupil;
+/** How a pupil came into a department: from its first class, placed by the κατατακτήριες, or transferred from another school. */
+export type Entry = "start" | "placement" | "transfer";
+
+/** How the department's first enrollment (`first`) came about. */
+export function entryOf(pupil: Pick<BuildPupil, "transfer_year">, classId: 0 | 1, first: BuildEnrollment): Entry {
+	const { transfer_year } = pupil;
 	// The transfer is the pupil's, not the department's: only the department that began in that year came by it.
 	if (transfer_year && transfer_year === first.registration_year) return "transfer";
-	const order = classYearsForClassId(input.classId);
-	if (first.evaluation || order.indexOf(first.class_year) > order.indexOf(STARTING_CLASS[input.classId])) return "placement";
+	const order = classYearsForClassId(classId);
+	if (first.evaluation || order.indexOf(first.class_year) > order.indexOf(STARTING_CLASS[classId])) return "placement";
 	return "start";
 }
 
@@ -201,7 +208,7 @@ function narrativeOf(input: BuildInput, rows: BuildEnrollment[], gender: "M" | "
 			: `Ἐνεγράφη στὴν ${finalLevel} τάξη ${ofDepartment} ὡς κάτοχος Πτυχίου καὶ φοίτησε ${thisYear}`;
 	}
 
-	const entry = entryOf(input, first);
+	const entry = entryOf(input.pupil, input.classId, first);
 	const firstLevel = narrativeLevel(classId, first.class_year);
 	const onlyFinal = first.class_year === final;
 

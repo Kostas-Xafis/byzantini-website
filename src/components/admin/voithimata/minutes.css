@@ -1,0 +1,145 @@
+/*
+ * «Πρακτικό απολυτηρίων εξετάσεων» on A4 (MinutesPaper.solid.tsx): the layout of the principal's Word files, on the
+ * shared page of the school's documents (`.exam-sheet`, documents/paperKit.solid.tsx). Monotonic text in Noto Serif.
+ */
+
+.exam-sheet.minutes {
+	/* A fixed size: the minutes flow onto more pages instead of shrinking (DocumentPaper `fit={false}`). */
+	--sheet-font: 11pt;
+	line-height: 1.45;
+}
+
+.minutes__heading {
+	width: 82%;
+	margin: 5mm auto 0;
+	padding: 1mm 4mm;
+	border: 0.8pt solid #000;
+	text-align: center;
+	font-weight: 700;
+	font-size: 1.05em;
+	line-height: 1.3;
+}
+
+.minutes__yearline {
+	display: flex;
+	justify-content: center;
+	gap: 14mm;
+}
+
+.minutes__opening {
+	margin-top: 5mm;
+	text-align: justify;
+	text-indent: 12mm;
+	line-height: 1.55;
+}
+
+.minutes__committee {
+	margin-top: 3mm;
+	line-height: 1.5;
+	font-size: 1.04em;
+}
+
+.minutes__representative {
+	text-align: justify;
+	line-height: 1.5;
+}
+
+.minutes__legal {
+	margin-top: 3mm;
+	text-align: justify;
+	line-height: 1.5;
+}
+
+.minutes__opening sup {
+	font-size: 0.7em;
+	line-height: 0;
+}
+
+.minutes__table {
+	width: 100%;
+	margin-top: 5mm;
+	border-collapse: collapse;
+	text-align: center;
+	table-layout: fixed;
+}
+
+/* The first line of a later page: the table goes straight under the page number. */
+.minutes__table.continued {
+	margin-top: 0;
+}
+
+.minutes__table th,
+.minutes__table td {
+	border: 0.6pt solid #000;
+	padding: 1.2mm 1.5mm;
+	vertical-align: middle;
+	overflow-wrap: anywhere;
+}
+
+.minutes__table th {
+	font-weight: 400;
+	line-height: 1.2;
+	padding: 2mm 1.5mm;
+}
+
+.minutes__table td:first-child {
+	font-weight: 700;
+}
+
+.minutes__table col.n {
+	width: 8%;
+}
+.minutes__table col.name {
+	width: 36%;
+}
+.minutes__table col.father {
+	width: 18%;
+}
+.minutes__table col.title {
+	width: 16%;
+}
+
+.minutes__empty td {
+	color: #888;
+	font-style: italic;
+}
+
+/* The signatures: the president and the representative on the left, the members on the right, blank lines to sign by hand. */
+.minutes__signatures {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6mm;
+	margin-top: 8mm;
+	line-height: 1.4;
+}
+
+.minutes__signatures .side {
+	display: grid;
+	align-content: start;
+}
+
+.minutes__signatures .space {
+	height: 12mm;
+}
+
+.minutes__signatures .gap {
+	height: 8mm;
+}
+
+.minutes__signatures .members-title {
+	text-align: center;
+}
+
+.minutes__signatures .member {
+	display: flex;
+	align-items: flex-end;
+	gap: 3mm;
+	margin-top: 6mm;
+}
+
+.minutes__signatures .member .line {
+	flex: 0 0 26mm;
+	margin-left: auto;
+	border-bottom: 0.6pt solid #000;
+	height: 1em;
+}

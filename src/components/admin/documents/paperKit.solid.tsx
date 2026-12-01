@@ -134,6 +134,12 @@ type PaperProps = {
 	/** Extra classes on the page (`exam-sheet` is always there). */
 	class?: string;
 	ref?: (el: HTMLElement) => void;
+	/** False: no letterhead (a document's later pages: the letterhead is on its first page only). Default true. */
+	letterhead?: boolean;
+	/** The page number printed at the top centre (a document's later pages); none by default. */
+	pageNumber?: number;
+	/** False: the body text keeps its size (a document that flows onto more pages splits itself instead). Default true. */
+	fit?: boolean;
 	children: JSX.Element;
 };
 
@@ -146,10 +152,11 @@ export function DocumentPaper(props: PaperProps) {
 	let paper!: HTMLElement;
 	createEffect(() => {
 		props.fitKey?.();
+		if (props.fit === false) return;
 		const frame = requestAnimationFrame(() => fitToPage(paper));
 		onCleanup(() => cancelAnimationFrame(frame));
 	});
-	onMount(() => void document.fonts?.ready.then(() => paper && fitToPage(paper)));
+	onMount(() => void document.fonts?.ready.then(() => paper && props.fit !== false && fitToPage(paper)));
 	const inkId = `exam-sheet-ink-${createUniqueId().replace(/[^\w-]/g, "")}`;
 
 	return (
@@ -161,7 +168,10 @@ export function DocumentPaper(props: PaperProps) {
 			}}>
 			<InkFilter id={inkId} />
 			<InkContext.Provider value={{ filter: `url(#${inkId})` }}>
-				<Letterhead />
+				<Show when={props.pageNumber}>{(page) => <div class="exam-sheet__page-number">{page()}</div>}</Show>
+				<Show when={props.letterhead !== false}>
+					<Letterhead />
+				</Show>
 				{props.children}
 			</InkContext.Provider>
 			<LetterFooter classId={props.classId} />
