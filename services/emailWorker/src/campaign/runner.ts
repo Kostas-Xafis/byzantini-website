@@ -67,13 +67,13 @@ export type RunOptions = {
 
 /** Visible banner marking an operator test email (not logged in campaign state). */
 const TEST_BANNER =
-	'<div style="background-color:#fff8e1;border:1px solid #e6c860;border-radius:6px;padding:10px 14px;margin:0 0 16px;font-family:sans-serif;font-size:13px;color:#7a5c00">ΔΟΚΙΜΑΣΤΙΚΟ EMAIL — προεπισκόπηση των δεδομένων του πρώτου παραλήπτη. Δεν εστάλη σε σπουδαστή.</div>';
+	'<div style="background-color:#fff8e1;border:1px solid #e6c860;border-radius:6px;padding:10px 14px;margin:0 0 16px;font-family:sans-serif;font-size:13px;color:#7a5c00">ΔΟΚΙΜΑΣΤΙΚΟ EMAIL: προεπισκόπηση των δεδομένων του πρώτου παραλήπτη. Δεν εστάλη σε σπουδαστή.</div>';
 
 async function sendTestMail(cfg: CampaignConfig, recipient: CampaignRecipient, to: string, attachment: boolean) {
 	await mailService(
 		{
 			to,
-			subject: `TEST — ${cfg.subject}`,
+			subject: `TEST: ${cfg.subject}`,
 			htmlTemplateName: cfg.htmlTemplateName,
 			plainTextTemplateName: cfg.plainTextTemplateName,
 			templateData: recipient.templateData,
@@ -299,10 +299,9 @@ async function runSmsCampaign(cfg: CampaignConfig, collected: CollectedRecipient
 	const source = resolveSmsSource(cfg, opts.smsMessage);
 	const paceMs = opts.paceMs ?? cfg.sms?.paceMs ?? cfg.paceMs ?? 1000;
 	const dailyCap = cfg.sms?.dailyCap ?? cfg.dailyCap ?? 900;
-	const maxSegments =
-		opts.smsMaxSegments ?? (source.kind === "template" ? source.spec.maxSegments : undefined) ?? DEFAULT_SMS_MAX_SEGMENTS;
+	const maxSegments = opts.smsMaxSegments ?? (source.kind === "template" ? source.spec.maxSegments : undefined) ?? DEFAULT_SMS_MAX_SEGMENTS;
 	const from = source.kind === "template" ? source.spec.from : undefined;
-	const category: SmsCategory = source.kind === "inline" ? opts.smsCategory ?? "marketing" : source.spec.category;
+	const category: SmsCategory = source.kind === "inline" ? (opts.smsCategory ?? "marketing") : source.spec.category;
 	const templateLabel = source.kind === "template" ? source.spec.templateName : "(inline --sms-message)";
 	const quiet = opts.quiet ?? false;
 	const tags = [
@@ -337,9 +336,7 @@ async function runSmsCampaign(cfg: CampaignConfig, collected: CollectedRecipient
 			const file = path.join(outDir(), `${cfg.id}-sms-preview-${i + 1}.txt`);
 			await writeFile(file, text, "utf8");
 			previewFiles.push(file);
-			console.log(
-				`  preview ${i + 1}: ${segments.count} segment(s), ${segments.characters} ${segments.encoding} chars (budget ${maxSegments})`,
-			);
+			console.log(`  preview ${i + 1}: ${segments.count} segment(s), ${segments.characters} ${segments.encoding} chars (budget ${maxSegments})`);
 		}
 		if (opts.testSmsTo) {
 			if (recipients.length === 0) console.warn("No recipients — skipping test SMS.");

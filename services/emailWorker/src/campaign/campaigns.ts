@@ -97,7 +97,7 @@ export const campaigns: Record<string, CampaignConfig> = {
 	"teachers-eggrafes-2026": {
 		id: "teachers-eggrafes-2026",
 		title: "Υπενθύμιση εγγραφών 2026-27 (προς καθηγητές)",
-		subject: "Υπενθύμιση εγγραφών 2026-27 — ενημερώστε τους σπουδαστές σας",
+		subject: "Υπενθύμιση εγγραφών 2026-27: ενημερώστε τους σπουδαστές σας",
 		htmlTemplateName: "2026/upenthimisi_eggrafis_kathigites.html",
 		plainTextTemplateName: "2026/upenthimisi_eggrafis_kathigites.txt",
 		// SMS twin, compiled from render/sms/TeachersSms.tsx. Category "service",
