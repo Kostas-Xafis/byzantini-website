@@ -49,7 +49,8 @@ export const NONE = "-";
 /** Analytics Engine blob fields are length-capped; keep them short and flat. */
 const MAX_FIELD_LENGTH = 240;
 
-const truncate = (value: string): string => {
+const truncate = (value: unknown): string => {
+	if (typeof value !== "string") return NONE;
 	const oneLine = value.replace(/\s+/g, " ").trim();
 	if (!oneLine) return NONE;
 	return oneLine.length > MAX_FIELD_LENGTH ? `${oneLine.slice(0, MAX_FIELD_LENGTH - 1)}…` : oneLine;

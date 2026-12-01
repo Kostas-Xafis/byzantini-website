@@ -83,6 +83,7 @@ describe("pdf worker — request handling", () => {
 		const malformed = new Request("https://pdf-service.internal/", { method: "POST", headers: { Authorization: `Bearer ${TOKEN}` }, body: "{not json" });
 		expect((await worker.fetch(malformed as Parameters<typeof worker.fetch>[0], env)).status).toBe(400);
 		expect((await callWorker({ type: "invoice", request: {} })).status).toBe(400);
+		expect((await callWorker({ request: {} })).status).toBe(400);
 	});
 
 	test("answers 400 (not a broken PDF) for a template that does not exist", async () => {
