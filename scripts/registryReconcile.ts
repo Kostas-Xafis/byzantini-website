@@ -10,12 +10,13 @@
  *   bun scripts/registryReconcile.ts --apply              # write (local)
  *   bun scripts/registryReconcile.ts --sql out.sql        # also save the SQL it would run
  *   bun scripts/registryReconcile.ts --file <xlsx>        # another copy of the register
+ *   bun scripts/registryReconcile.ts --out <xlsx>         # where the Excel for the principal goes (default school_registry/; never overwrites: a suffix is added)
  *   bun scripts/registryReconcile.ts --decisions <json>   # the principal's decisions (default school_registry/reconcile-decisions.json)
  *   bun scripts/registryReconcile.ts --remote [--apply]   # PRODUCTION: back it up first, dry run, read the report
  *
  * Talks to D1 only through `wrangler d1 execute` (local by default; `--remote` = production `byzantini-db`).
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as XLSX from "xlsx";
@@ -41,6 +42,7 @@ const apply = flag("--apply");
 const remote = flag("--remote");
 const ENV = option("--env");
 const SQL_OUT = option("--sql");
+const EXCEL_OUT = option("--out");
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
 const FILE = path.resolve(REPO_ROOT, option("--file") ?? "school_registry/ΜΗΤΡΩΟ - ΜΑΘΗΤΟΛΟΓΙΟ.xlsx");
 /** The principal's decisions (they name pupils: gitignored, next to the register). */
@@ -207,10 +209,14 @@ if (SQL_OUT) {
 // ---- The Excel for the principal ----
 
 const day = new Date().toISOString().slice(0, 10);
-const excelFile = path.resolve(
-	REPO_ROOT,
-	`school_registry/Νέοι αριθμοί μητρώου ${day}${apply ? "" : " (πρόχειρο)"}${remote ? (ENV && ENV !== "production" ? ` (${ENV})` : "") : " (τοπική βάση)"}.xlsx`,
-);
+const defaultExcelName = `school_registry/Νέοι αριθμοί μητρώου ${day}${apply ? "" : " (πρόχειρο)"}${remote ? (ENV && ENV !== "production" ? ` (${ENV})` : "") : " (τοπική βάση)"}.xlsx`;
+/** A path that does not exist yet: `name.xlsx`, then `name (2).xlsx`, `name (3).xlsx` … (an earlier file is never overwritten). */
+const freePath = (wanted: string) => {
+	const { dir, name, ext } = path.parse(wanted);
+	let candidate = wanted;
+	for (let n = 2; existsSync(candidate); n++) candidate = path.join(dir, `${name} (${n})${ext}`);
+	return candidate;
+};
 const latestOf = (id: number) =>
 	enrollments.filter((e) => e.pupil_id === id).sort((a, b) => b.registration_year.localeCompare(a.registration_year) || b.date - a.date)[0];
 const firstDateOf = (id: number) => {
@@ -265,8 +271,14 @@ const fixes = [
 const out = XLSX.utils.book_new();
 XLSX.utils.book_append_sheet(out, XLSX.utils.aoa_to_sheet([header, ...newRows]), "Νέα ΑΜ");
 XLSX.utils.book_append_sheet(out, XLSX.utils.aoa_to_sheet(fixes), "Διορθώσεις μητρώου");
-XLSX.writeFile(out, excelFile);
-console.log(`Excel για τον Διευθυντή: ${path.relative(REPO_ROOT, excelFile)} (${newRows.length} νέα ΑΜ, ${fixes.length - 1} διορθώσεις)`);
+if (newRows.length === 0 && fixes.length <= 1) {
+	console.log("Excel για τον Διευθυντή: δεν χρειάζεται (κανένα νέο ΑΜ ή διόρθωση).");
+} else {
+	const excelFile = freePath(path.resolve(REPO_ROOT, EXCEL_OUT ?? defaultExcelName));
+	mkdirSync(path.dirname(excelFile), { recursive: true });
+	XLSX.writeFile(out, excelFile);
+	console.log(`Excel για τον Διευθυντή: ${path.relative(REPO_ROOT, excelFile)} (${newRows.length} νέα ΑΜ, ${fixes.length - 1} διορθώσεις)`);
+}
 
 if (!apply) {
 	console.log("\nDRY RUN: τίποτα δεν γράφτηκε. Ξανατρέξτε με --apply.");

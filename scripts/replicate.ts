@@ -32,7 +32,7 @@
  */
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { cp, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -80,6 +80,15 @@ async function replicateDb() {
 	const dump = await readFile(join(ROOT, "dbSnapshots/dev-snapshot.sql"), "utf8");
 	console.log(`  exported ok (${(dump.length / 1e6).toFixed(1)} MB)`);
 	await Bun.write(join(ROOT, "dbSnapshots/dev-snapshot.sql"), tablesFirst(dump));
+
+	// Keep the local DB (dev work in it would be lost) aside before the wipe; dbSnapshots/ is gitignored.
+	if (existsSync(join(ROOT, ".wrangler/state/v3/d1"))) {
+		const when = new Date().toISOString().replace(/[:.]/g, "-");
+		const backup = join(ROOT, "dbSnapshots", `local-d1-before-replicate-${when}`);
+		await mkdir(dirname(backup), { recursive: true });
+		await cp(join(ROOT, ".wrangler/state/v3/d1"), backup, { recursive: true });
+		console.log(`  local D1 copied → ${relative(ROOT, backup)}/`);
+	}
 
 	console.log("▶ Wiping local D1 state (.wrangler/state/v3/d1) ...");
 	await rm(join(ROOT, ".wrangler/state/v3/d1"), { force: true, recursive: true });
@@ -220,6 +229,12 @@ async function replicateBucket() {
 	await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 	console.log(`\n  downloaded ${done}, already up-to-date ${skipped}${failed ? `, ${failed} FAILED` : ""}`);
 
+	// An incomplete mirror must never reach the archive or wipe the local R2: stop here (the next run resumes).
+	if (failed) {
+		console.error(`✗ ${failed} download(s) failed: nothing pruned, archived or seeded. Re-run to resume.`);
+		process.exit(1);
+	}
+
 	// Prune files that no longer exist remotely (mirror semantics).
 	const localFiles: string[] = [];
 	const walk = async (dir: string) => {
@@ -234,7 +249,6 @@ async function replicateBucket() {
 	for (const k of stale) await rm(join(ROOT, "bucket/latest", ...k.split("/")), { force: true });
 	if (stale.length) console.log(`  pruned ${stale.length} stale local file(s)`);
 
-	if (failed) process.exitCode = 1;
 	console.log("✔ Bucket replicated");
 
 	// Archival snapshot (old `replication.server.ts` convention): a dated copy
