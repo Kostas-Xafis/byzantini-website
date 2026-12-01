@@ -1,0 +1,117 @@
+---
+import { dispatchAPI } from "@hooks/useAPI.server";
+import SigninLayout from "@layouts/SigninLayout.astro";
+import { APIRequestError, readAPIResponse } from "@lib/api/transport";
+import { CONFIRM_PAGE_PATH, CONFIRM_TTL_DAYS } from "@lib/newsletter/confirmation";
+import type { APIResponse } from "@routes/index.client";
+export const prerender = false;
+
+// The link of the newsletter confirmation email (EmailSubscriptions.emailSubscribe): `?token=…` shows the button,
+// which POSTs here and confirms (EmailSubscriptions.emailConfirm), then `?confirmed=1` says so. A button, not a
+// confirmation on opening: mail scanners open every link of an email, and must not confirm for its owner.
+// Calls go through dispatchAPI, so the routes' rate limit counts the visitor's IP.
+type State = "confirm" | "success" | "failure" | "error";
+let state: State = "failure";
+let token = Astro.url.searchParams.get("token")?.trim() ?? "";
+let confirmed = false;
+
+try {
+	if (Astro.request.method === "POST") {
+		token = String((await Astro.request.formData()).get("token") ?? "").trim();
+		if (token) {
+			const res = await readAPIResponse<APIResponse["EmailSubscriptions.emailConfirm"]>(
+				await dispatchAPI("EmailSubscriptions.emailConfirm", { RequestObject: { token } }, Astro),
+			);
+			confirmed = "data" in res && res.data.confirmed;
+		}
+	} else if (Astro.url.searchParams.has("confirmed")) {
+		state = "success";
+	} else if (token) {
+		const res = await readAPIResponse<APIResponse["EmailSubscriptions.emailConfirmValidate"]>(
+			await dispatchAPI("EmailSubscriptions.emailConfirmValidate", { RequestObject: { token } }, Astro),
+		);
+		if ("data" in res && res.data.isValid) state = "confirm";
+	}
+} catch (error) {
+	// A malformed link is just a link that does not work; too many attempts or a server error is worth retrying.
+	state = error instanceof APIRequestError && error.status === 400 ? "failure" : "error";
+	if (state === "error") console.error("[subscriptions/confirm]", error);
+}
+
+// Post/redirect/get: a reload of the success page does not post the used link again.
+const toSuccess = confirmed ? Astro.redirect(`${CONFIRM_PAGE_PATH}?confirmed=1`, 303) : null;
+if (toSuccess) return toSuccess;
+
+const retryHref = token ? `${CONFIRM_PAGE_PATH}?token=${encodeURIComponent(token)}` : "/subscriptions/";
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+Astro.response.headers.set("Cache-Control", "no-store");
+
+const heading = "text-3xl font-didact text-red-950 dark:text-red-50";
+const text = "pt-4 text-xl font-didact text-red-950 dark:text-red-50";
+const primaryButton =
+	"inline-block px-6 py-3 text-xl font-medium rounded-lg shadow-lg shadow-gray-400 dark:shadow-gray-700 transition-colors duration-300 bg-green-300 hover:bg-green-400 focus:bg-green-400 dark:bg-green-700 dark:hover:bg-green-600 dark:focus:bg-green-600";
+const secondaryButton =
+	"inline-block px-6 py-3 text-xl font-medium text-gray-700 dark:text-gray-100 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-md dark:shadow-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300";
+---
+
+<SigninLayout title="Επιβεβαίωση εγγραφής" noindex>
+	<div
+		class="p-12 max-sm:px-6 h-max max-w-2xl place-self-center bg-white dark:bg-dark grid grid-rows-[100px_min-content] shadow-lg shadow-gray-700 rounded-md gap-y-12 border border-transparent dark:border-gray-700">
+		<div class="grid justify-center content-center">
+			<a href="/" class="relative">
+				<img class="h-25 brightness-150" src="/logo.svg" alt="Λογότυπο Σχολής" />
+				<img class="h-25 absolute brightness-150 blur-[1px] opacity-40 top-px -left-0.5" src="/logo.svg" alt="Λογότυπο Σχολής" />
+			</a>
+		</div>
+		{
+			state === "confirm" ? (
+				<div class="text-center">
+					<h1 class={heading}>Επιβεβαίωση εγγραφής</h1>
+					<p class={text}>Πατήστε «Επιβεβαίωση» για να ολοκληρωθεί η εγγραφή σας στη λίστα ενημερώσεων της Σχολής.</p>
+					<form method="post" action={CONFIRM_PAGE_PATH} class="pt-8 m-0">
+						<input type="hidden" name="token" value={token} />
+						<button type="submit" class={primaryButton}>
+							Επιβεβαίωση
+						</button>
+					</form>
+				</div>
+			) : state === "success" ? (
+				<div class="text-center">
+					<h1 class={heading}>Η εγγραφή σας επιβεβαιώθηκε</h1>
+					<p class={text}>Θα λαμβάνετε τα νέα και τις ανακοινώσεις της Σχολής. Μπορείτε να διαγραφείτε οποτεδήποτε από τον σύνδεσμο σε κάθε email.</p>
+					<div class="pt-8">
+						<a href="/" class={secondaryButton}>
+							Αρχική σελίδα
+						</a>
+					</div>
+				</div>
+			) : state === "error" ? (
+				<div class="text-center">
+					<h1 class={heading}>Κάτι πήγε στραβά</h1>
+					<p class={text}>Δεν ήταν δυνατό να ελεγχθεί ο σύνδεσμος αυτή τη στιγμή. Δοκιμάστε ξανά σε ένα λεπτό.</p>
+					<div class="pt-8">
+						<a href={retryHref} class={primaryButton}>
+							Δοκιμάστε ξανά
+						</a>
+					</div>
+				</div>
+			) : (
+				<div class="text-center">
+					<h1 class={heading}>Ο σύνδεσμος δεν ισχύει</h1>
+					<p class={text}>
+						Ίσως έχει ήδη χρησιμοποιηθεί ή έχουν περάσει περισσότερες από {CONFIRM_TTL_DAYS} ημέρες από την αποστολή του. Αν έχετε ήδη επιβεβαιώσει
+						την εγγραφή σας, δεν χρειάζεται να κάνετε κάτι άλλο. Διαφορετικά, εγγραφείτε ξανά και θα σας στείλουμε νέο σύνδεσμο.
+					</p>
+					<div class="pt-8 flex flex-wrap items-center justify-center gap-4">
+						<a href="/subscriptions/" class={primaryButton}>
+							Εγγραφή ξανά
+						</a>
+						<a href="/" class={secondaryButton}>
+							Αρχική σελίδα
+						</a>
+					</div>
+				</div>
+			)
+		}
+	</div>
+</SigninLayout>

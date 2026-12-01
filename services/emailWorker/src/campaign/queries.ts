@@ -1,4 +1,4 @@
-import { createDbConnection } from "../db";
+import { createDbConnection, type DbConnection } from "../db";
 import { isGreekMobile, normalizeGreekPhone } from "../sms/phone";
 import type { CampaignRecipient, DBKind } from "./types";
 
@@ -34,6 +34,19 @@ function smsPhone(cellphone: unknown, telephone: unknown): string | undefined {
 	return undefined;
 }
 
+/**
+ * Only confirmed subscriptions are on the list (site migration 0017, double opt-in): a sign-up from the
+ * newsletter page counts once its owner opens the emailed link; until then the row is `confirmed = 0` and no
+ * campaign may reach it. Rows from before 0017 and the registration form's rows are confirmed. Every query
+ * below joins or filters `email_subscriptions es` with this condition.
+ */
+export const CONFIRMED_SUBSCRIPTION = "es.confirmed = 1";
+
+/** A D1 database by CLI name, or an open connection (the tests pass an in-memory SQLite). */
+export type RecipientSource = DBKind | DbConnection;
+
+const connect = (db: RecipientSource): DbConnection => (typeof db === "string" ? createDbConnection(db) : db);
+
 /** School years whose students are considered "recent" for the review campaign. */
 export const RECENT_STUDENT_YEARS = ["2025-2026", "2026-2027"];
 
@@ -50,18 +63,18 @@ export const LAST_THREE_YEAR_STUDENT_YEARS = ["2024-2025", "2025-2026", "2026-20
  *
  * - One row per student (the earliest enrollment of the year wins).
  * - Pupils without a real ΑΜ (the '000' placeholders / split rows) are excluded.
- * - Only students with an email_subscriptions row (i.e. not unsubscribed).
+ * - Only students with a confirmed email_subscriptions row (i.e. not unsubscribed).
  *
  * NOTE: reads the `pupils` + `pupil_enrollments` tables — the legacy
  * `registrations` table was dropped by migrations/0003_drop_registrations.sql
  * (see the website repo's docs/PUPILS_MIGRATION.md).
  */
-export async function getRenewalRecipients(prevYear: string, nextYear: string, db: DBKind = "sqlite-prod"): Promise<CampaignRecipient[]> {
-	const conn = createDbConnection(db);
+export async function getRenewalRecipients(prevYear: string, nextYear: string, db: RecipientSource = "sqlite-prod"): Promise<CampaignRecipient[]> {
+	const conn = connect(db);
 	const result = await conn.execute({
 		sql: `SELECT p.am, p.email, p.first_name, p.last_name, p.registration_url, p.cellphone, p.telephone, es.unsubscribe_token
 			FROM pupils p
-			JOIN email_subscriptions es ON es.email = p.email COLLATE NOCASE
+			JOIN email_subscriptions es ON es.email = p.email COLLATE NOCASE AND ${CONFIRMED_SUBSCRIPTION}
 			WHERE p.am IS NOT NULL
 				AND p.email IS NOT NULL AND p.email <> ''
 				AND EXISTS (
@@ -92,7 +105,7 @@ export async function getRenewalRecipients(prevYear: string, nextYear: string, d
 /**
  * The full emailing list (email_subscriptions) for former students, i.e.:
  *
- * - base: every subscribed email (both the pre-website list and the website-era rows),
+ * - base: every confirmed subscribed email (both the pre-website list and the website-era rows),
  * - minus anyone with an enrollment in a school year starting 2024 or later
  *   (student signups from 2024-today — recent/current students),
  * - minus teacher emails (teachers table),
@@ -106,12 +119,13 @@ export async function getRenewalRecipients(prevYear: string, nextYear: string, d
  * numbers to go with them, so `phone` is always undefined and these recipients
  * can only ever be reached by email.
  */
-export async function getReturningStudentsRecipients(db: DBKind = "sqlite-prod"): Promise<CampaignRecipient[]> {
-	const conn = createDbConnection(db);
+export async function getReturningStudentsRecipients(db: RecipientSource = "sqlite-prod"): Promise<CampaignRecipient[]> {
+	const conn = connect(db);
 	const result = await conn.execute({
 		sql: `SELECT es.email, es.unsubscribe_token
 			FROM email_subscriptions es
-			WHERE NOT EXISTS (
+			WHERE ${CONFIRMED_SUBSCRIPTION}
+			AND NOT EXISTS (
 				SELECT 1 FROM pupil_enrollments e
 				JOIN pupils p ON p.id = e.pupil_id
 				WHERE e.registration_year >= ?
@@ -158,7 +172,7 @@ type RecentStudentRow = {
  *
  * - one row per pupil (the earliest matching row wins; the runner also dedupes
  *   by email, so a shared family address is only messaged once),
- * - only students with an `email_subscriptions` row (i.e. not unsubscribed),
+ * - only students with a confirmed `email_subscriptions` row (i.e. not unsubscribed),
  * - minus teacher emails (teachers table) and internal accounts (sys_users),
  * - `requireFirstName` keeps only rows a template can greet by name.
  *
@@ -170,15 +184,15 @@ type RecentStudentRow = {
  */
 async function getStudentsByEnrollmentYears(
 	years: string[],
-	db: DBKind,
+	db: RecipientSource,
 	{ requireFirstName = false, includeOrphans = false }: { requireFirstName?: boolean; includeOrphans?: boolean } = {},
 ): Promise<CampaignRecipient[]> {
-	const conn = createDbConnection(db);
+	const conn = connect(db);
 	const placeholders = years.map(() => "?").join(", ");
 	const result = await conn.execute({
 		sql: `SELECT p.email, p.first_name, p.cellphone, p.telephone, es.unsubscribe_token
 			FROM pupils p
-			JOIN email_subscriptions es ON es.email = p.email COLLATE NOCASE
+			JOIN email_subscriptions es ON es.email = p.email COLLATE NOCASE AND ${CONFIRMED_SUBSCRIPTION}
 			WHERE p.email IS NOT NULL AND TRIM(p.email) <> ''
 				${includeOrphans ? "" : "AND p.am IS NOT NULL"}
 				${requireFirstName ? "AND p.first_name IS NOT NULL AND TRIM(p.first_name) <> ''" : ""}
@@ -214,7 +228,7 @@ async function getStudentsByEnrollmentYears(
  * Recent students (enrollments from 2025-today) for the Google-review campaign —
  * the template greets by first name, so pupils without one are dropped.
  */
-export async function getRecentStudentsRecipients(db: DBKind = "sqlite-prod"): Promise<CampaignRecipient[]> {
+export async function getRecentStudentsRecipients(db: RecipientSource = "sqlite-prod"): Promise<CampaignRecipient[]> {
 	return getStudentsByEnrollmentYears(RECENT_STUDENT_YEARS, db, { requireFirstName: true });
 }
 
@@ -225,7 +239,7 @@ export async function getRecentStudentsRecipients(db: DBKind = "sqlite-prod"): P
  * students. The copy is not personalised, so a missing ΑΜ or first name is no
  * reason to drop a registered family.
  */
-export async function getLastThreeYearsStudentRecipients(db: DBKind = "sqlite-prod"): Promise<CampaignRecipient[]> {
+export async function getLastThreeYearsStudentRecipients(db: RecipientSource = "sqlite-prod"): Promise<CampaignRecipient[]> {
 	return getStudentsByEnrollmentYears(LAST_THREE_YEAR_STUDENT_YEARS, db, { includeOrphans: true });
 }
 
@@ -242,19 +256,19 @@ type TeacherRow = {
  *
  * - the greeting is computed per recipient from the teachers.gender column
  *   ("Αγαπητέ συνάδελφε," / "Αγαπητή συναδέλφισσα,"),
- * - unsubscribe token is included when the teacher also has an
- *   email_subscriptions row, but the teacher template does not render an
+ * - unsubscribe token is included when the teacher also has a
+ *   confirmed email_subscriptions row, but the teacher template does not render an
  *   unsubscribe footer (teachers are staff, not mailing-list subscribers).
  *
  * The teachers table has no separate mobile column, so `telephone` is the only
  * source for an SMS number and it is used only when it is a mobile.
  */
-export async function getTeacherRecipients(db: DBKind = "sqlite-prod"): Promise<CampaignRecipient[]> {
-	const conn = createDbConnection(db);
+export async function getTeacherRecipients(db: RecipientSource = "sqlite-prod"): Promise<CampaignRecipient[]> {
+	const conn = connect(db);
 	const result = await conn.execute({
 		sql: `SELECT t.email, t.gender, t.telephone, es.unsubscribe_token
 			FROM teachers t
-			LEFT JOIN email_subscriptions es ON es.email = t.email COLLATE NOCASE
+			LEFT JOIN email_subscriptions es ON es.email = t.email COLLATE NOCASE AND ${CONFIRMED_SUBSCRIPTION}
 			WHERE t.email IS NOT NULL AND TRIM(t.email) <> ''
 				AND t.visible = 1
 			ORDER BY t.id`,
@@ -274,16 +288,16 @@ export async function getTeacherRecipients(db: DBKind = "sqlite-prod"): Promise<
 /**
  * Audience of the December 2026 Byzantine-music seminar: every pupil ever enrolled in Βυζαντινή Μουσική
  * (class_id 0, any school year) plus every pupil enrolled in the last three school years (any department).
- * Same filters as the other student invitations: subscribed (email_subscriptions), no teachers or admins,
+ * Same filters as the other student invitations: subscribed (a confirmed email_subscriptions row), no teachers or admins,
  * pupils without an ΑΜ included (the copy is not personalised). The runner dedupes shared family addresses.
  */
-export async function getSeminarRecipients(db: DBKind = "sqlite-prod"): Promise<CampaignRecipient[]> {
-	const conn = createDbConnection(db);
+export async function getSeminarRecipients(db: RecipientSource = "sqlite-prod"): Promise<CampaignRecipient[]> {
+	const conn = connect(db);
 	const years = LAST_THREE_YEAR_STUDENT_YEARS;
 	const result = await conn.execute({
 		sql: `SELECT p.email, p.first_name, p.cellphone, p.telephone, es.unsubscribe_token
 			FROM pupils p
-			JOIN email_subscriptions es ON es.email = p.email COLLATE NOCASE
+			JOIN email_subscriptions es ON es.email = p.email COLLATE NOCASE AND ${CONFIRMED_SUBSCRIPTION}
 			WHERE p.email IS NOT NULL AND TRIM(p.email) <> ''
 				AND EXISTS (
 					SELECT 1 FROM pupil_enrollments e

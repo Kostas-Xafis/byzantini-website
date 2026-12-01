@@ -3,6 +3,7 @@ import { SuccessfulRegistration, type SuccessfulRegistrationLevel } from "./emai
 import { SysuserPasswordReset } from "./emails/SysuserPasswordReset";
 import { SysuserRegisterLink } from "./emails/SysuserRegisterLink";
 import { InterestDeclaration } from "./emails/InterestDeclaration";
+import { NewsletterConfirm } from "./emails/NewsletterConfirm";
 import { UpenthimisiEggrafis } from "./emails/UpenthimisiEggrafis";
 import { EpistrofiMathiton } from "./emails/EpistrofiMathiton";
 import { AgiasmosAponomi } from "./emails/AgiasmosAponomi";
@@ -82,6 +83,10 @@ export const templates: TemplateDef[] = [
 				admin_url={"{{admin_url}}"}
 			/>
 		),
+	},
+	{
+		name: "newsletter_confirm.html",
+		build: () => <NewsletterConfirm link={"{{link}}"} />,
 	},
 	{
 		name: "2026/upenthimisi_eggrafis.html",

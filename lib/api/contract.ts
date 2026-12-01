@@ -99,6 +99,8 @@ export const APIEndpoints = {
 	"Pupils.identify": { method: "POST", path: "/pupils/lookup", multipart: false, rawBlob: false },
 	"Pupils.getByReregistrationUrl": { method: "GET", path: "/pupils/reregistration/[url:string]", multipart: false, rawBlob: false },
 	"EmailSubscriptions.emailSubscribe": { method: "POST", path: "/registrations/email-subscribe", multipart: false, rawBlob: false },
+	"EmailSubscriptions.emailConfirmValidate": { method: "POST", path: "/registrations/email-confirm/validate", multipart: false, rawBlob: false },
+	"EmailSubscriptions.emailConfirm": { method: "POST", path: "/registrations/email-confirm", multipart: false, rawBlob: false },
 	"EmailSubscriptions.emailUnsubscribeValidate": { method: "POST", path: "/registrations/email-unsubscribe/validate", multipart: false, rawBlob: false },
 	"EmailSubscriptions.emailUnsubscribe": { method: "POST", path: "/registrations/email-unsubscribe", multipart: false, rawBlob: false },
 	"FeeCatalog.getYears": { method: "GET", path: "/fee-catalogs", multipart: false, rawBlob: false },

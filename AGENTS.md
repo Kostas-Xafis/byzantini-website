@@ -100,7 +100,7 @@ SQLite at `.wrangler/state/v3/d1`):
 | Export prod DB | `bun run db:replicate` | `wrangler d1 export` (remote) |
 | Reset dev DB | `bun run db:reset` | wipes local D1, rebuilds it from `dbSnapshots/dev-snapshot.sql`, then applies any pending migrations |
 | Apply migrations | `bunx wrangler d1 migrations apply DB --local` | fresh checkouts after `bun install` |
-| Clean test fixtures | `bun run dev:clean` | removes the rows `bun run test` and `bun run e2e` write to the local dev DB (test pupils, their enrollments, `pupils.test.*` subscriptions, `e2e.*@example.com` admins, activity-log rows of throwaway `@example.com` admins / test fixtures) and re-derives `total_enrollments`; **applies** (the script alone, `bun scripts/cleanDevTestData.ts`, is a dry run). The pupils/fees suites already delete their own pupils and pick test ΑΜs with `uniqueTestAm()` (`tests/localDb.ts`) |
+| Clean test fixtures | `bun run dev:clean` | removes the rows `bun run test` and `bun run e2e` write to the local dev DB (test pupils, their enrollments, `pupils.test.*` / `subscriptions.test.*` subscriptions, `e2e.*@example.com` admins, activity-log rows of throwaway `@example.com` admins / test fixtures) and re-derives `total_enrollments`; **applies** (the script alone, `bun scripts/cleanDevTestData.ts`, is a dry run). The pupils/fees suites already delete their own pupils and pick test ΑΜs with `uniqueTestAm()` (`tests/localDb.ts`) |
 | Registry backfill | `bun run registry:backfill` · `-- --apply` | the school's history before the online register: pupils of «Γενικό Μητρώο» + enrollments 2015-2016 … 2022-2023 from the owner's Excel (`school_registry/`, gitignored; `scripts/registryBackfill.ts`, parsing in `scripts/registry/parse.ts`); dry run + report by default, idempotent, `--sql <file>` saves the SQL; `--remote` targets production — never as routine work |
 | Stopped / transfers | `bun scripts/registryStatus.ts` · `--apply` | after the register matching: «Διέκοψε» and «Μετεγγραφή» from the owner's Excel onto the pupils (see «Διέκοψε / Μετεγγραφή»); dry run + report (`--verbose` lists every pupil); idempotent; `--remote` targets production — never as routine work |
 | Register matching | `bun scripts/registryReconcile.ts` · `--apply` | after the backfill: gives every pupil the ΑΜ of the principal's «Γενικό Μητρώο», numbers the rest, applies his decisions (see «Matching the register»); dry run + report + Excel for the principal; idempotent; `--remote` targets production — never as routine work |
@@ -266,6 +266,25 @@ The person data that used to live on `registrations` is split into two tables
 - Newsletter routes live in `EmailSubscriptions.*`
   (`lib/api/routes/emailSubscriptions.ts`) but keep their public paths
   (`/registrations/email-*`) — those URLs are inside already-sent emails.
+  **Double opt-in** (migration 0017, statements in `lib/newsletter/confirmation.server.ts`,
+  unit-tested on an in-memory SQLite built from `migrations/`): `emailSubscribe`
+  (public, rate-limited) stores a new address `confirmed = 0` with the SHA-256 of
+  a 7-day link (`confirm_token`, `confirm_requested_at`) and emails it
+  (`newsletter_confirm.html`, after the answer); an unconfirmed address that asks
+  again gets a new link at most every 15 minutes (the old one dies), a confirmed
+  one gets nothing, and the answer is the same in every case. The link opens
+  `/subscriptions/confirm/?token=…` (on-demand, `noindex`, not in the sitemap),
+  whose button confirms through `emailConfirm` (`emailConfirmValidate` decides
+  whether to show it; both public, rate-limited, called through `dispatchAPI` so
+  the visitor's IP counts); used, expired or unknown links get one friendly
+  message. Opening the page confirms nothing (mail scanners open links).
+  `confirmed_at` records the consent. Unconfirmed rows older than 7 days are
+  deleted on the next sign-up. The column defaults make every other writer's row
+  confirmed: the rows from before 0017 and `Pupils.post`'s unchanged insert.
+  **Everything that sends to the list reads `confirmed = 1` only** (the campaign
+  CLI's `CONFIRMED_SUBSCRIPTION` in `services/emailWorker/src/campaign/queries.ts`);
+  unsubscribe removes confirmed and unconfirmed rows alike. API test addresses:
+  `subscriptions.test.*@example.com` (`bun run dev:clean`).
 - The public form (`RegistrationForm.solid.tsx`) is a three-step flow: pick a
   music type → identify → the form. The identification card offers three equal
   choices: «Γνωρίζω τον Αριθμό Μητρώου Μαθητού» (ΑΜ + «ΑΜΚΑ ή τηλέφωνο»),
