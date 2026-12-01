@@ -3,10 +3,14 @@
  *
  * Calls the emails worker (`byzantini-website-emails`) through the
  * `EMAIL_SERVICE` service binding instead of the retired
- * `AUTOMATED_EMAILS_SERVICE_URL` HTTP endpoint. The worker still authenticates
- * every call with the shared auth token — its URL stays publicly reachable for
- * the `templates:build` CLI (`POST /html-templates`), so the token is passed
- * in the body exactly as before.
+ * `AUTOMATED_EMAILS_SERVICE_URL` HTTP endpoint. The worker has no public
+ * address any more (`workers_dev: false`), and it still authenticates every
+ * call with the shared auth token, passed in the body exactly as before.
+ *
+ * Preview (`EMAIL_DRY_RUN=1`, set by `scripts/cf.ts deploy:preview`) binds the
+ * PRODUCTION emails worker, so it adds `dryRun: true` to every request: the
+ * worker only renders and logs (`[dry-run:request]`), never sends. The flag can
+ * only turn sending off; the worker sends only with its own production switch.
  *
  * Usage mirrors the old code: `await sendAutomatedEmail(env, payload)` — a
  * missing binding/token rejects ("Unauthorized access to the email service",
@@ -34,16 +38,22 @@ export interface AutomatedEmailPayload {
 	replyTo?: { email: string; name?: string };
 }
 
+/** The body the emails worker receives: the shared token, the payload and, on preview, `dryRun: true`. */
+export function emailServiceBody(authToken: string, payload: AutomatedEmailPayload, siteEnv: { EMAIL_DRY_RUN?: string }) {
+	return { authToken, ...payload, ...(siteEnv.EMAIL_DRY_RUN === "1" ? { dryRun: true } : {}) };
+}
+
 export async function sendAutomatedEmail(env: Record<string, any> | undefined, payload: AutomatedEmailPayload): Promise<Response> {
 	const service = (env ?? {})["EMAIL_SERVICE"] as Fetcher | undefined;
-	const authToken = getEnv().AUTOMATED_EMAILS_SERVICE_AUTH_TOKEN;
+	const siteEnv = getEnv();
+	const authToken = siteEnv.AUTOMATED_EMAILS_SERVICE_AUTH_TOKEN;
 	if (!service || !authToken) throw new Error("Unauthorized access to the email service");
 	return service.fetch("https://email-service.internal/", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
 		},
-		body: JSON.stringify({ authToken, ...payload }),
+		body: JSON.stringify(emailServiceBody(authToken, payload, siteEnv)),
 	});
 }
 

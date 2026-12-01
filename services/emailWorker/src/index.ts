@@ -1,20 +1,23 @@
+import { decideDryRun, type DryRunDecision } from "./dryRun";
 import { runErrorDigest } from "./errorDigest";
 import { logRequest, toErrorMessage, NONE, type RequestOutcome } from "./observability";
 
 export interface Env {
-	/** R2 bucket (byzantini-bucket) — template publishing AND per-send template reads. */
+	/**
+	 * R2 bucket (byzantini-bucket): per-send template reads (`html_templates/<name>`). The templates are written by
+	 * `bun run templates:build --prod` with `wrangler r2 object put`, never through this worker.
+	 */
 	BUCKET: R2Bucket;
 	/** MailerSend API key (secret via `wrangler secret put`). */
 	MAILERSEND_API_KEY?: string;
 	/** Shared secret the website sends as `authToken` in the request body. */
 	SERVICE_AUTH_TOKEN?: string;
 	/**
-	 * Legacy local override. `true` forces a dry run, `false` forces a real send.
-	 * When unset, the mode is derived per request by `decideDryRun()` — a local
-	 * (`wrangler dev`) request never sends.
+	 * The production switch (Cloudflare secret, never in a file): `false` is the only value that lets this worker send;
+	 * `true` forces a dry run; unset is a dry run too. See `decideDryRun` (dryRun.ts).
 	 */
 	DRY_RUN?: string;
-	/** Overrides the per-request inference of `decideDryRun()` when set. */
+	/** Legacy: `development` (older local `.dev.vars` files) keeps a dry run. It can never turn sending on. */
 	ENVIRONMENT?: string;
 	/**
 	 * Analytics Engine dataset for lite request telemetry (see observability.ts).
@@ -36,20 +39,14 @@ interface MailRequest {
 	templateData?: Record<string, string | number | undefined>;
 	/** Optional reply address (e.g. the family that filled in the site's «Δήλωση Ενδιαφέροντος»); default: the sender. */
 	replyTo?: { email?: string; name?: string };
-}
-
-interface TemplateUpload {
-	authToken?: string;
-	files?: { key?: string; content?: string }[];
+	/** `true`: render and log only (the preview site sends it, `EMAIL_DRY_RUN=1`). It can only turn sending off. */
+	dryRun?: boolean;
 }
 
 const SENDER_EMAIL = "no-reply@musicschool-metamorfosi.gr";
 const SENDER_NAME = "Σχολή Βυζαντινής & Παραδοσιακής Μουσικής";
 // Only filename-ish template names (fixed internal templates, no path traversal).
 const TEMPLATE_NAME_PATTERN = /^[a-zA-Z0-9_./-]+$/;
-const TEMPLATE_FILE_KEY_PATTERN = /^html_templates\/[a-zA-Z0-9_./-]+$/;
-const MAX_TEMPLATE_FILES = 200;
-const MAX_TEMPLATE_BYTES = 512 * 1024;
 
 /** Request details gathered while handling, recorded in the telemetry line. */
 interface RequestMeta {
@@ -77,8 +74,7 @@ export default {
 		try {
 			handled = await handleRequest(request, env, meta);
 		} catch (e) {
-			// Unexpected failure (for example an R2 error while publishing
-			// templates): keep the 500 contract the worker had before
+			// Unexpected failure: keep the 500 contract the worker had before
 			// observability, but make sure it is recorded.
 			console.error("Unhandled error while handling email request", { requestId, error: e });
 			handled = {
@@ -116,8 +112,8 @@ export default {
 			console.warn("[errors] no DB binding — digest skipped");
 			return;
 		}
-		// No request to judge by: a dry run only when the environment says so or there is no API key
-		// (`wrangler dev` reads ENVIRONMENT=development from .dev.vars).
+		// Like a send: real emails only with the production switch (the secret DRY_RUN=false), so a local
+		// `--test-scheduled` run only logs.
 		const dryRun = decideDryRun(env);
 		ctx.waitUntil(runErrorDigest(env.DB, (email) => deliverEmail(env, email, dryRun)).catch((error) => console.error("[errors] digest failed", error)));
 	},
@@ -138,37 +134,16 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 			error: "auth_token_not_configured",
 		};
 
-	const pathname = new URL(request.url).pathname;
+	// The one endpoint: the site's EMAIL_SERVICE binding posts to `/`. (`POST /html-templates` is gone: the templates
+	// are published with `wrangler r2 object put`, scripts/buildTemplates.ts.)
+	if (new URL(request.url).pathname !== "/")
+		return {
+			response: new Response("Not found", { status: 404 }),
+			outcome: "bad_request",
+			error: "unknown_path",
+		};
 
-	// Template publishing (used by `templates:build --prod/--dev` on the CLI):
-	// the worker holds the R2 binding, so the CLI never needs S3 credentials.
-	if (pathname === "/html-templates") {
-		meta.endpoint = "templates";
-		const body = (await request.json().catch(() => null)) as TemplateUpload | null;
-		if (!body)
-			return {
-				response: new Response("Malformed request, please check the request body.", { status: 400 }),
-				outcome: "bad_request",
-				error: "malformed_body",
-			};
-
-		const valid = await constantTimeEqual(body.authToken ?? "", env.SERVICE_AUTH_TOKEN);
-		if (!valid)
-			return {
-				response: new Response("Invalid authentication token", { status: 401 }),
-				outcome: "unauthorized",
-				error: "invalid_token",
-			};
-
-		meta.count = body.files?.length ?? 0;
-		const response = await handleTemplateUpload(env, body);
-		if (response.ok) return { response, outcome: "ok" };
-		// Validation rejections (no files / too many / bad entry / too large) are
-		// short plain-text responses — capture the reason for the log line.
-		return { response, outcome: "bad_request", error: await response.clone().text() };
-	}
-
-	// Transactional email send (the main endpoint).
+	// Transactional email send.
 	meta.endpoint = "send";
 	const body = (await request.json().catch(() => null)) as MailRequest | null;
 	if (!body)
@@ -202,37 +177,9 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 	}
 }
 
-/** Writes built html_templates into the R2 bucket (keys `html_templates/<name>`). */
-async function handleTemplateUpload(env: Env, body: TemplateUpload): Promise<Response> {
-	const files = body.files ?? [];
-	if (files.length === 0) return new Response("No files provided", { status: 400 });
-	if (files.length > MAX_TEMPLATE_FILES) return new Response("Too many files", { status: 400 });
-
-	for (const file of files) {
-		if (!file.key || !TEMPLATE_FILE_KEY_PATTERN.test(file.key) || file.key.includes("..") || typeof file.content !== "string") {
-			return new Response(`Invalid file entry: ${file.key}`, { status: 400 });
-		}
-		const bytes = new TextEncoder().encode(file.content).byteLength;
-		if (bytes > MAX_TEMPLATE_BYTES) return new Response(`Template too large: ${file.key}`, { status: 400 });
-	}
-
-	await Promise.all(
-		files.map((file) =>
-			env.BUCKET.put(file.key!, file.content!, {
-				httpMetadata: { contentType: "text/html; charset=utf-8" },
-			}),
-		),
-	);
-	console.log(`[templates] uploaded ${files.length} file(s) to r2://byzantini-bucket/html_templates/`);
-	return new Response(JSON.stringify({ uploaded: files.length }), {
-		status: 200,
-		headers: { "Content-Type": "application/json" },
-	});
-}
-
 /** Renders the template and sends the email (mirrors email/src/mailserend.ts mailService). */
 export async function mailService(body: MailRequest, env: Env, request?: Request): Promise<void> {
-	const { authToken, to, subject, htmlTemplateName, templateData = {}, replyTo } = body;
+	const { authToken, to, subject, htmlTemplateName, templateData = {}, replyTo, dryRun } = body;
 
 	if (!env.SERVICE_AUTH_TOKEN) throw new Error("No service auth token configured");
 	const valid = await constantTimeEqual(authToken ?? "", env.SERVICE_AUTH_TOKEN);
@@ -243,15 +190,15 @@ export async function mailService(body: MailRequest, env: Env, request?: Request
 	if (!htmlTemplateName) throw new Error("No HTML template name provided");
 	if (!TEMPLATE_NAME_PATTERN.test(htmlTemplateName) || htmlTemplateName.includes("..")) throw new Error(`Invalid HTML template name: ${htmlTemplateName}`);
 
-	// Templates live in the same R2 bucket this worker publishes to
-	// (`POST /html-templates`, keys `html_templates/<name>`). Read them from
-	// the binding directly — no HTTP fetch from the website's file proxy.
+	// Templates live in the worker's R2 bucket (keys `html_templates/<name>`, written by `templates:build --prod`).
+	// Read them from the binding directly: no HTTP fetch from the website's file proxy.
 	const html = await getHTMLTemplate(env, htmlTemplateName, templateData);
 
 	// A reply address must look like one; anything else falls back to the sender (never fails the send).
 	const reply = replyTo?.email && REPLY_TO_PATTERN.test(replyTo.email) ? { email: replyTo.email, name: replyTo.name?.slice(0, 120) } : undefined;
 
-	await deliverEmail(env, { to, subject, html, label: htmlTemplateName, replyTo: reply }, decideDryRun(env, request));
+	// `dryRun: true` from the caller (the preview site) can only turn sending off.
+	await deliverEmail(env, { to, subject, html, label: htmlTemplateName, replyTo: reply }, decideDryRun(env, { request, requested: dryRun === true }));
 }
 
 /**
@@ -261,12 +208,11 @@ export async function mailService(body: MailRequest, env: Env, request?: Request
 export async function deliverEmail(
 	env: Env,
 	{ to, subject, html, label, replyTo }: { to: string; subject: string; html: string; label: string; replyTo?: { email: string; name?: string } },
-	dryRun: { on: boolean; reason: string },
+	dryRun: DryRunDecision,
 ): Promise<void> {
 	if (dryRun.on) {
-		// A local (wrangler dev) request NEVER sends, whatever the site's
-		// environment says. Real recipients are masked; the auth token is never
-		// logged; the rendered HTML is truncated.
+		// Nothing is sent without the production switch (dryRun.ts): a local `wrangler dev` and the preview site
+		// only render and log. Real recipients are masked; the auth token is never logged; the HTML is truncated.
 		console.log(`[dry-run:${dryRun.reason}] would send to=${maskEmail(to)} subject=${subject} template=${label} html=${html.length}b`);
 		console.log(html.slice(0, 500));
 		return;
@@ -294,42 +240,6 @@ export async function deliverEmail(
 		throw new Error(`MailerSend responded ${res.status}: ${detail.slice(0, 200)}`);
 	}
 	console.log(`[mail] to=${maskEmail(to)} subject=${subject} template=${label}`);
-}
-
-/**
- * Whether this request must be a dry run (render + log, never send).
- *
- * The website calls this worker in EVERY environment now (it is the logging /
- * sanity-check path locally), so the decision lives here, next to the send.
- * It fails SAFE: anything that looks local is a dry run.
- *
- * Precedence:
- *  1. `DRY_RUN` — explicit override, wins in both directions.
- *  2. `ENVIRONMENT`/`CF_WORKER_ENV` = dev/development/local → dry run.
- *  3. no `MAILERSEND_API_KEY` → dry run (nothing to send with anyway, and
- *     failing here would only break the caller's flow).
- *  4. the request did not come through the Cloudflare edge (`CF-Connecting-IP`
- *     absent, or a localhost host) → `wrangler dev` → dry run.
- *  5. otherwise send for real (production).
- */
-export function decideDryRun(env: Env, request?: Request): { on: boolean; reason: string } {
-	if (env.DRY_RUN === "true") return { on: true, reason: "dry_run_var" };
-	if (env.DRY_RUN === "false") return { on: false, reason: "dry_run_var" };
-	if (env.DRY_RUN && env.DRY_RUN !== "true" && env.DRY_RUN !== "false") return { on: true, reason: "dry_run_unrecognised" };
-
-	const declared = (env.ENVIRONMENT ?? "").toLowerCase();
-	if (declared === "dev" || declared === "development" || declared === "local") return { on: true, reason: "declared_dev" };
-	if (declared === "production" || declared === "prod") return { on: false, reason: "declared_prod" };
-
-	if (!env.MAILERSEND_API_KEY) return { on: true, reason: "no_api_key" };
-
-	if (request) {
-		if (!request.headers.get("CF-Connecting-IP")) return { on: true, reason: "not_edge_request" };
-		const host = new URL(request.url).hostname;
-		if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost")) return { on: true, reason: "localhost_host" };
-	}
-
-	return { on: false, reason: "production" };
 }
 
 /**

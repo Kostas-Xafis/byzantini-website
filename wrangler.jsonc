@@ -86,7 +86,9 @@
 				{ "binding": "EMAIL_SERVICE", "service": "byzantini-website-emails" },
 				{ "binding": "PDF_SERVICE", "service": "byzantini-website-pdf-gen" }
 			],
-			"ratelimits": [{ "name": "PUBLIC_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }]
+			// Its own counters (production is "1001"). `scripts/cf.ts deploy:preview` derives the preview config from the
+			// production build and sets the same namespace there, plus the vars DRAFT_PAGES=1 and EMAIL_DRY_RUN=1.
+			"ratelimits": [{ "name": "PUBLIC_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }]
 		}
 	}
 }

@@ -97,7 +97,7 @@
 ## Public sub-pages and SEO
 
 - Page URLs end with `/` (canonical + 301 in `src/middleware.ts`); sitemaps are only the routes `src/pages/sitemap-*.xml.ts`.
-- `/mathimata/` and `/odigoi/` are preview-only drafts: `draftPagesEnabled()` (`lib/content/drafts.server.ts`, var `DRAFT_PAGES=1` on preview) gates the pages and every link to them.
+- `/mathimata/` and `/odigoi/` are preview-only drafts: `draftPagesEnabled()` (`lib/content/drafts.server.ts`, var `DRAFT_PAGES=1` on preview) gates the pages and every link to them. Preview also sets `EMAIL_DRY_RUN=1` (emails only rendered and logged) and has its own rate-limit namespace (`scripts/cf.ts` `previewDeployConfig`).
 - Sub-pages (`src/components/subpages/`): `/kathigites/<slug>/`, `/spoudastiria/<slug>/`, `/mathimata/<course>/`, `/odigoi/<slug>/`; slugs from `lib/utilities/slug.ts`.
 - Teacher bios (`teachers.bio`): 150–200 words, professional facts only, never the whole CV — new teacher: `docs/TEACHER_BIOS.md`. Course/guide copy: `lib/content/*`, claims to verify in `docs/SEO_CONTENT_REVIEW.md`.
 
@@ -180,12 +180,15 @@
   REST API; secrets `MAILERSEND_API_KEY` + `SERVICE_AUTH_TOKEN`); the site
   calls it through the `EMAIL_SERVICE` binding with
   `AUTOMATED_EMAILS_SERVICE_AUTH_TOKEN` in the body **in every environment** —
-  the dry-run decision lives in the worker (`decideDryRun`: `DRY_RUN` →
-  `ENVIRONMENT` → missing API key → no `CF-Connecting-IP`), so a local
-  `wrangler dev` request renders + logs the email and never sends. The worker
-  reads its
+  the dry-run decision lives in the worker (`decideDryRun`, `src/dryRun.ts`):
+  it sends only with the production switch, the Cloudflare secret
+  `DRY_RUN=false` (in no file); anything else (a local `wrangler dev`, the
+  preview site's `dryRun: true` from `EMAIL_DRY_RUN=1`) renders + logs the
+  email and never sends. The worker has no public address
+  (`workers_dev: false`) and reads its
   per-send templates from its own `BUCKET` R2 binding (`html_templates/<name>`,
-  no `SITE_URL` HTTP fetch). The campaign CLI (`bun run campaign`) reads
+  no `SITE_URL` HTTP fetch); `templates:build --prod/--dev` writes them with
+  `wrangler r2 object put` (`--remote` / the worker's local state). The campaign CLI (`bun run campaign`) reads
   recipients from Cloudflare D1 via spawned `wrangler d1 execute --remote`
   (`src/db.ts` — uses the existing `wrangler login`, no API token/server).
 - Aux workers live in this repo under `services/` (own `package.json`/`bun.lock`,
@@ -199,8 +202,8 @@
   `scripts/workerSecrets.ts`) sets/rotates the two matching site↔worker token
   pairs on the deployed workers (`wrangler login` required; values never
   printed) and mirrors them into the local env files (site `.env`/
-  `.env.production`, the services' `.dev.vars`, emailWorker
-  `.env.development`/`.env.production`).
+  `.env.production`, the services' `.dev.vars`, the pdfWorker's
+  `.env.production`); it never writes the emails worker's `DRY_RUN` switch.
 
 ## Workflows and conventions
 - Core commands: `bun run dev`, `bun run build`,

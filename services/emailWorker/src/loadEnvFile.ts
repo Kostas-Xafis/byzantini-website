@@ -12,8 +12,8 @@ import { readFileSync } from "node:fs";
  * `process.env` by the time a CLI explicitly picks an environment. With the
  * historical "never overwrite an existing key" rule the explicit choice lost
  * silently: `templates:build --prod` loaded `.env.production` but kept the
- * auto-loaded `EMAIL_WORKER_URL=http://127.0.0.1:8788`, so the "production"
- * publish POSTed to localhost and died with `ConnectionRefused`.
+ * auto-loaded development values (it then published to the local worker, a
+ * route that is gone now), and `--db prod` would keep the dev database names.
  *
  * Pass `override: true` whenever the CALLER deliberately selected the file
  * (a `--prod` / `--dev` / `--db prod` flag): the selected file then wins over
@@ -25,7 +25,7 @@ import { readFileSync } from "node:fs";
  * when `override` is set.
  *
  * Why this exists: `override: true` is correct for the values an env file owns
- * (EMAIL_WORKER_URL, the D1 database names), but wrong for a secret the caller
+ * (the D1 database names, PROJECT_ABSOLUTE_PATH), but wrong for a secret the caller
  * injected into THIS process. Two real cases: a CI job supplying its own
  * MAILERSEND_API_KEY, and the test suite pinning the key to an unusable value
  * so that an accidental `--send` fails at the provider instead of emailing real
@@ -53,10 +53,7 @@ export function loadEnvFile(filePath: string, options: { override?: boolean } = 
 			if (eq === -1) continue;
 			const key = trimmed.slice(0, eq).trim();
 			let value = trimmed.slice(eq + 1).trim();
-			if (
-				value.length >= 2 &&
-				((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
-			) {
+			if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
 				value = value.slice(1, -1);
 			}
 			if (pinned.has(key) && key in process.env) continue;

@@ -21,8 +21,8 @@
  *
  * After each successful pair write, the value is ALSO mirrored into the local
  * env files that carry that side of the pair (site `.env`/`.env.production`,
- * the services' `.dev.vars` + `.env.development`/`.env.production`), so local
- * dev, `templates:build` and rebuilds stay in sync with the deployed secrets.
+ * the services' `.dev.vars`, the pdfWorker's `.env.production`), so local dev
+ * and rebuilds stay in sync with the deployed secrets.
  * Disable with --no-env-files. Values are never echoed — only the file names.
  */
 
@@ -71,9 +71,10 @@ const PAIRS: Record<Pair, { siteKey: string; workerKey: string }> = {
 /**
  * Local env files that carry each side of a pair (paths relative to ROOT).
  * Every rotated value is mirrored into these so local dev (`astro dev` reads
- * `.env`), the services' `wrangler dev` (reads their `.dev.vars`) and the CLI
- * (`templates:build` reads the emailWorker `.env.development/.env.production`)
- * stay in sync with the deployed secrets.
+ * `.env`) and the services' `wrangler dev` (reads their `.dev.vars`) stay in
+ * sync with the deployed secrets. (The emailWorker's `.env.development` /
+ * `.env.production` no longer get the token: `templates:build` publishes with
+ * `wrangler r2 object put`, not through the worker.)
  */
 export const ENV_MIRRORS: Record<Pair, { file: string; key: string }[]> = {
 	pdf: [
@@ -86,18 +87,17 @@ export const ENV_MIRRORS: Record<Pair, { file: string; key: string }[]> = {
 		{ file: ".env", key: PAIRS.email.siteKey },
 		{ file: ".env.production", key: PAIRS.email.siteKey },
 		{ file: "services/emailWorker/.dev.vars", key: PAIRS.email.workerKey },
-		{ file: "services/emailWorker/.env.development", key: PAIRS.email.workerKey },
-		{ file: "services/emailWorker/.env.production", key: PAIRS.email.workerKey },
 	],
 };
 
-/** Adds `KEY=value` to a local env file only when the file has no `KEY=` line yet (never changes an existing value). */
-export function ensureEnvLine(filePath: string, key: string, value: string): void {
+/**
+ * Whether a local env file holds the emails worker's production switch `DRY_RUN=false`
+ * (services/emailWorker/src/dryRun.ts): with it a local `wrangler dev` sends real email. This script never writes it;
+ * it only warns when it finds it.
+ */
+export function hasSendSwitch(filePath: string): boolean {
 	const absolute = resolve(ROOT, filePath);
-	const content = existsSync(absolute) ? readFileSync(absolute, "utf8") : "";
-	if (new RegExp(`^${key}=`, "m").test(content)) return;
-	upsertEnvFile(filePath, key, value);
-	console.log(`✓ ${key}=${value}  →  ${filePath} (local dev must not send real emails)`);
+	return existsSync(absolute) && /^\s*DRY_RUN\s*=\s*["']?\s*false\s*["']?\s*$/im.test(readFileSync(absolute, "utf8"));
 }
 
 /** Upsert `KEY=value` into a local env file, preserving the rest of the file and its mode. */
@@ -377,9 +377,12 @@ async function main(): Promise<void> {
 			if (opts.noEnvFiles) {
 				// skip mirroring
 			} else if (failed === pairFailedBefore) {
-				// The emails worker's wrangler.jsonc sets ENVIRONMENT=production; local `wrangler dev` must override it
-				// from .dev.vars, or a local run with a MailerSend key would really send.
-				if (pair === "email") ensureEnvLine("services/emailWorker/.dev.vars", "ENVIRONMENT", "development");
+				// The emails worker sends only with the secret DRY_RUN=false, so a local .dev.vars needs no line of its own
+				// (the old ENVIRONMENT=development may stay; it only keeps a dry run). Never write the switch locally.
+				if (pair === "email" && hasSendSwitch("services/emailWorker/.dev.vars"))
+					console.warn(
+						"⚠ services/emailWorker/.dev.vars has DRY_RUN=false: a local `wrangler dev` sends real email. Remove the line unless you mean it.",
+					);
 				for (const { file, key } of ENV_MIRRORS[pair]) {
 					try {
 						upsertEnvFile(file, key, value);
@@ -404,8 +407,8 @@ async function main(): Promise<void> {
 	console.log("\nRotation finished.");
 	console.log(
 		"Local env files were updated by this run (site .env/.env.production, services' .dev.vars and\n" +
-			"  emailWorker .env.development/.env.production) — local dev, `wrangler dev` and\n" +
-			"  `templates:build --prod/--dev` now use the new values automatically. Use --no-env-files to skip.\n" +
+			"  pdfWorker .env.production) — local dev and `wrangler dev` now use the new values\n" +
+			"  automatically. Use --no-env-files to skip.\n" +
 			"  Values are never printed by this script, by design.",
 	);
 

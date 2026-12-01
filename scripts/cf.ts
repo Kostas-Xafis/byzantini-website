@@ -43,30 +43,41 @@ async function build(): Promise<number> {
 function generatePreviewDeployConfig(): boolean {
 	try {
 		const fs = require("node:fs");
-		const source = JSON.parse(fs.readFileSync(deployConfig, "utf8"));
-		source.name = "byzantini-website-preview";
-		// The production build carries the custom domain (wrangler.jsonc env.production.routes); preview must
-		// never claim it — it would move musicschool-metamorfosi.gr off the production worker. Preview is
-		// reached on its workers.dev URL instead.
-		delete source.routes;
-		delete source.route;
-		source.workers_dev = true;
-		for (const d1 of source.d1_databases ?? []) {
-			d1.database_id = "7f9a62e7-e72c-4f3b-8e81-4f81ffa86c5d";
-			d1.database_name = "byzantini-db-preview";
-		}
-		for (const r2 of source.r2_buckets ?? []) {
-			r2.bucket_name = "byzantini-bucket-dev";
-		}
-		source.preview_urls = false;
-		// The preview worker also serves the draft pages under review (lib/content/drafts.server.ts); production never does.
-		source.vars = { ...(source.vars ?? {}), DRAFT_PAGES: "1" };
+		const source = previewDeployConfig(JSON.parse(fs.readFileSync(deployConfig, "utf8")));
 		fs.writeFileSync("dist/server/wrangler.preview.generated.json", JSON.stringify(source, null, 2));
 		return true;
 	} catch (error) {
 		console.error("Could not generate the preview deploy config:", error);
 		return false;
 	}
+}
+
+/** The preview deploy config, from (a copy of) the production build's (pure; tests/unit/cfPreview.test.ts). */
+export function previewDeployConfig(production: Record<string, any>): Record<string, any> {
+	const source = structuredClone(production);
+	source.name = "byzantini-website-preview";
+	// The production build carries the custom domain (wrangler.jsonc env.production.routes); preview must
+	// never claim it — it would move musicschool-metamorfosi.gr off the production worker. Preview is
+	// reached on its workers.dev URL instead.
+	delete source.routes;
+	delete source.route;
+	source.workers_dev = true;
+	for (const d1 of source.d1_databases ?? []) {
+		d1.database_id = "7f9a62e7-e72c-4f3b-8e81-4f81ffa86c5d";
+		d1.database_name = "byzantini-db-preview";
+	}
+	for (const r2 of source.r2_buckets ?? []) {
+		r2.bucket_name = "byzantini-bucket-dev";
+	}
+	source.preview_urls = false;
+	// Its own rate-limit counters (same namespace as wrangler.jsonc env.preview): with production's "1001" every
+	// request to preview would use up a client's budget on the real site.
+	for (const limit of source.ratelimits ?? []) limit.namespace_id = "1002";
+	// The preview worker also serves the draft pages under review (lib/content/drafts.server.ts); production never does.
+	// It binds the PRODUCTION emails worker, so every email asks for a dry run (lib/api/routes/emailService.ts): only
+	// rendered and logged, never sent.
+	source.vars = { ...(source.vars ?? {}), DRAFT_PAGES: "1", EMAIL_DRY_RUN: "1" };
+	return source;
 }
 
 async function buildThenWrangler(args: string[]): Promise<number> {
@@ -300,6 +311,5 @@ async function main(): Promise<number> {
 	return command.run(args);
 }
 
-export {};
-
-process.exit(await main());
+// Run only as a command (`bun run cf …`); the unit test imports previewDeployConfig.
+if (import.meta.main) process.exit(await main());
