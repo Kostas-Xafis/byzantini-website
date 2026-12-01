@@ -509,6 +509,20 @@ The person data that used to live on `registrations` is split into two tables
   skips the dialog. `fitToPage` lowers the body text (11.5 → 9 pt) until a page fits; the editor warns when even that
   is not enough.
 
+## Βοηθήματα (certificates and exam minutes)
+
+- Admin page «Βοηθήματα» (`/admin/voithimata`, every admin, `src/components/admin/voithimata/`): the documents the
+  principal signs besides the «Δελτία Υποψηφίων», one tab each (`?tab=`): «Βεβαίωση σπουδών» (`spoudon`), «Βεβαίωση
+  κατάταξης» (`kataxis`), «Πρακτικό κατατακτηρίων» (`praktiko-katataktirion`), «Πρακτικό απολυτηρίων»
+  (`praktiko-apolytirion`). The principal's samples are in the gitignored `deltia-mathiton/voithimata/`.
+- **Shared page kit** (`src/components/admin/documents/`): `paperKit.solid.tsx` (`DocumentPaper`: one A4 page with the
+  letterhead, the department's footer, the pen-blue ink filter and the fit-to-page text; `SignatureImage`, `StampImage`,
+  `signerName`, `orBlank`, …) and `PrintShell.solid.tsx` (the print page's toolbar, waits for fonts and signatures,
+  then the print dialog; `?preview=1` skips it), inside `src/layouts/PrintLayout.astro` (the page does the session gate).
+  The «Δελτία Υποψηφίων» use the same kit. Styles: `examSheet.css` (`.exam-sheet*`).
+- Routes: `Certificates.*` (`lib/api/routes/certificates.ts`) and `ExamMinutes.*` (`lib/api/routes/examMinutes.ts`);
+  activity-log category «Βοηθήματα».
+
 ## Admin authentication (sign-in, sessions, providers)
 
 Migration `0008_auth_identities_sessions.sql`; code in `lib/auth/` (server-only

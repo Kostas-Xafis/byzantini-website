@@ -1,6 +1,6 @@
 ---
 import ExamSheetsPrint from "@components/admin/examSheets/ExamSheetsPrint.solid.tsx";
-import Links from "@components/headers/Links.astro";
+import PrintLayout from "@layouts/PrintLayout.astro";
 import { isSessionValid } from "@lib/auth/sessions";
 import { buildLoginUrl } from "@utilities/redirect";
 export const prerender = false;
@@ -13,38 +13,6 @@ const toLogin = (await isSessionValid(sessionCookie))
 if (toLogin) return toLogin;
 ---
 
-<!doctype html>
-<html lang="el">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width" />
-		<Links title="Δελτία Υποψηφίων" noindex />
-		<style is:global>
-			@page {
-				size: A4;
-				margin: 0;
-			}
-			html,
-			body {
-				margin: 0;
-				background: #d4d4d4;
-			}
-			@media print {
-				html,
-				body {
-					background: #fff;
-				}
-				.no-print {
-					display: none !important;
-				}
-				.print-sheet {
-					break-after: page;
-					box-shadow: none !important;
-				}
-			}
-		</style>
-	</head>
-	<body>
-		<ExamSheetsPrint client:only="solid-js" />
-	</body>
-</html>
+<PrintLayout title="Δελτία Υποψηφίων">
+	<ExamSheetsPrint client:only="solid-js" />
+</PrintLayout>

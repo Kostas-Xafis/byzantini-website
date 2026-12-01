@@ -1,0 +1,54 @@
+---
+import Links from "@components/headers/Links.astro";
+
+/**
+ * The page around a printed school document (Δελτία Υποψηφίων, Βοηθήματα): the pages alone, no dashboard around them,
+ * A4 pages with no margins on paper. The document's print component goes in the default slot (`client:only="solid-js"`,
+ * built on `documents/PrintShell.solid.tsx`). The PAGE that uses it does the session gate (a layout cannot redirect):
+ *
+ *   export const prerender = false;
+ *   const sessionCookie = Astro.cookies.get("session_id")?.value;
+ *   const toLogin = (await isSessionValid(sessionCookie)) ? null : Astro.redirect(buildLoginUrl(`${Astro.url.pathname}${Astro.url.search}`, { expired: !!sessionCookie }));
+ *   if (toLogin) return toLogin;
+ */
+interface Props {
+	title: string;
+}
+const { title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="el">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width" />
+		<Links title={title} noindex />
+		<style is:global>
+			@page {
+				size: A4;
+				margin: 0;
+			}
+			html,
+			body {
+				margin: 0;
+				background: #d4d4d4;
+			}
+			@media print {
+				html,
+				body {
+					background: #fff;
+				}
+				.no-print {
+					display: none !important;
+				}
+				.print-sheet {
+					break-after: page;
+					box-shadow: none !important;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<slot />
+	</body>
+</html>

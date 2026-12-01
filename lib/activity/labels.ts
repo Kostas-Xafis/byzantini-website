@@ -98,6 +98,8 @@ export const ACTIVITY_GROUPS: Record<string, string> = {
 	Errors: "Σφάλματα",
 	GoogleContacts: "Επαφές Google",
 	InterestDeclarations: "Δηλώσεις ενδιαφέροντος",
+	Certificates: "Βοηθήματα",
+	ExamMinutes: "Βοηθήματα",
 	ExamSheets: "Δελτία υποψηφίων",
 };
 

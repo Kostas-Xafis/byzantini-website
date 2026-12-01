@@ -4,8 +4,10 @@ import { activityRoutes } from "./activity";
 import { announcementsRoutes } from "./announcements";
 import { authenticationRoutes } from "./authentication";
 import { booksRoutes } from "./books";
+import { certificatesRoutes } from "./certificates";
 import { emailSubscriptionsRoutes } from "./emailSubscriptions";
 import { errorsRoutes, healthRoutes } from "./errors";
+import { examMinutesRoutes } from "./examMinutes";
 import { examSheetsRoutes } from "./examSheets";
 import { feeCatalogRoutes } from "./feeCatalog";
 import { googleContactsRoutes } from "./googleContacts";
@@ -58,6 +60,8 @@ export const routeGroups = {
 	GoogleContacts: googleContactsRoutes,
 	InterestDeclarations: interestDeclarationsRoutes,
 	ExamSheets: examSheetsRoutes,
+	Certificates: certificatesRoutes,
+	ExamMinutes: examMinutesRoutes,
 	Health: healthRoutes,
 } as const;
 
