@@ -40,7 +40,15 @@ afterAll(async () => {
 test("--roles-- the harness admin is the sysadmin and may do everything", async () => {
 	const me = (await getJson<APIResponse["Authentication.me"]>(await useTestAPI("Authentication.me"))).data;
 	expect(me.role).toBe("sysadmin");
-	expect(me.permissions).toEqual({ queryLogs: true, feeCatalog: true, deleteAdmins: true, manageRoles: true, activityLog: true, googleContacts: true });
+	expect(me.permissions).toEqual({
+		queryLogs: true,
+		feeCatalog: true,
+		deleteAdmins: true,
+		manageRoles: true,
+		activityLog: true,
+		googleContacts: true,
+		backup: true,
+	});
 	await getJson(await useTestAPI("QueryLogs.get"));
 	await getJson(await useTestAPI("FeeCatalog.getYears"));
 });
@@ -49,7 +57,15 @@ test("--roles-- an invited admin is a secretary: no query logs, fee catalog, del
 	const secretary = await newAdmin();
 	const me = (await getJson<APIResponse["Authentication.me"]>(await rawAPI("GET", "/auth/me", undefined, secretary.cookie))).data;
 	expect(me.role).toBe("secretary");
-	expect(me.permissions).toEqual({ queryLogs: false, feeCatalog: false, deleteAdmins: false, manageRoles: false, activityLog: false, googleContacts: false });
+	expect(me.permissions).toEqual({
+		queryLogs: false,
+		feeCatalog: false,
+		deleteAdmins: false,
+		manageRoles: false,
+		activityLog: false,
+		googleContacts: false,
+		backup: false,
+	});
 
 	await expectStatus("GET", "/query-logs", secretary.cookie, 403);
 	await expectStatus("POST", "/activity", secretary.cookie, 403, {});
@@ -62,6 +78,10 @@ test("--roles-- an invited admin is a secretary: no query logs, fee catalog, del
 	await expectStatus("GET", "/google-contacts", secretary.cookie, 403);
 	await expectStatus("POST", "/google-contacts/connect", secretary.cookie, 403);
 	await expectStatus("POST", "/google-contacts/apply", secretary.cookie, 403, { hash: "0".repeat(64), deleteDuplicates: false });
+	// «Αντίγραφο ασφαλείας»: the whole database (password hashes included) and every stored file.
+	await expectStatus("POST", "/settings/backup/database", secretary.cookie, 403);
+	await expectStatus("GET", "/settings/backup/files", secretary.cookie, 403);
+	await expectStatus("POST", "/settings/backup/file", secretary.cookie, 403, { key: "signatures/x.png" });
 
 	// Everything else stays open.
 	await expectStatus("GET", "/sys", secretary.cookie, 200);
@@ -95,8 +115,17 @@ test("--roles-- the sysadmin promotes a secretary to owner; the owner gets the f
 	expect(promoted.data.role).toBe("owner");
 
 	const me = (await getJson<APIResponse["Authentication.me"]>(await rawAPI("GET", "/auth/me", undefined, owner.cookie))).data;
-	expect(me.permissions).toEqual({ queryLogs: false, feeCatalog: true, deleteAdmins: true, manageRoles: false, activityLog: true, googleContacts: true });
+	expect(me.permissions).toEqual({
+		queryLogs: false,
+		feeCatalog: true,
+		deleteAdmins: true,
+		manageRoles: false,
+		activityLog: true,
+		googleContacts: true,
+		backup: true,
+	});
 	await expectStatus("GET", "/fee-catalogs", owner.cookie, 200);
+	await expectStatus("GET", "/settings/backup/files", owner.cookie, 200);
 	await expectStatus("GET", "/query-logs", owner.cookie, 403);
 	await expectStatus("POST", "/activity", owner.cookie, 200, {});
 	await expectStatus("PUT", "/sys/role", owner.cookie, 403, { id: victim.id, role: "owner" });

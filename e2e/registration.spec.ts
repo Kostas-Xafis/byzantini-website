@@ -94,6 +94,8 @@ test("@phone a new student (no ΑΜ field) registers successfully", async ({ pag
 		const birthDate = form.locator("input[name='birth_date']");
 		await birthDate.fill("15/03/2015");
 		await expect(birthDate).toHaveValue("15/03/2015");
+		// A minor: the parent must answer the photo/video question before the form submits.
+		await form.getByLabel("Ναι, επιτρέπω").check();
 
 		const posted = page.waitForResponse((res) => res.request().method() === "POST" && new URL(res.url()).pathname === "/api/pupils");
 		await form.getByRole("button", { name: "Εγγραφή" }).click();

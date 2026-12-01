@@ -61,6 +61,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"Announcements.imagesDelete": "Διαγραφή εικόνων ανακοίνωσης",
 
 	"FeeCatalog.create": "Νέα έκδοση καταλόγου διδάκτρων",
+	"SettingsBackup.getDatabase": "Λήψη αντιγράφου ασφαλείας",
 
 	"SysUsers.createRegisterLink": "Πρόσκληση νέου διαχειριστή",
 	"SysUsers.resendInvite": "Επαναποστολή πρόσκλησης διαχειριστή",
@@ -89,6 +90,7 @@ export const ACTIVITY_GROUPS: Record<string, string> = {
 	Locations: "Παραρτήματα",
 	Announcements: "Ανακοινώσεις",
 	FeeCatalog: "Δίδακτρα",
+	SettingsBackup: "Αντίγραφα ασφαλείας",
 	SysUsers: "Διαχειριστές",
 	Authentication: "Διαχειριστές",
 	Errors: "Σφάλματα",

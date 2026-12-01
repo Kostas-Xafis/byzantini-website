@@ -88,8 +88,8 @@ test("--new pupils-- a new pupil can enroll in several classes the same year, on
 
 test("--new pupils-- someone else's ΑΜΚΑ cannot enroll as new", async () => {
 	const amka = fakeAmka();
-	const am = uniqueTestAm();
-	const holder = await register(String(am), amka, "Δοκιμαστικός");
+	const holder = await register("000", amka, "Δοκιμαστικός");
+	const am = (await amOf(holder)).am!;
 
 	const other = { ...registration("000", amka, "Άλλος"), last_name: "Άλλος" };
 	const res = await useTestAPI("Pupils.post", { RequestObject: other }, false);
@@ -109,12 +109,60 @@ test("--new pupils-- someone else's ΑΜΚΑ cannot enroll as new", async () => 
 
 test("--new pupils-- a placeholder ΑΜΚΑ held by another pupil does not stop a new pupil", async () => {
 	const placeholder = "0".repeat(11);
-	const am = uniqueTestAm();
-	const holder = await register(String(am), placeholder, "Δοκιμαστικός");
+	const holder = await register("000", placeholder, "Δοκιμαστικός");
 	const pupilId = await register("000", placeholder, `Δοκιμαστικός${R.hex(2)}`);
 	expect(pupilId).not.toBe(holder);
 	const record = await getJson<APIResponse["Pupils.get"]>(await useTestAPI("Pupils.get", { UrlArgs: { id: pupilId } }));
 	expect(record.data.pupil.am).not.toBeNull();
+});
+
+test("--new pupils-- a typed ΑΜ is ignored: it neither reaches the pupil who holds it nor takes that number", async () => {
+	// A pupil the secretariat added without ΑΜΚΑ (the register backfill's shape), at a test ΑΜ.
+	const am = uniqueTestAm();
+	const email = `pupils.test.noam.${R.hex(4)}@example.com`;
+	const res = await useTestAPI("Pupils.create", {
+		RequestObject: {
+			am,
+			first_name: "Δοκιμαστικός",
+			last_name: "Μαθητής",
+			fathers_name: "Δοκιμαστικός",
+			birth_date: Date.UTC(2014, 4, 2),
+			road: "Δοκιμαστική",
+			number: 1,
+			tk: 10000,
+			region: "Δοκιμή",
+			telephone: "-",
+			cellphone: "6900000004",
+			email,
+		} as never,
+	});
+	expect(res.status).toBe(200);
+	const { id: holder } = (await getJson<APIResponse["Pupils.create"]>(res)).data;
+	created.push(holder);
+
+	// Its ΑΜ with the same surname + birth date (before: enough to take the record over) makes a new pupil instead.
+	const typed = await register(String(am), "", "Δοκιμαστικός");
+	expect(typed).not.toBe(holder);
+	const record = await getJson<APIResponse["Pupils.get"]>(await useTestAPI("Pupils.get", { UrlArgs: { id: holder } }));
+	expect(record.data.pupil).toMatchObject({ am, email, amka: "" });
+	expect(record.data.enrollments).toHaveLength(0);
+
+	// A free number typed in (here one in the test range) is not given: the pupil gets the next real ΑΜ.
+	const free = uniqueTestAm();
+	const other = (await amOf(await register(String(free), fakeAmka(), "Δοκιμαστικός"))).am!;
+	expect(other).not.toBe(free);
+	expect(other).toBeLessThan(9000);
+});
+
+test("--new pupils-- a «Νέος μαθητής» with the placeholder ΑΜΚΑ never lands on a pupil without ΑΜ who holds it", async () => {
+	const placeholder = "0".repeat(11);
+	const holder = await register("000", placeholder, "Δοκιμαστικός");
+	// The secretariat's record without ΑΜ (an ΑΜ given back), still with the placeholder.
+	expect((await useTestAPI("Pupils.update", { RequestObject: { id: holder, am: null } })).status).toBe(200);
+	const before = (await amOf(holder)).email;
+	const pupilId = await register("000", placeholder, "Δοκιμαστικός");
+	expect(pupilId).not.toBe(holder);
+	expect((await amOf(holder)).email).toBe(before);
 });
 
 test("--new pupils-- an old record without ΑΜ is numbered when it registers again", async () => {

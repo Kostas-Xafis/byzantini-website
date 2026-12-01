@@ -1,6 +1,6 @@
 import type { EmailSubscriptions, JoinedEnrollments, PupilEnrollments, Pupils } from "@_types/entities";
 import { z_IdArray, z_JoinedEnrollments, z_PupilRegistrationForm, z_Pupils, z_PupilSearchResponse, z_PupilWithEnrollments } from "@lib/api/schemas";
-import { isPlaceholderAmka, normalizeKey, normalizeText, parseAm } from "@lib/pupils/normalize";
+import { isPlaceholderAmka, normalizeKey, normalizeText } from "@lib/pupils/normalize";
 import { checkProof, classifyProof, hasRealAmka, sameName } from "@lib/pupils/identify";
 import { openPupilIdentity, sealPupilIdentity } from "@lib/pupils/identityToken.server";
 import { getEnv } from "@env/env";
@@ -190,8 +190,10 @@ const z_PupilPost = z_PupilRegistrationForm
 		registration_url: z.string("Μη έγκυρο registration_url").optional(),
 		/** The token `Pupils.identify` (or the `?regid` link) gave: the enrollment goes to that pupil, no ΑΜ + ΑΜΚΑ check. */
 		identity: z.string().max(400).optional(),
-		// The form's required fields must not arrive empty, and nothing may exceed its column.
+		// Ignored by the handler (a returning pupil is reached only through `identity`); the form sends the `000`
+		// placeholder, kept so older clients still validate.
 		am: z.string("Μη έγκυρο ΑΜ").trim().max(10, tooLong(10)),
+		// The form's required fields must not arrive empty, and nothing may exceed its column.
 		last_name: requiredText("Συμπληρώστε το επώνυμο", 80),
 		first_name: requiredText("Συμπληρώστε το όνομα", 80),
 		fathers_name: requiredText("Συμπληρώστε το πατρώνυμο", 80),
@@ -855,8 +857,8 @@ export const pupilsRoutes = {
 	),
 
 	/**
-	 * Public registration form (NO auth). Finds the pupil by ΑΜ — or creates one
-	 * for a new registration — then appends the enrollment. This is the only
+	 * Public registration form (NO auth). Finds the pupil through the identity token (or, for a new
+	 * student, by ΑΜΚΑ) — or creates one with the next ΑΜ — then appends the enrollment. This is the only
 	 * unauthenticated write in the group, mirroring the old Registrations.post.
 	 */
 	post: new APIServer(
@@ -870,25 +872,15 @@ export const pupilsRoutes = {
 		},
 		[rateLimitMiddleware("registration")],
 		async ({ body, env }) => {
-			// This route is public: an existing pupil may only be updated by whoever proves
-			// it is them (see canUpdatePupil) — a known ΑΜ with other details is refused
-			// instead of overwriting that pupil's contact data.
-			// Identified on the form (by ΑMKA, phone or the ?regid link): the token is the proof.
+			// This route is public: a returning pupil is reached ONLY through the identification (Pupils.identify or the
+			// ?regid link), whose token is the proof. The `am` field is ignored: a typed ΑΜ used to pick the pupil with a
+			// weaker check (a placeholder ΑΜΚΑ, or surname + birth date for records without one) and could take any free
+			// number, including register numbers kept for people not yet in the database.
 			let identifiedId: number | null = null;
 			if (body.identity !== undefined) {
 				identifiedId = await openPupilIdentity(body.identity, getEnv().SECRET ?? "");
 				if (identifiedId === null) {
 					throw APIError.gone("Η ταυτοποίηση του μαθητή έληξε. Ξεκινήστε ξανά από τα στοιχεία του μαθητή.");
-				}
-			}
-			const parsed = parseAm(identifiedId === null ? body.am : "");
-			if (parsed.kind === "valid") {
-				const [owner] = await executeQuery<PupilProof>("SELECT amka, last_name, birth_date FROM pupils WHERE am = ? LIMIT 1", [parsed.am]);
-				if (owner && !canUpdatePupil(owner, body)) {
-					return APIServer.jsonError(
-						"Ο Αριθμός Μητρώου Μαθητού και ο ΑΜΚΑ δεν αντιστοιχούν στα στοιχεία του μαθητή. Ελέγξτε τα ή επικοινωνήστε με τη Γραμματεία της Σχολής.",
-						HTTP.CONFLICT,
-					);
 				}
 			}
 			return handlerResult(async (T) => {
@@ -934,13 +926,11 @@ export const pupilsRoutes = {
 							}
 						}
 					}
-				} else if (parsed.kind === "valid") {
-					// Ownership was checked above.
-					[pupil] = await T.executeQuery<Pupils>("SELECT * FROM pupils WHERE am = ?", [parsed.am]);
-				} else if (body.amka) {
-					// No usable ΑΜ: reuse this person's existing pupil without ΑΜ instead of creating a
+				} else if (body.amka && !isPlaceholderAmka(body.amka)) {
+					// Not identified: reuse this person's existing pupil without ΑΜ instead of creating a
 					// duplicate — a new pupil enrolling in a second class, or again next year. Found by
-					// ΑΜΚΑ, what the form identifies them by, see `getByAm`.
+					// ΑΜΚΑ, what the form identifies them by. Never by a placeholder ΑΜΚΑ (`00000000000`,
+					// held by several pupils): anyone can type it, and it would overwrite that pupil's details.
 					[pupil] = await T.executeQuery<Pupils>("SELECT * FROM pupils WHERE am IS NULL AND amka = ? ORDER BY updated_at DESC LIMIT 1", [body.amka]);
 				}
 				// Nobody matched, yet the ΑΜΚΑ is in the register: a pupil who has an ΑΜ, enrolling as new. The same surname and
@@ -957,7 +947,7 @@ export const pupilsRoutes = {
 					}
 				}
 				// Records kept without an ΑΜΚΑ: by name + surname/birth date, never on the name alone (anyone can type a name).
-				if (!pupil && parsed.kind !== "valid") {
+				if (!pupil) {
 					const candidates = await T.executeQuery<Pupils>("SELECT * FROM pupils WHERE am IS NULL AND orphan_code <> '' AND amka = ''");
 					const nameKey = normalizeKey(`${body.last_name} ${body.first_name}`);
 					pupil = candidates.find((row) => normalizeKey(`${row.last_name} ${row.first_name}`) === nameKey && canUpdatePupil(row, body));
@@ -979,8 +969,7 @@ export const pupilsRoutes = {
 					// An old record still without ΑΜ is numbered now, like a new pupil.
 					if (pupilAm === null) pupilAm = await assignNextAm(T, pupilId);
 				} else {
-					// A new pupil gets the next ΑΜ at once (`insertWithNextAm`); an ΑΜ typed by an older client that nobody holds
-					// is kept as typed.
+					// A new pupil gets the next ΑΜ at once (`insertWithNextAm`).
 					const row = (am: number) => ({
 						am,
 						orphan_code: "",
@@ -1004,18 +993,7 @@ export const pupilsRoutes = {
 						media_consent: mediaConsent,
 						media_consent_at: mediaConsent === null ? null : now,
 					});
-					const { insertId, am } =
-						parsed.kind === "valid"
-							? {
-									insertId: (
-										await T.executeQuery(
-											`INSERT INTO pupils (am, orphan_code, first_name, last_name, fathers_name, birth_date, road, number, tk, region, telephone, cellphone, email, amka, registration_url, needs_review, review_note, created_at, updated_at, media_consent, media_consent_at) VALUES (???)`,
-											row(parsed.am!),
-										)
-									).insertId,
-									am: parsed.am!,
-								}
-							: await insertWithNextAm(T, row);
+					const { insertId, am } = await insertWithNextAm(T, row);
 					pupilAm = am;
 					pupilId = insertId;
 				}

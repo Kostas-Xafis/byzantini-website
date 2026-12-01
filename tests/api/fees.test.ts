@@ -14,7 +14,7 @@ import { currentSchoolYearStart, schoolYearOf } from "@lib/pupils/years";
 import { Random as R } from "@lib/random.ts";
 import { type APIResponse } from "@lib/routes/index.client.ts";
 import { afterAll, describe, expect, test } from "bun:test";
-import { uniqueTestAm, withLocalDb } from "../localDb.ts";
+import { withLocalDb } from "../localDb.ts";
 import { getJson, useTestAPI } from "../testHelpers.ts";
 
 const YEAR = schoolYearOf(currentSchoolYearStart() + 1);
@@ -56,8 +56,9 @@ async function register(fields: { class_id: 0 | 1 | 2; class_year: string; teach
 		"Pupils.post",
 		{
 			RequestObject: {
-				am: String(uniqueTestAm()),
-				amka: String(R.int(10000000000, 99999999999)),
+				am: "000",
+				// day 99: no real person's ΑΜΚΑ (a real one would land on that pupil, or be refused)
+				amka: `99${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`,
 				first_name: "Δοκιμαστικός",
 				last_name: "Μαθητής",
 				fathers_name: "Δοκιμαστικός",

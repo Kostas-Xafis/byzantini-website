@@ -4,15 +4,17 @@ import { dbExec } from "@lib/db";
 import { dumpDatabase } from "@lib/sqlDump";
 import { APIServer, handlerResult } from "./APIServer";
 import { APIError } from "./APIError";
-import { authenticateMiddleware } from "./middleware/authenticate";
+import { authenticateMiddleware, requirePermission } from "./middleware/authenticate";
 
 /**
- * SettingsBackup — Phase 4 route group (contracts + handlers in one place).
- * Ported from lib/routes/settingsBackup.client|server.ts.
+ * SettingsBackup — «Αντίγραφο ασφαλείας» in the settings: the database dump, the list of stored files and each file.
  *
- * Route keys (getDatabase, getFiles, getFile) match the old client file exactly
- * so components (SettingsPage) keep working.
+ * Sysadmin + owner only (`backup` in lib/auth/roles.ts): the dump holds every table, the admins' password hashes
+ * included, and `getFile` reads any key, private ones too (signatures, contacts backups). Taking the database copy
+ * is written to the activity log (`getDatabase` is a POST so `afterWrite` records it; the per-file downloads that
+ * follow are not, or one backup would write hundreds of rows).
  */
+const guard = [authenticateMiddleware, requirePermission("backup")];
 
 /** browser-safe base64 (node:buffer cannot be imported from the shared registry). */
 const bytesToBase64 = (bytes: Uint8Array) => {
@@ -59,28 +61,22 @@ const getKeyCandidates = (rawKey: string) => {
 };
 
 export const settingsBackupRoutes = {
-	getDatabase: new APIServer(
-		{ method: "GET", path: "/settings/backup/database", responseSchema: z.object({ sql: z.string() }) },
-		[authenticateMiddleware],
-		() =>
-			handlerResult(async () => {
-				// Restorable SQL in the `wrangler d1 export` format (see lib/sqlDump.ts).
-				const sql = await dumpDatabase(async (query) => (await dbExec<Record<string, unknown>>(query)).rows);
-				return { sql };
-			}, "Σφάλμα κατά τη λήψη αντιγράφου βάσης"),
+	getDatabase: new APIServer({ method: "POST", path: "/settings/backup/database", responseSchema: z.object({ sql: z.string() }) }, guard, () =>
+		handlerResult(async () => {
+			// Restorable SQL in the `wrangler d1 export` format (see lib/sqlDump.ts).
+			const sql = await dumpDatabase(async (query) => (await dbExec<Record<string, unknown>>(query)).rows);
+			return { sql };
+		}, "Σφάλμα κατά τη λήψη αντιγράφου βάσης"),
 	),
-	getFiles: new APIServer(
-		{ method: "GET", path: "/settings/backup/files", responseSchema: z.object({ files: z.array(z.string()) }) },
-		[authenticateMiddleware],
-		() =>
-			handlerResult(async () => {
-				const files = await Bucket.list();
-				return { files };
-			}, "Σφάλμα κατά τη λήψη λίστας αρχείων bucket"),
+	getFiles: new APIServer({ method: "GET", path: "/settings/backup/files", responseSchema: z.object({ files: z.array(z.string()) }) }, guard, () =>
+		handlerResult(async () => {
+			const files = await Bucket.list();
+			return { files };
+		}, "Σφάλμα κατά τη λήψη λίστας αρχείων bucket"),
 	),
 	getFile: new APIServer(
 		{ method: "POST", path: "/settings/backup/file", schema: getFileReq, responseSchema: z.object({ key: z.string(), dataBase64: z.string() }) },
-		[authenticateMiddleware],
+		guard,
 		({ body }) =>
 			handlerResult(async () => {
 				const { key: rawKey } = body;

@@ -21,15 +21,15 @@ import { Database } from "bun:sqlite";
 import { afterAll, expect, test } from "bun:test";
 import { z } from "astro/zod";
 import { rawAPI } from "../rawAPI.ts";
-import { TEST_AM_RANGE, uniqueTestAm, withLocalDb } from "../localDb.ts";
+import { withLocalDb } from "../localDb.ts";
 import { expectBody, getJson, testEnv, useTestAPI } from "../testHelpers.ts";
 
 // ---------------------------------------------------------------------------
 // Bookkeeping: record every enrollment and pupil that exists before the run,
 // delete what the run created afterwards (only the «Δοκιμαστικός Μαθητής»
 // fixtures, never anything else). Best-effort: skipped if the local dev DB is
-// not reachable. Leftover test pupils used to pile up in the test ΑΜ range
-// between `dev:clean`s and made random test ΑΜs collide (see uniqueTestAm).
+// not reachable. Pupils from the public form get real ΑΜs (a typed ΑΜ is
+// ignored), so this run's fixtures are found by name, not by the test ΑΜ range.
 // ---------------------------------------------------------------------------
 const ids = (db: Database, table: string) => (db.query(`SELECT id FROM ${table}`).all() as { id: number }[]).map((row) => row.id);
 const enrollmentIdsBefore = new Set<number>(withLocalDb((db) => ids(db, "pupil_enrollments")) ?? []);
@@ -39,7 +39,7 @@ afterAll(() => {
 	withLocalDb((db) => {
 		const marks = (list: number[]) => list.map(() => "?").join(",");
 		const fixtures = (
-			db.query("SELECT id FROM pupils WHERE am BETWEEN ? AND ? AND last_name = 'Μαθητής' AND first_name = 'Δοκιμαστικός'").all(...TEST_AM_RANGE) as {
+			db.query("SELECT id FROM pupils WHERE last_name = 'Μαθητής' AND first_name = 'Δοκιμαστικός'").all() as {
 				id: number;
 			}[]
 		)
@@ -526,12 +526,11 @@ function pupilsTest() {
 	const createdAmka = `99${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`;
 
 	test("--pupils-- #17 public post creates a pupil + enrollment (new ΑΜ)", async () => {
-		createdAm = uniqueTestAm();
 		const res = await useTestAPI(
 			"Pupils.post",
 			{
 				RequestObject: {
-					am: String(createdAm),
+					am: "000",
 					amka: createdAmka,
 					first_name: "Δοκιμαστικός",
 					last_name: "Μαθητής",
@@ -556,8 +555,9 @@ function pupilsTest() {
 			false,
 		);
 		const json = await getJson<APIResponse["Pupils.post"]>(res);
-		expectBody(json, z.object({ insertId: z.number(), pupilId: z.number() }));
+		expectBody(json, z.object({ insertId: z.number(), pupilId: z.number(), am: z.number() }));
 		expect(json.data.pupilId).toBeGreaterThan(0);
+		createdAm = json.data.am;
 		// this test's own pupil, removed by dev:clean
 		pupilId = json.data.pupilId;
 	});
@@ -590,12 +590,16 @@ function pupilsTest() {
 		const beforeJson = await getJson<APIResponse["Pupils.get"]>(before);
 		const url = beforeJson.data.pupil.registration_url;
 		const countBefore = beforeJson.data.enrollments.length;
+		const found = await getJson<APIResponse["Pupils.identify"]>(
+			await useTestAPI("Pupils.identify", { RequestObject: { by: "am", am: createdAm!, proof: createdAmka } }, false),
+		);
 
 		const res = await useTestAPI(
 			"Pupils.post",
 			{
 				RequestObject: {
-					am: String(createdAm),
+					identity: found.data.token,
+					am: "000",
 					amka: createdAmka,
 					first_name: "Δοκιμαστικός",
 					last_name: "Μαθητής",
@@ -648,7 +652,7 @@ function pupilsTest() {
 		reRegistrationEnrollmentId = null;
 	});
 
-	test("--pupils-- #20c a known ΑΜ with the wrong ΑΜΚΑ cannot overwrite the pupil", async () => {
+	test("--pupils-- #20c a typed ΑΜ without identification never reaches the pupil who holds it", async () => {
 		expect(pupilId).not.toBeNull();
 		const before = await useTestAPI("Pupils.get", { UrlArgs: { id: pupilId! } });
 		const beforeJson = await getJson<APIResponse["Pupils.get"]>(before);
@@ -659,7 +663,7 @@ function pupilsTest() {
 				RequestObject: {
 					am: String(createdAm),
 					amka: "99999999999",
-					first_name: "Άλλος",
+					first_name: "Δοκιμαστικός",
 					last_name: "Χρήστης",
 					fathers_name: "Άλλος",
 					birth_date: Date.UTC(1990, 0, 1),
@@ -681,8 +685,11 @@ function pupilsTest() {
 			},
 			false,
 		);
-		expect(res.status).toBe(409);
-		expectBody(await res.json(), undefined, true);
+		// A new pupil with the next ΑΜ, not the typed one.
+		const other = await getJson<APIResponse["Pupils.post"]>(res);
+		expect(other.data.pupilId).not.toBe(pupilId!);
+		expect(other.data.am).not.toBe(createdAm);
+		await useTestAPI("Pupils.delete", { RequestObject: { id: other.data.pupilId, unsubscribe: true } });
 
 		const after = await useTestAPI("Pupils.get", { UrlArgs: { id: pupilId! } });
 		const afterJson = await getJson<APIResponse["Pupils.get"]>(after);
@@ -691,15 +698,16 @@ function pupilsTest() {
 		expect(afterJson.data.enrollments.length).toBe(beforeJson.data.enrollments.length);
 	});
 
-	test("--pupils-- #20d a record without ΑΜΚΑ (2023-24) is claimed by surname + birth date, then locked to that ΑΜΚΑ", async () => {
-		const am = String(uniqueTestAm());
+	test("--pupils-- #20d a record without ΑΜΚΑ is not claimed by its ΑΜ + surname + birth date, only through identification", async () => {
 		const birth_date = Date.UTC(2001, 4, 12);
+		const phone = "69" + R.int(10000000, 99999999);
+		const fakeAmka = () => `99${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`;
 		const form = (overrides: Record<string, unknown>) =>
 			useTestAPI(
 				"Pupils.post",
 				{
 					RequestObject: {
-						am,
+						am: "000",
 						amka: "",
 						// the dev:clean fixture name, so the row is removed with the others
 						first_name: "Δοκιμαστικός",
@@ -711,7 +719,7 @@ function pupilsTest() {
 						tk: 10000,
 						region: "Δοκιμή",
 						telephone: "-",
-						cellphone: "6900000003",
+						cellphone: phone,
 						email: `pupils.test.${R.hex(4)}@example.com`,
 						registration_year: "2026-2027",
 						class_year: "Α' Έτος",
@@ -727,27 +735,34 @@ function pupilsTest() {
 			);
 
 		// A pupil kept without an ΑΜΚΑ, as in 2023-24.
-		const created = await getJson<APIResponse["Pupils.post"]>(await form({}));
-		const legacyPupilId = created.data.pupilId;
+		const legacy = (await getJson<APIResponse["Pupils.post"]>(await form({}))).data;
+		expect(legacy.am).not.toBeNull();
 
-		// Same ΑΜ but another surname: refused, nothing changes.
-		const wrong = await form({ amka: "11111111111", last_name: "Ξένος" });
-		expect(wrong.status).toBe(409);
+		// Its ΑΜ with the same surname + birth date (all a stranger needs to guess) does not reach it: a new pupil instead.
+		const typed = await getJson<APIResponse["Pupils.post"]>(
+			await form({ am: String(legacy.am), amka: fakeAmka(), cellphone: "6911111111", email: `pupils.test.attacker.${R.hex(4)}@example.com` }),
+		);
+		expect(typed.data.pupilId).not.toBe(legacy.pupilId);
+		expect(typed.data.am).not.toBe(legacy.am);
+		await useTestAPI("Pupils.delete", { RequestObject: { id: typed.data.pupilId, unsubscribe: true } });
+		const untouched = await getJson<APIResponse["Pupils.get"]>(await useTestAPI("Pupils.get", { UrlArgs: { id: legacy.pupilId } }));
+		expect(untouched.data.pupil).toMatchObject({ amka: "", cellphone: phone });
+		expect(untouched.data.enrollments).toHaveLength(1);
 
-		// Same surname + birth date: accepted, and the ΑΜΚΑ is stored.
-		const claimed = await getJson<APIResponse["Pupils.post"]>(await form({ amka: "22222222222" }));
-		expect(claimed.data.pupilId).toBe(legacyPupilId);
-		const read = await getJson<APIResponse["Pupils.get"]>(await useTestAPI("Pupils.get", { UrlArgs: { id: legacyPupilId } }));
-		expect(read.data.pupil.amka).toBe("22222222222");
-
-		// From now on the ΑΜΚΑ is required: surname + birth date alone no longer work.
-		const after = await form({ amka: "33333333333" });
-		expect(after.status).toBe(409);
+		// The family's way back: ΑΜ + the phone on file, then the registration with that token stores the ΑΜΚΑ.
+		const found = await getJson<APIResponse["Pupils.identify"]>(
+			await useTestAPI("Pupils.identify", { RequestObject: { by: "am", am: legacy.am!, proof: phone } }, false),
+		);
+		const amka = fakeAmka();
+		const claimed = await getJson<APIResponse["Pupils.post"]>(await form({ identity: found.data.token, amka, class_year: "Β' Έτος" }));
+		expect(claimed.data.pupilId).toBe(legacy.pupilId);
+		const read = await getJson<APIResponse["Pupils.get"]>(await useTestAPI("Pupils.get", { UrlArgs: { id: legacy.pupilId } }));
+		expect(read.data.pupil.amka).toBe(amka);
 	});
 
 	test("--pupils-- #20e the public form cannot set promotion, a foreign class year or a far school year", async () => {
 		const base = {
-			am: String(uniqueTestAm()),
+			am: "000",
 			amka: "44444444444",
 			first_name: "Δοκιμαστικός",
 			last_name: "Μαθητής",
@@ -832,9 +847,11 @@ function pupilsTest() {
 			"Pupils.post",
 			{
 				RequestObject: {
-					am: String(R.int(9000, 9999)),
-					amka: "55555555555",
-					first_name: "Διαγραφή",
+					am: "000",
+					// One ΑΜΚΑ per pupil: the same one would make the second call land on the first pupil.
+					amka: `99${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`,
+					// the dev:clean fixture name, so a pupil a failed run leaves behind is removed with the others
+					first_name: "Δοκιμαστικός",
 					last_name: "Μαθητής",
 					fathers_name: "Δοκιμαστικός",
 					birth_date: Date.UTC(2001, 2, 3),

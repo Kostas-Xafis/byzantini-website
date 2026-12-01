@@ -262,7 +262,10 @@ The person data that used to live on `registrations` is split into two tables
   field (it confused families and the secretariat); the form sends the `000`
   placeholder and the server gives the pupil the next ΑΜ, which the success popup
   shows (see «Automatic ΑΜ» below). The identification happens ONCE; switching department afterwards must not send the
-  user back through it.
+  user back through it. **`Pupils.post` ignores the `am` field**: a returning pupil is reached only through the
+  identity token (a typed ΑΜ once let a stranger overwrite a pupil without ΑΜΚΑ by guessing surname + birth year, and
+  take any free number); without a token the pupil is found by a real ΑΜΚΑ (never the placeholder) or created.
+  API tests that need a fixed test ΑΜ create the pupil with `Pupils.create`.
 - **Identification** (`Pupils.identify`, `POST /pupils/lookup`, rate-limited;
   rules in `lib/pupils/identify.ts`): the proof is the ΑΜΚΑ when the pupil has a
   real one on file, otherwise a phone on file (landline or mobile, digits only) —
@@ -532,7 +535,9 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
 - **Roles** (`lib/auth/roles.ts`, client-safe; `sys_users.role` in 0008):
   `sysadmin` (the maintainer) · `owner` (the school's owner) · `secretary`
   (the secretariat). `PERMISSIONS` lists the only restricted features —
-  `queryLogs` (sysadmin), `feeCatalog`, `activityLog`, `deleteAdmins` and `googleContacts` (sysadmin + owner),
+  `queryLogs` (sysadmin), `feeCatalog`, `activityLog`, `deleteAdmins`, `googleContacts` and `backup` (the
+  «Αντίγραφο ασφαλείας» in the settings: the whole database, password hashes included, and every stored file)
+  (sysadmin + owner),
   `manageRoles` (sysadmin); **everything else is open to every signed-in
   admin**. Routes enforce them with `requirePermission("…")` after
   `authenticateMiddleware`; the UI reads `Authentication.me().permissions` to

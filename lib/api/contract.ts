@@ -118,7 +118,7 @@ export const APIEndpoints = {
 	"Announcements.delete": { method: "DELETE", path: "/announcements", multipart: false, rawBlob: false },
 	"Announcements.postImage": { method: "POST", path: "/announcements/images", multipart: true, rawBlob: false },
 	"Announcements.imagesDelete": { method: "DELETE", path: "/announcements/images/id/[announcement_id:number]", multipart: false, rawBlob: false },
-	"SettingsBackup.getDatabase": { method: "GET", path: "/settings/backup/database", multipart: false, rawBlob: false },
+	"SettingsBackup.getDatabase": { method: "POST", path: "/settings/backup/database", multipart: false, rawBlob: false },
 	"SettingsBackup.getFiles": { method: "GET", path: "/settings/backup/files", multipart: false, rawBlob: false },
 	"SettingsBackup.getFile": { method: "POST", path: "/settings/backup/file", multipart: false, rawBlob: false },
 	"Authentication.authenticateSession": { method: "POST", path: "/auth/session", multipart: false, rawBlob: false },
