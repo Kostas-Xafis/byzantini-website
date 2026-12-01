@@ -192,9 +192,10 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 				outcome: "unauthorized",
 				error: "invalid_token",
 			};
-		console.error("Email send failed:", e);
+		// The upstream detail is only ever logged (already masked in mailService), never echoed to the caller.
+		console.error("Email send failed:", toErrorMessage(e));
 		return {
-			response: new Response(`Failed request: ${e}`, { status: 400 }),
+			response: new Response("Failed request", { status: 400 }),
 			outcome: "error",
 			error: toErrorMessage(e),
 		};
@@ -288,10 +289,11 @@ export async function deliverEmail(
 		}),
 	});
 	if (!res.ok) {
-		const detail = await res.text().catch(() => "");
-		throw new Error(`MailerSend responded ${res.status}: ${detail.slice(0, 500)}`);
+		// The upstream detail can repeat the recipient: mask every address in it before it reaches a log.
+		const detail = (await res.text().catch(() => "")).replace(/[^\s"'<>,;:()]+@[^\s"'<>,;:()]+/g, (m) => maskEmail(m));
+		throw new Error(`MailerSend responded ${res.status}: ${detail.slice(0, 200)}`);
 	}
-	console.log(`[mail] to=${to} subject=${subject} template=${label}`);
+	console.log(`[mail] to=${maskEmail(to)} subject=${subject} template=${label}`);
 }
 
 /**
