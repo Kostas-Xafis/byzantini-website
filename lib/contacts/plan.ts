@@ -12,6 +12,10 @@
  *   register. Contacts without them are never changed, except an earlier import of the same number
  *   («adopted» once, or reported as a duplicate): one holding no other number, or one named after a pupil
  *   on that number (an old import that kept a number the register has since changed).
+ * - What an adopted card held of its own (numbers that are not this register entry's, emails, its note) is
+ *   kept on it and recorded in `clientData` (`OWN_PHONES_KEY`, `OWN_EMAILS_KEY`, the note under
+ *   `OWN_NOTE_HEADER`): it may be a parent's or a teacher's own card. Such a card is never deleted (when its
+ *   number leaves the register, or as a duplicate); a card with a number that does not parse is never adopted.
  */
 
 import { normalizeKey } from "@lib/pupils/normalize";
@@ -21,6 +25,9 @@ export const MAX_PUPILS_PER_NUMBER = 3;
 
 /** `clientData` key holding a managed contact's phone key. */
 export const CLIENT_DATA_KEY = "byz_register_phone";
+/** `clientData` keys listing what an adopted card held of its own (comma-separated): kept on every update. */
+export const OWN_PHONES_KEY = "byz_own_phones";
+export const OWN_EMAILS_KEY = "byz_own_emails";
 
 export type GroupKey = "managed" | "byz" | "par" | "eur" | "current" | "teachers";
 
@@ -40,6 +47,8 @@ const CLASS_LABEL: Record<number, string> = { 0: "Βυζαντινή", 1: "Πα�
 
 /** First line of a managed contact's note. */
 export const NOTE_HEADER = "Μαθητολόγιο Σχολής: ενημερώνεται αυτόματα, οι αλλαγές εδώ θα αντικατασταθούν.";
+/** Line of a managed contact's note above the note the card had before it was adopted (kept as it was). */
+export const OWN_NOTE_HEADER = "Σημείωση της επαφής:";
 
 // ---------------------------------------------------------------------------
 // Phones
@@ -330,7 +339,13 @@ export type ExistingContact = {
 	groups: string[];
 	/** `clientData[CLIENT_DATA_KEY]` — set on contacts this sync created or adopted. */
 	managedKey: string | null;
+	/** `clientData[OWN_PHONES_KEY]` / `[OWN_EMAILS_KEY]`: what an adopted card held of its own ([] otherwise). */
+	ownPhones: string[];
+	ownEmails: string[];
 };
+
+/** What a card keeps of its own on an update: numbers (phone keys), emails and its earlier note. */
+export type OwnParts = { phones: string[]; emails: string[]; note: string };
 
 export type ContactUpdate = {
 	resourceName: string;
@@ -339,7 +354,9 @@ export type ContactUpdate = {
 	from: string;
 	/** An earlier import taken over by the sync (not managed until now). */
 	adopted: boolean;
+	/** The register's contact merged with what the card keeps of its own (`own`): what the card will hold. */
 	desired: DesiredContact;
+	own: OwnParts;
 	/** Which parts change: name, phones, emails, note, labels. */
 	changes: string[];
 };
@@ -358,6 +375,12 @@ export type ContactsPlan = {
 	noPhone: string[];
 	/** Not-managed contacts sharing a register number that hold other numbers too: never touched. */
 	untouchedShared: ContactRemoval[];
+	/**
+	 * Managed contacts the sync would delete (their number left the register, or a second copy) that hold
+	 * something of their own (a number, email or note from before they were adopted, or a number that does
+	 * not parse): never deleted.
+	 */
+	kept: ContactRemoval[];
 };
 
 const displayOf = (c: ExistingContact) => c.displayName || [c.givenName, c.familyName].filter(Boolean).join(" ") || "(χωρίς όνομα)";
@@ -368,8 +391,54 @@ const removalOf = (c: ExistingContact): ContactRemoval => ({
 });
 const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
 
-/** What changes between an existing contact and its desired state. `groupIds`: GroupKey → resource name. */
-export function contactChanges(existing: ExistingContact, desired: DesiredContact, groupIds: Record<GroupKey, string>): string[] {
+/** The note a card had of its own: an unmanaged card's whole note, a managed one's part under `OWN_NOTE_HEADER`. */
+export function ownNoteOf(c: Pick<ExistingContact, "note" | "managedKey">): string {
+	if (!c.note.startsWith(NOTE_HEADER)) return c.managedKey === null ? c.note.trim() : "";
+	const mark = `\n${OWN_NOTE_HEADER}\n`;
+	const at = c.note.indexOf(mark);
+	return at < 0 ? "" : c.note.slice(at + mark.length).trim();
+}
+
+/** Does a managed card hold anything of its own (see `kept`)? Then the sync never deletes it. */
+export function holdsOwn(c: ExistingContact): boolean {
+	return c.unparsedPhones > 0 || c.phones.some((p) => c.ownPhones.includes(p.key)) || c.emails.some((e) => c.ownEmails.includes(e)) || ownNoteOf(c) !== "";
+}
+
+/**
+ * What `existing` keeps of its own when it becomes (or stays) the contact of `want`. On adoption: every
+ * number that is not this entry's, every email the register does not give, its note. Later: what was recorded
+ * then and is still on the card (a number the school removed by hand stays removed).
+ */
+export function ownPartsOf(existing: ExistingContact, want: DesiredContact): OwnParts {
+	const wantPhones = new Set(want.phones.map((p) => p.key));
+	const adopting = existing.managedKey === null;
+	return {
+		phones: existing.phones.map((p) => p.key).filter((key) => !wantPhones.has(key) && (adopting || existing.ownPhones.includes(key))),
+		emails: existing.emails.filter((e) => !want.emails.includes(e) && (adopting || existing.ownEmails.includes(e))),
+		note: ownNoteOf(existing),
+	};
+}
+
+/** `want` with the card's own parts added: what the card holds after the update. */
+export function withOwnParts(want: DesiredContact, existing: ExistingContact, own: OwnParts): DesiredContact {
+	return {
+		...want,
+		phones: [...want.phones, ...existing.phones.filter((p) => own.phones.includes(p.key))],
+		emails: [...want.emails, ...own.emails],
+		note: own.note ? `${want.note}\n\n${OWN_NOTE_HEADER}\n${own.note}` : want.note,
+	};
+}
+
+/**
+ * What changes between an existing contact and its desired state. `groupIds`: GroupKey → resource name.
+ * `own`: what the card keeps of its own (already merged into `desired`), recorded in its `clientData`.
+ */
+export function contactChanges(
+	existing: ExistingContact,
+	desired: DesiredContact,
+	groupIds: Record<GroupKey, string>,
+	own: Pick<OwnParts, "phones" | "emails"> = { phones: [], emails: [] },
+): string[] {
 	const changes: string[] = [];
 	if (existing.givenName !== desired.givenName || existing.familyName !== desired.familyName) changes.push("όνομα");
 	const phonesOf = (phones: DesiredPhone[]) => phones.map((p) => `${p.key}:${p.type}`);
@@ -385,7 +454,8 @@ export function contactChanges(existing: ExistingContact, desired: DesiredContac
 		)
 	)
 		changes.push("ετικέτες");
-	if (existing.managedKey !== desired.key) changes.push("σύνδεση με το Μαθητολόγιο");
+	if (existing.managedKey !== desired.key || !sameSet(existing.ownPhones, own.phones) || !sameSet(existing.ownEmails, own.emails))
+		changes.push("σύνδεση με το Μαθητολόγιο");
 	return changes;
 }
 
@@ -393,8 +463,11 @@ export function contactChanges(existing: ExistingContact, desired: DesiredContac
  * The steps from `existing` to `desired`.
  *
  * For each register number: the managed contact with that key, else the earlier import of it (a contact
- * whose every number belongs to this register entry) is taken over; further such copies are duplicates.
- * A contact holding numbers that are not this entry's is someone else's card and stays untouched.
+ * whose every number belongs to this register entry, or one named after a person on it) is taken over,
+ * keeping what it holds of its own; further copies holding only this entry's numbers are duplicates.
+ * Any other contact holding numbers that are not this entry's is someone else's card and stays untouched,
+ * and so does a contact with a number that does not parse. A managed contact is deleted only when it holds
+ * nothing of its own (`holdsOwn`).
  */
 export function planContacts(desired: DesiredResult, existing: ExistingContact[], groupIds: Record<GroupKey, string>): ContactsPlan {
 	const byPhone = new Map<string, ExistingContact[]>();
@@ -415,6 +488,7 @@ export function planContacts(desired: DesiredResult, existing: ExistingContact[]
 		excluded: desired.excluded,
 		noPhone: desired.noPhone,
 		untouchedShared: [],
+		kept: [],
 	};
 	const untouched = new Map<string, ContactRemoval>();
 
@@ -426,14 +500,16 @@ export function planContacts(desired: DesiredResult, existing: ExistingContact[]
 			(c) => !claimed.has(c.resourceName),
 		);
 		// Ours to take over: managed for this key, or an import holding only this entry's numbers, or one named
-		// after a pupil on this number (an old import that kept a number the register has since changed).
+		// after a pupil on this number (an old import that kept a number the register has since changed, or a
+		// parent's / teacher's own card: its other numbers are kept). Never a card with a number that does not parse.
 		const named = (c: ExistingContact) => namedAfter(c, want.nameKeys);
-		const fits = (c: ExistingContact) => (c.unparsedPhones === 0 && c.phones.every((p) => ownNumbers.has(p.key))) || named(c);
+		const foreign = (c: ExistingContact) => (c.phones.some((p) => !ownNumbers.has(p.key)) ? 1 : 0);
+		const fits = (c: ExistingContact) => c.unparsedPhones === 0 && (foreign(c) === 0 || named(c));
 		const holdsKey = (c: ExistingContact) => (c.phones.some((p) => p.key === want.key) ? 0 : 1);
 		const managed = candidates.filter((c) => c.managedKey === want.key).sort((a, b) => a.resourceName.localeCompare(b.resourceName));
 		const adoptable = candidates
 			.filter((c) => c.managedKey !== want.key && !(c.managedKey && c.managedKey !== want.key && isManagedKeyWanted(c.managedKey)) && fits(c))
-			.sort((a, b) => holdsKey(a) - holdsKey(b) || a.resourceName.localeCompare(b.resourceName));
+			.sort((a, b) => foreign(a) - foreign(b) || holdsKey(a) - holdsKey(b) || a.resourceName.localeCompare(b.resourceName));
 		for (const c of candidates) if (!managed.includes(c) && !adoptable.includes(c) && !isManaged(c)) untouched.set(c.resourceName, removalOf(c));
 
 		const primary = managed[0] ?? adoptable[0];
@@ -442,7 +518,9 @@ export function planContacts(desired: DesiredResult, existing: ExistingContact[]
 			continue;
 		}
 		claimed.add(primary.resourceName);
-		const changes = contactChanges(primary, want, groupIds);
+		const own = ownPartsOf(primary, want);
+		const merged = withOwnParts(want, primary, own);
+		const changes = contactChanges(primary, merged, groupIds, own);
 		if (changes.length === 0) plan.unchanged++;
 		else
 			plan.update.push({
@@ -450,11 +528,20 @@ export function planContacts(desired: DesiredResult, existing: ExistingContact[]
 				etag: primary.etag,
 				from: displayOf(primary),
 				adopted: primary.managedKey === null,
-				desired: want,
+				desired: merged,
+				own,
 				changes,
 			});
 		for (const extra of [...managed, ...adoptable]) {
 			if (extra === primary) continue;
+			// A copy is deleted only when it holds nothing else: a card with other numbers stays as it is.
+			if (managed.includes(extra) ? holdsOwn(extra) : foreign(extra) > 0 || (isManaged(extra) && holdsOwn(extra))) {
+				if (isManaged(extra)) {
+					claimed.add(extra.resourceName);
+					plan.kept.push(removalOf(extra));
+				} else untouched.set(extra.resourceName, removalOf(extra));
+				continue;
+			}
 			claimed.add(extra.resourceName);
 			plan.duplicates.push(removalOf(extra));
 		}
@@ -463,7 +550,7 @@ export function planContacts(desired: DesiredResult, existing: ExistingContact[]
 	for (const contact of existing) {
 		if (claimed.has(contact.resourceName) || !isManaged(contact)) continue;
 		claimed.add(contact.resourceName);
-		plan.remove.push(removalOf(contact));
+		(holdsOwn(contact) ? plan.kept : plan.remove).push(removalOf(contact));
 	}
 	plan.untouchedShared = [...untouched.values()].filter((c) => !claimed.has(c.resourceName));
 	return plan;
@@ -481,6 +568,7 @@ export function planCounts(plan: ContactsPlan) {
 		excluded: plan.excluded.length,
 		noPhone: plan.noPhone.length,
 		untouchedShared: plan.untouchedShared.length,
+		kept: plan.kept.length,
 	};
 }
 export type PlanCounts = ReturnType<typeof planCounts>;

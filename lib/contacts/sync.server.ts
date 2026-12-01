@@ -4,7 +4,18 @@ import { sha256Hex } from "@lib/auth/passwords";
 import { currentSchoolYear } from "@lib/pupils/years";
 import { executeQuery } from "@lib/utils.server";
 import { accessToken, type ContactsLink } from "./link.server";
-import { MY_CONTACTS, PeopleAPIError, batchCreate, batchDelete, batchUpdate, createGroup, listGroups, listPeople, toExisting } from "./people.server";
+import {
+	MY_CONTACTS,
+	PeopleAPIError,
+	batchCreate,
+	batchDelete,
+	batchUpdate,
+	createGroup,
+	keptPhoneNumbers,
+	listGroups,
+	listPeople,
+	toExisting,
+} from "./people.server";
 import {
 	GROUP_KEYS,
 	GROUP_NAMES,
@@ -120,7 +131,7 @@ async function hashPlan(plan: ContactsPlan) {
 	return sha256Hex(
 		JSON.stringify([
 			plan.create.map((c) => [c.key, c.givenName, c.familyName, c.phones, c.emails, c.note, c.groups]),
-			plan.update.map((u) => [u.resourceName, u.etag, u.desired.key, u.changes]),
+			plan.update.map((u) => [u.resourceName, u.etag, u.desired.key, u.changes, u.own]),
 			plan.remove.map((r) => r.resourceName),
 			plan.duplicates.map((r) => r.resourceName),
 		]),
@@ -162,12 +173,15 @@ export async function previewSync() {
 				phone: formatPhone(u.desired.key),
 				adopted: u.adopted,
 				changes: u.changes,
+				// What the card keeps of its own (a parent's or a teacher's other numbers, emails, note).
+				keeps: [...u.own.phones.map(formatPhone), ...u.own.emails, ...(u.own.note ? ["σημείωση"] : [])],
 			})),
 			remove: plan.remove,
 			duplicates: plan.duplicates,
 			excluded: plan.excluded.map((e) => ({ phone: formatPhone(e.key), pupils: e.pupils })),
 			noPhone: plan.noPhone,
 			untouchedShared: plan.untouchedShared,
+			kept: plan.kept,
 		};
 	} catch (error) {
 		return wrapGoogleError(error);
@@ -225,7 +239,7 @@ export async function applySync(planHash: string, deleteDuplicates: boolean, adm
 			summary.labelsCreated++;
 		}
 		const ownGroups = new Set(Object.values(groupIds));
-		const existingGroups = new Map(people.map((p) => [p.resourceName ?? "", toExisting(p).groups]));
+		const byName = new Map(people.map((p) => [p.resourceName ?? "", p]));
 		summary.created = await batchCreate(token, plan.create, groupIds);
 		summary.updated = await batchUpdate(
 			token,
@@ -234,7 +248,10 @@ export async function applySync(planHash: string, deleteDuplicates: boolean, adm
 				etag: u.etag,
 				desired: u.desired,
 				// Keep what the school added by hand (starred, its own labels); the sync's labels are re-set.
-				keepGroups: (existingGroups.get(u.resourceName) ?? []).filter((g) => g !== MY_CONTACTS && !ownGroups.has(g)),
+				keepGroups: toExisting(byName.get(u.resourceName) ?? {}).groups.filter((g) => g !== MY_CONTACTS && !ownGroups.has(g)),
+				// The card's own numbers and any number that does not parse stay as they are.
+				own: u.own,
+				keepPhones: keptPhoneNumbers(byName.get(u.resourceName) ?? {}, u.own),
 			})),
 			groupIds,
 		);
