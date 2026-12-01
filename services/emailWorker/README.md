@@ -9,6 +9,7 @@ SMS go out through **Bird** (see [SMS campaigns](#sms-campaigns-bird)).
 
 ```
 src/index.ts        Worker entry (transactional email endpoint) — deployed as byzantini-website-emails
+src/dryRun.ts       When the worker really sends (decideDryRun: only with the secret DRY_RUN=false)
 src/observability.ts  Lite per-request telemetry (Analytics Engine + structured logs)
 src/mailersend.ts   mailService (the campaign CLI's send path): MailerSend SDK + {{placeholder}} substitution
 src/sms/            Bird SMS transport: REST client, delivery stats, segment arithmetic, phone normalisation
@@ -17,26 +18,50 @@ src/cli.ts          Campaign CLI (bun run campaign) — run, or --stats to repor
 src/db.ts           D1 access for the CLI (wrangler d1 execute — login-based, no API token)
 render/             React Email components → bun run templates:build → html_templates/
 render/sms/         React Email components rendered to PLAIN TEXT → sms_templates/
-html_templates/     Static templates served by the site at /html_templates/<name> (R2)
+html_templates/     Built templates, published to R2 html_templates/<name> (read by the worker per send)
 text_templates/     Plain-text email alternatives (multipart)
 sms_templates/      Compiled SMS bodies read by the campaign CLI (never published)
-scripts/            templates:build, checkSms, remove-suppressed
+scripts/            templates:build (+ publishTemplates: wrangler r2 object put), checkSms, remove-suppressed
 ```
 
 ## Worker (transactional)
 
-- `POST /` with `{ authToken, to, subject, htmlTemplateName, templateData }` —
+- `POST /` with `{ authToken, to, subject, htmlTemplateName, templateData, replyTo?, dryRun? }` —
   same contract as the retired Cloud Run service; constant-time token check
   against the `SERVICE_AUTH_TOKEN` secret; template read **from the worker's
-  own `BUCKET` R2 binding** (`html_templates/<name>` — the same keys
-  `POST /html-templates` writes; no HTTP fetch from the site); `{{ key }}`
+  own `BUCKET` R2 binding** (`html_templates/<name>`, written by
+  `templates:build --prod`; no HTTP fetch from the site); `{{ key }}`
   substituted per send; MailerSend called directly via its REST API (the
-  `mailersend` npm package is gaxios-based and cannot run on workerd).
-  `DRY_RUN=true` logs instead of sending (local dev).
-- Secrets (never in files): `MAILERSEND_API_KEY`, `SERVICE_AUTH_TOKEN`.
-- The site calls it through the **`EMAIL_SERVICE` service binding** (still
-  sending the shared token in the body) — no URL env var anywhere.
+  `mailersend` npm package is gaxios-based and cannot run on workerd). Any
+  other path answers 404 (`POST /html-templates` is gone).
+- **No public address**: `workers_dev: false` and `preview_urls: false` in
+  `wrangler.jsonc`. The site calls it through the **`EMAIL_SERVICE` service
+  binding** (still sending the shared token in the body) — no URL anywhere.
+- Secrets (never in files): `MAILERSEND_API_KEY`, `SERVICE_AUTH_TOKEN` and
+  the production switch `DRY_RUN`.
 - Every response carries `X-Request-Id` (see [Observability](#observability)).
+
+### When it really sends (`src/dryRun.ts`)
+
+The worker sends **only with the production switch: the Cloudflare secret
+`DRY_RUN=false`**. It is in no file — `wrangler.jsonc` has no `vars`, and
+nothing writes the switch locally — so a local `wrangler dev` never sends,
+whatever its `.dev.vars` holds. Everything else renders the email, logs
+`[dry-run:<reason>]` with a masked recipient and answers 200:
+
+| Reason | When |
+| --- | --- |
+| `request` | the body has `dryRun: true` (the preview site, `EMAIL_DRY_RUN=1`): a request can only turn sending off |
+| `dry_run_var` | `DRY_RUN=true` (forced dry run) |
+| `no_send_switch` | no `DRY_RUN` (every local run, the cron included) |
+| `dry_run_unrecognised` | `DRY_RUN` is neither `true` nor `false` |
+| `no_api_key` | no `MAILERSEND_API_KEY` |
+| `declared_dev` | `ENVIRONMENT=development` (older `.dev.vars` files) |
+| `localhost_host` | a direct call to `localhost` / `127.0.0.1` |
+
+No request header tells production apart (service-binding calls carry no
+`CF-Connecting-IP`, the cron has no request), hence the explicit switch. The
+same decision covers the «Σφάλματα» digest cron.
 
 ### Local run / deploy
 
@@ -45,26 +70,27 @@ bunx wrangler dev --config wrangler.jsonc            # http://127.0.0.1:8788
 bunx wrangler deploy --config wrangler.jsonc         # create/update the Worker
 bunx wrangler secret put MAILERSEND_API_KEY --config wrangler.jsonc
 bunx wrangler secret put SERVICE_AUTH_TOKEN --config wrangler.jsonc
+bunx wrangler secret put DRY_RUN --config wrangler.jsonc   # production only: the value false
 ```
 
 > `--config wrangler.jsonc` is required (nested inside the website repo —
 > wrangler otherwise picks up ../../.wrangler/deploy/config.json). Do not add
 > `--bun`: the Bun runtime wedges `wrangler dev`.
 
-`.dev.vars` (local dev): `DRY_RUN=true`, `MAILERSEND_API_KEY=dev-dummy-key`,
+`.dev.vars` (local dev): `MAILERSEND_API_KEY=dev-dummy-key`,
 `SERVICE_AUTH_TOKEN=<dev token>` (must match the site's
-`AUTOMATED_EMAILS_SERVICE_AUTH_TOKEN`). **Seed the local R2 templates once**
-(after starting `wrangler dev` on 8788) so per-send reads find them:
+`AUTOMATED_EMAILS_SERVICE_AUTH_TOKEN`); never `DRY_RUN=false`. **Seed the
+local R2 templates once** so per-send reads find them (the worker need not be
+running):
 
 ```bash
-bun run templates:build --dev   # publishes into the LOCAL worker → its local R2
+bun run templates:build --dev   # wrangler r2 object put --local → .wrangler/state (what wrangler dev reads)
 ```
 
 > The website's `bun run worker-secrets` (rotation) keeps `SERVICE_AUTH_TOKEN`
-> in sync here — it writes the same value into `.dev.vars`,
-> `.env.development`, `.env.production` and the deployed Cloudflare secret
-> automatically, so `wrangler dev` and `templates:build --dev/--prod` need no
-> manual updates after a rotation.
+> in sync here — it writes the same value into `.dev.vars` and the deployed
+> Cloudflare secret automatically, so `wrangler dev` needs no manual update
+> after a rotation. It never writes `DRY_RUN`.
 
 ## Observability
 
@@ -77,21 +103,21 @@ Enabled in `wrangler.jsonc`:
   automatically on the first write after deploy; no manual dashboard step.
 
 Every request emits **one Analytics Engine data point** and **one structured
-JSON log line** (`{"event":"email_request",...}`) — including template
-publishes and requests that fail auth or validation. Responses also carry an
+JSON log line** (`{"event":"email_request",...}`) — including requests that
+fail auth or validation. Responses also carry an
 `X-Request-Id` header matching the `requestId` of both records.
 
 | Analytics Engine | Field | Meaning |
 | --- | --- | --- |
 | blob1 | `outcome` | `ok` \| `bad_request` \| `unauthorized` \| `error` |
-| blob2 | `endpoint` | `send` (`POST /`) \| `templates` (`POST /html-templates`) \| `-` |
+| blob2 | `endpoint` | `send` (`POST /`) \| `-` (wrong method or path; `templates` in rows from before the route was removed) |
 | blob3 | `template` | template name (`-` when not applicable) |
 | blob4 | `requestId` | UUID, also returned as `X-Request-Id` |
 | blob5 | `colo` | Cloudflare colo that served the request |
 | blob6 | `error` | short failure reason (`-` on success) |
 | double1 | `durationMs` | wall-clock handling time |
 | double2 | `status` | HTTP status returned |
-| double3 | `count` | emails sent (1) or template files in the request (n) |
+| double3 | `count` | emails handled (1, a dry run included) |
 | index | `outcome` | sampling/grouping key |
 
 > **No personal data.** Recipient addresses, subject lines, `templateData` and
@@ -107,7 +133,7 @@ Query the dataset with the [Workers Analytics Engine SQL API](https://developers
 (token needs **Account Analytics Read**):
 
 ```sql
--- sends vs template publishes, by outcome, last 24h
+-- requests by endpoint and outcome, last 24h
 SELECT blob2 AS endpoint, blob1 AS outcome, SUM(_sample_interval) AS requests
 FROM byzantini_email_worker_requests
 WHERE timestamp > NOW() - INTERVAL '1' DAY
@@ -156,7 +182,6 @@ overridable via env).
 | --- | --- |
 | `D1_PROD_DATABASE_NAME` / `D1_DEV_DATABASE_NAME` | Optional overrides (default: `byzantini-db` / `byzantini-db-preview`) |
 | `MAILERSEND_API_KEY` | Email sending (testmail / real sends) |
-| `EMAIL_WORKER_URL` | Worker used by `templates:build --prod/--dev` (preset in `.env.*`) |
 | `BIRD_API_KEY` | SMS sending. A Bird API key (`bk_eu1_…`) with the SMS permission. **Without it every SMS send stays in dry-run**, so a missing key can never turn a preview into a real blast |
 | `BIRD_SMS_FROM` | The sender recipients see: an ASCII alphanumeric sender ID (e.g. `BYZSCHOOL`) or an E.164 number the workspace owns |
 | `BIRD_REGION` / `BIRD_API_URL` | Optional Bird host override (default region `eu1`); the region in the key must match the host |
@@ -172,29 +197,28 @@ for deploys).
 ```bash
 # 1. build templates (React Email → html_templates/, mirror to bucket/latest)
 bun run templates:build
-bun run templates:build --prod   # publish via the email worker's R2 binding (deployed worker)
-bun run templates:build --dev    # publish via the local worker (bunx wrangler dev on 8788)
-bun run templates:build --prod --dry-run   # print the resolved target; publish nothing
+bun run templates:build --prod   # + wrangler r2 object put --remote → byzantini-bucket (production)
+bun run templates:build --dev    # + wrangler r2 object put --local → .wrangler/state (this folder's wrangler dev)
+bun run templates:build --dev --persist-to ../../.wrangler/state   # for a wrangler dev --persist-to session
+bun run templates:build --prod --dry-run   # list what would be written; write nothing
 ```
 
-Publishing POSTs the built files to `<EMAIL_WORKER_URL>/html-templates`, which
-writes them into the `BUCKET` R2 binding (`byzantini-bucket`, keys
-`html_templates/<name>` — the exact keys the worker's per-send template reads
-use, and the same files the site's file proxy used to serve). The CLI needs no
-S3/R2 credentials; the shared `SERVICE_AUTH_TOKEN` authorizes the publish.
-`EMAIL_WORKER_URL` is preset in `.env.development`
-(`http://127.0.0.1:8788`) and `.env.production` (the deployed worker).
+Publishing writes each built file with `wrangler r2 object put` to
+`byzantini-bucket/html_templates/<name>` (content type
+`text/html; charset=utf-8`), the exact keys the worker's per-send template
+reads use (`scripts/publishTemplates.ts`). It goes straight to R2 with the
+existing `wrangler login`: no worker URL (the worker has none), no token, no
+S3/R2 credentials. `--dev` writes the same keys into the local state that
+`wrangler dev --config wrangler.jsonc` run in this folder reads (wrangler
+keeps it in `.wrangler/state` next to the config unless `--persist-to` says
+otherwise); the worker need not be running.
 
-> **Why `--prod` needs `override: true`.** Bun auto-loads `.env.development`
-> before any of these scripts run (`NODE_ENV` is unset for them). `loadEnvFile`
-> historically only set keys *absent* from `process.env`, so `--prod` loaded
-> `.env.production` but kept the auto-loaded dev `EMAIL_WORKER_URL` and every
-> "production" publish died with `ConnectionRefused` against
-> `127.0.0.1:8788`. The CLIs now load their explicitly chosen env file with
-> `override: true` (see `src/loadEnvFile.ts`). `--dry-run` prints the resolved
-> worker URL without publishing, and `--prod` refuses to publish to a localhost
-> URL — use either when a publish seems to go to the wrong place.
+> **Why the CLIs load their env file with `override: true`.** Bun auto-loads
+> `.env.development` before any of these scripts run (`NODE_ENV` is unset for
+> them), so an explicitly chosen `--prod` / `--db prod` file must win over it
+> (see `src/loadEnvFile.ts`).
 
+```bash
 # 2. run a campaign
 bun run campaign                   # list campaigns (shows which support SMS)
 bun run campaign renew-2026        # dry run against the preview D1

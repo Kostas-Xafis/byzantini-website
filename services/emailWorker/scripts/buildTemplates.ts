@@ -5,6 +5,7 @@ import { templates } from "../render/index";
 import { smsTemplates } from "../render/sms/index";
 import { loadEnvFile } from "../src/loadEnvFile";
 import { estimateSegments } from "../src/sms/segments";
+import { DEFAULT_LOCAL_STATE, describeTarget, publishTemplates, TEMPLATE_BUCKET, type PublishTarget } from "./publishTemplates";
 
 /**
  * Compiles the React Email template registry into static HTML files under
@@ -16,14 +17,15 @@ import { estimateSegments } from "../src/sms/segments";
  *
  * Usage:
  *   bun run templates:build              # local files only
- *   bun run templates:build --prod       # also publish via the email worker's R2 binding (deployed worker)
- *   bun run templates:build --dev        # also publish via the email worker running locally (wrangler dev on 8788)
- *   bun run templates:build --prod --dry-run   # show the resolved target and stop before publishing
+ *   bun run templates:build --prod       # also publish to the production R2 bucket (wrangler r2 object put --remote)
+ *   bun run templates:build --dev        # also publish to the local R2 of this folder's `wrangler dev`
+ *   bun run templates:build --dev --persist-to ../../.wrangler/state   # ...of a `wrangler dev --persist-to` session
+ *   bun run templates:build --prod --dry-run   # show what would be written and stop before publishing
  *
- * Publishing POSTs the built files to <EMAIL_WORKER_URL>/html-templates
- * (byzantini-website-emails), which writes them to the R2 bucket binding at
- * exactly "html_templates/<name>" — the keys the site serves
- * (src/pages/[...slug].ts -> Bucket.get). No S3 credentials needed.
+ * Publishing writes each built file with `wrangler r2 object put` to
+ * `byzantini-bucket/html_templates/<name>`, the keys the emails worker's
+ * per-send reads use (scripts/publishTemplates.ts). It needs the existing
+ * `wrangler login`, no token and no worker URL.
  * SMS bodies are never published; they stay local to the CLI.
  */
 const args = process.argv.slice(2);
@@ -31,8 +33,19 @@ const wantsProd = args.includes("--prod");
 const wantsDev = args.includes("--dev");
 if (wantsProd && wantsDev) throw new Error("Pass either --prod or --dev, not both.");
 const uploadTarget: "prod" | "dev" | null = wantsProd ? "prod" : wantsDev ? "dev" : null;
-/** `--dry-run`: build + report the publish target, but make no network request. */
+/** `--dry-run`: build + report what would be published, but write nothing to any bucket. */
 const dryRun = args.includes("--dry-run");
+/** `--persist-to <dir>` (with `--dev`): the local state folder of a `wrangler dev` started with the same flag. */
+const persistIndex = args.indexOf("--persist-to");
+const persistTo = persistIndex === -1 ? null : args[persistIndex + 1];
+if (persistIndex !== -1 && (!persistTo || persistTo.startsWith("--"))) throw new Error("--persist-to needs a folder.");
+if (persistTo && uploadTarget !== "dev") throw new Error("--persist-to applies to --dev only.");
+const publishTarget: PublishTarget | null =
+	uploadTarget === "prod"
+		? { kind: "prod" }
+		: uploadTarget === "dev"
+			? { kind: "dev", persistTo: persistTo ? path.resolve(persistTo) : DEFAULT_LOCAL_STATE }
+			: null;
 
 /** Bird rejects a free-text SMS above 12 segments outright, so warn when a body approaches it. */
 const SMS_HARD_CAP = 12;
@@ -42,61 +55,13 @@ const envFile = uploadTarget === "prod" ? ".env.production" : uploadTarget === "
 
 // `override: true` — the target was picked explicitly on the command line, so
 // the matching env file MUST win over the `.env.development` Bun auto-loaded
-// before this script started. Without it, `--prod` kept the dev
-// `EMAIL_WORKER_URL` (http://127.0.0.1:8788) and every "production" publish
-// failed with ConnectionRefused. See src/loadEnvFile.ts.
+// before this script started (e.g. its PROJECT_ABSOLUTE_PATH). See
+// src/loadEnvFile.ts.
 if (envFile) loadEnvFile(path.join(envDir, envFile), { override: true });
 
 const templatesDir = path.resolve(import.meta.dir, "../html_templates");
 const projectPath = process.env.PROJECT_ABSOLUTE_PATH;
 const bucketTemplatesDir = projectPath ? path.resolve(projectPath, "bucket/latest/html_templates") : null;
-
-/** A URL that points back at this machine (wrangler dev), never at production. */
-const LOCAL_URL_PATTERN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d+)?(\/|$)/i;
-
-/**
- * Resolves — and sanity-checks — where the publish would go, so a wrong or
- * stale env file fails loudly instead of silently hitting the wrong worker.
- */
-function resolvePublishTarget(): { workerUrl: string; authToken: string } {
-	const workerUrl = (process.env.EMAIL_WORKER_URL ?? "").replace(/\/+$/, "");
-	if (!workerUrl) {
-		throw new Error(
-			`Missing EMAIL_WORKER_URL for the ${uploadTarget} upload (set it to the byzantini-website-emails worker URL).`,
-		);
-	}
-	if (!process.env.SERVICE_AUTH_TOKEN) {
-		throw new Error("Missing SERVICE_AUTH_TOKEN — the worker's token for template publishing.");
-	}
-	if (uploadTarget === "prod" && LOCAL_URL_PATTERN.test(workerUrl)) {
-		throw new Error(
-			`Refusing to publish --prod to the local URL ${workerUrl}.\n` +
-				`EMAIL_WORKER_URL was read from ${envFile ?? "the environment"} — fix it before retrying.`,
-		);
-	}
-	return { workerUrl, authToken: process.env.SERVICE_AUTH_TOKEN };
-}
-
-/**
- * Publishes built templates through the email worker's R2 binding
- * (`POST /html-templates` on byzantini-website-emails) — the CLI itself never
- * needs S3/R2 credentials. The worker writes the keys the site serves.
- */
-async function publishToWorker(files: { key: string; path: string }[]) {
-	const { workerUrl, authToken } = resolvePublishTarget();
-	const res = await fetch(`${workerUrl}/html-templates`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({
-			authToken,
-			files: await Promise.all(
-				files.map(async (file) => ({ key: file.key, content: await readFile(file.path, "utf8") })),
-			),
-		}),
-	});
-	if (!res.ok) throw new Error(`Template upload failed (${res.status}): ${await res.text()}`);
-	console.log(`Uploaded ${files.length} file(s) via ${workerUrl} (${uploadTarget})`);
-}
 
 const produced: { key: string; path: string }[] = [];
 
@@ -138,29 +103,24 @@ for (const t of smsTemplates) {
 	smsReport.push({ name: t.name, ...segments });
 	// Greek is UCS-2, so the segment count IS the cost story — print it beside
 	// every file so an over-long edit shows up here rather than mid-campaign.
-	console.log(
-		`Wrote  ${path.relative(process.cwd(), target)} (${segments.count} segment(s), ${segments.characters} ${segments.encoding} chars)`,
-	);
+	console.log(`Wrote  ${path.relative(process.cwd(), target)} (${segments.count} segment(s), ${segments.characters} ${segments.encoding} chars)`);
 }
 
 if (smsReport.length > 0) {
 	const worst = smsReport.reduce((a, b) => (b.count > a.count ? b : a));
 	console.log(`SMS bodies: ${smsReport.length} built; largest is ${worst.count} segment(s) (${worst.name}).`);
 	if (worst.count > SMS_HARD_CAP) {
-		console.warn(
-			`WARNING: Bird rejects a body above ${SMS_HARD_CAP} segments — shorten ${worst.name} (or split the campaign).`,
-		);
+		console.warn(`WARNING: Bird rejects a body above ${SMS_HARD_CAP} segments — shorten ${worst.name} (or split the campaign).`);
 	}
 }
 
-if (uploadTarget && dryRun) {
-	const { workerUrl } = resolvePublishTarget();
-	console.log(
-		`\n[dry-run] would publish ${produced.length} file(s) to ${workerUrl}/html-templates (${uploadTarget}, ${envFile}).`,
-	);
-} else if (uploadTarget) {
-	await publishToWorker(produced);
-	console.log(`\nDone — ${produced.length} template(s) published via the email worker (${uploadTarget}).`);
+if (publishTarget && dryRun) {
+	console.log(`\n[dry-run] would write ${produced.length} file(s) to ${describeTarget(publishTarget)}:`);
+	for (const file of produced) console.log(`  ${TEMPLATE_BUCKET}/${file.key}`);
+} else if (publishTarget) {
+	console.log(`\nPublishing ${produced.length} file(s) to ${describeTarget(publishTarget)}…`);
+	await publishTemplates(produced, publishTarget);
+	console.log(`\nDone — ${produced.length} template(s) published to ${describeTarget(publishTarget)}.`);
 }
 
 if (!bucketTemplatesDir && !uploadTarget) {

@@ -129,5 +129,5 @@ a route that starts failing after a deploy or a data edge case, a worker that ca
 `cd services/emailWorker && bunx wrangler dev --config wrangler.jsonc --name errors-digest-check --port 8790
 --persist-to ../../.wrangler/state --test-scheduled --var DRY_RUN:true`, then `curl
 'http://localhost:8790/__scheduled?cron=*/15+*+*+*+*'` — it reads the site's local dev database and only logs
-(`[dry-run:…]`, masked recipients). Keep `DRY_RUN:true` on the command line: the cron has no request to recognise
-a local run by.
+(`[dry-run:…]`, masked recipients). A local run never sends anyway (the worker sends only with the production secret
+`DRY_RUN=false`); `--var DRY_RUN:true` keeps it so even if a local `.dev.vars` holds the switch.

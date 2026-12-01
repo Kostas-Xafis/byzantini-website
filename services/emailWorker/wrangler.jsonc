@@ -8,10 +8,13 @@
 	"main": "src/index.ts",
 	"compatibility_date": "2026-08-31",
 
-	// R2 bucket (production, byzantini-bucket) — `POST /html-templates`
-	// (templates:build publish) writes built templates to html_templates/<name>,
-	// and every send reads its template back from the same keys. The website
-	// calls the worker through the EMAIL_SERVICE service binding.
+	// Only the site's EMAIL_SERVICE binding calls this worker: no public workers.dev or preview URL.
+	"workers_dev": false,
+	"preview_urls": false,
+
+	// R2 bucket (production, byzantini-bucket): every send reads its template from html_templates/<name>.
+	// `bun run templates:build --prod` writes those keys with `wrangler r2 object put` (never through this worker);
+	// `--dev` writes them into this folder's local state (.wrangler/state), which `wrangler dev` reads.
 	"r2_buckets": [{ "binding": "BUCKET", "bucket_name": "byzantini-bucket" }],
 
 	// The website's production database — read/written only by the «Σφάλματα» digest cron
@@ -25,12 +28,10 @@
 	// Test locally: `bunx wrangler dev --config wrangler.jsonc --test-scheduled` then GET /__scheduled.
 	"triggers": { "crons": ["*/15 * * * *"] },
 
-	// ENVIRONMENT=production makes `decideDryRun` really send. It must live here: the site calls this worker
-	// through a service binding (no CF-Connecting-IP), so without it every email would be a silent dry run,
-	// and a dashboard-only var is wiped by a plain `wrangler deploy`. Local `wrangler dev` overrides it with
-	// ENVIRONMENT=development from `.dev.vars` (`bun run worker-secrets` adds that line when it is missing).
-	// (SITE_URL is gone: per-send template reads come from the BUCKET binding above.)
-	"vars": { "ENVIRONMENT": "production" },
+	// No `vars`. The worker sends real email only with the production switch, the Cloudflare secret DRY_RUN=false
+	// (`bunx wrangler secret put DRY_RUN --config wrangler.jsonc`; src/dryRun.ts). Secrets survive a deploy and are
+	// in no file, so a local `wrangler dev` only renders and logs, whatever its .dev.vars holds. Never put DRY_RUN
+	// (or the old ENVIRONMENT=production) here.
 
 	// Lite request telemetry: one Analytics Engine data point per request
 	// (outcome, endpoint, template, duration, status, count) plus a structured
@@ -45,7 +46,7 @@
 		}
 	],
 
-	// Volume is low (transactional sends + occasional template publishes), so
+	// Volume is low (transactional sends + the error digest), so
 	// sample everything and keep the per-invocation logs alongside our own
 	// structured lines.
 	"observability": {

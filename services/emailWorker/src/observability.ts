@@ -31,11 +31,11 @@ export interface RequestLog {
 	status: number;
 	/** Wall-clock handling time in milliseconds. */
 	durationMs: number;
-	/** `send` (POST /) or `templates` (POST /html-templates); `-` if unknown. */
+	/** `send` (POST /); `-` for anything else (wrong method or path). */
 	endpoint: string;
 	/** Recipient template name — an internal identifier, never the recipient. */
 	template: string;
-	/** Emails sent (1) or template files in the request (n); 0 when unknown. */
+	/** Emails handled (1, a dry run included); 0 when none. */
 	count: number;
 	/** Cloudflare colo that served the request, `-` when unavailable. */
 	colo: string;

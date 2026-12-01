@@ -94,7 +94,8 @@ bun run dev                       # Astro dev server on http://localhost:4321
 To exercise PDFs or emails locally, start the matching worker in another terminal from its folder
 (`bunx wrangler dev --config wrangler.jsonc`, no `--bun`): pdfWorker on :8787, emailWorker on :8788.
 `astro dev` resolves the `PDF_SERVICE` / `EMAIL_SERVICE` bindings to those sessions automatically. A local
-email-worker request never sends real mail (it renders, logs `[dry-run:…]` and returns 200).
+email-worker request never sends real mail (it renders, logs `[dry-run:…]` and returns 200): only the deployed
+worker's Cloudflare secret `DRY_RUN=false` switches sending on, and the preview site always asks for a dry run.
 
 ## Architecture 🧭
 

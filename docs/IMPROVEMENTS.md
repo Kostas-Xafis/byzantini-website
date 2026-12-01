@@ -68,7 +68,9 @@ Still open from this list: **B3** (verify email delivery on a real deploy), **B7
 
 ### B3. Production emails are probably never sent **[verify]**
 
-**Status:** ⏸ Deferred — to be tested on a real deploy later
+**Status:** ⏸ Deferred — to be tested on a real deploy later. (2026-12: the worker now sends only with the Cloudflare
+secret `DRY_RUN=false`, `vars.ENVIRONMENT` is gone, and preview asks for a dry run on every send, `EMAIL_DRY_RUN=1`;
+see AGENTS.md «Aux services». The notes below describe the code before that.)
 - `services/emailWorker/src/index.ts:288–307` `decideDryRun`: when neither `DRY_RUN` nor `ENVIRONMENT` is set, a request
   without `CF-Connecting-IP` is treated as local → dry-run.
 - The site calls the worker via the `EMAIL_SERVICE` binding with a freshly built request
@@ -233,7 +235,7 @@ Still open from this list: **B3** (verify email delivery on a real deploy), **B7
 | S3 | No security headers at all (CSP, frame-ancestors, HSTS, nosniff, Referrer-Policy); no `src/middleware.ts`. | — | Astro middleware with a baseline set; strict CSP on `/admin`. | ✅ Done 2026-10-15 (strict CSP on the dashboard/sign-in; public pages baseline only) |
 | S4 | ΑΜ+ΑΜΚΑ lookup is brute-forceable (ΑΜΚΑ = DDMMYY+5 digits; ~10k guesses with a known birth date) and returns the full row incl. `review_note`, `needs_review`, payment fields. | `pupils.ts:574–597` | Rate limit/Turnstile; return only prefill fields. | 🟡 Partly done — `3c559a1`: rate limited. Left: return only the fields the form needs |
 | S5 | Newsletter: `getSubscriptionToken` returns anyone's unsubscribe token (→ unsubscribe anyone, membership oracle); `emailSubscribe` accepts any string, no double opt-in. | `emailSubscriptions.ts:23–61` | Remove/guard the token route; `z.email()`; confirmation email. | 🟡 Partly done — `94e84ae`: tokens are now cryptographically random; the public token route is gone, `emailSubscribe` validates the address, is rate-limited, answers the same for an existing address and stores it lower-case (unsubscribe removes every spelling). Left: double opt-in |
-| S6 | Both aux workers are reachable on `*.workers.dev` (default `workers_dev: true`); the email worker exposes `/html-templates` (bucket writes) behind the shared token. | `services/*/wrangler.jsonc` | `"workers_dev": false`; separate token or `wrangler r2 object put` for templates. | ⬜ Open |
+| S6 | Both aux workers are reachable on `*.workers.dev` (default `workers_dev: true`); the email worker exposes `/html-templates` (bucket writes) behind the shared token. | `services/*/wrangler.jsonc` | `"workers_dev": false`; separate token or `wrangler r2 object put` for templates. | ✅ Done (2026-12): both workers have `workers_dev: false` + `preview_urls: false`; `/html-templates` is deleted and `templates:build --prod/--dev` writes with `wrangler r2 object put` (`services/emailWorker/scripts/publishTemplates.ts`) |
 | S7 | OAuth: `email_verified` not checked; `code`/`state` unencoded in the callback URL; logout revokes the `sid` from the body, not the cookie; `authentication.ts:189` duplicates the `:185` check (dead). | `authentication.ts`, `oauth2callback.astro:14` | — | ✅ Done (2026-10-15): admin auth rework (migration 0008, AGENTS.md "Admin authentication") — the callback finishes server-side (no URL round trip), signed `oauth_flow` cookie, one state check, accounts matched on provider subject; plus multi-device hashed sessions, PBKDF2, Apple/Microsoft, «Ο λογαριασμός μου» |
 | S8 | Email worker logs full recipient addresses (minors/parents) despite `maskEmail` existing. | `services/emailWorker/src/index.ts:269` | Use `maskEmail`. | ⬜ Open |
 | S9 | `wrangler.jsonc:14` `assets.directory: "./dist"` — works only thanks to the adapter's `.wrangler/deploy/config.json` redirect. Deploying with the root config would publish `dist/server/.dev.vars` (real dev secrets) as a static file. | `wrangler.jsonc:14` | `./dist/client`. | ⬜ Open |
