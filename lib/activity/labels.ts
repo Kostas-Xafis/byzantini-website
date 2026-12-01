@@ -71,6 +71,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"InterestDeclarations.delete": "Διαγραφή δηλώσεων ενδιαφέροντος",
 	"Authentication.changePassword": "Αλλαγή κωδικού",
 	"Authentication.unlinkProvider": "Αποσύνδεση λογαριασμού εισόδου",
+	"Authentication.revokeSession": "Αποσύνδεση συσκευής",
+	"Authentication.revokeOtherSessions": "Αποσύνδεση άλλων συσκευών",
 
 	"GoogleContacts.connect": "Σύνδεση λογαριασμού Google για τις επαφές",
 	"GoogleContacts.disconnect": "Αποσύνδεση λογαριασμού Google των επαφών",

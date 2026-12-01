@@ -25,6 +25,8 @@ function sysUsersTest() {
 		});
 
 		const json = await getJson<APIResponse["SysUsers.createRegisterLink"]>(res);
+		// The link comes back only outside production (the dev server the tests run against); in production it
+		// reaches the invited inbox alone, so no admin can take over someone else's invite.
 		expectBody(json, z.object({ link: z.string() }));
 
 		newSysUserLink = json.data.link;

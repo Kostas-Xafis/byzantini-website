@@ -13,7 +13,8 @@ import { Apple, Google, MicrosoftEntraId, decodeIdToken } from "arctic";
  * claims are read without re-verifying the signature (OIDC Core §3.1.3.7).
  *
  * Accounts are matched on `subject` (the provider's stable account id). `email` is informational, except
- * that an invite is only accepted when the provider reports the invited address.
+ * that an invite is only accepted when the provider reports the invited address as verified
+ * (`verifiesEmail`: Microsoft never does, so it cannot be used to sign up on an invite).
  */
 
 export type ProviderId = "google" | "apple" | "microsoft";
@@ -32,6 +33,8 @@ export type ProviderInfo = { id: ProviderId; label: string };
 type ProviderDefinition = ProviderInfo & {
 	/** Apple posts the result back (`response_mode=form_post`) instead of redirecting with a query string. */
 	formPost: boolean;
+	/** Whether the provider can vouch for the email it reports (`emailVerified`): needed to sign up on an invite. */
+	verifiesEmail: boolean;
 	isConfigured(env: Readonly<EnvTypes>): boolean;
 	authorizationURL(origin: string, state: string, codeVerifier: string): URL;
 	exchange(origin: string, code: string, codeVerifier: string): Promise<ProviderProfile>;
@@ -79,6 +82,7 @@ const definitions: Record<ProviderId, ProviderDefinition> = {
 		id: "google",
 		label: "Google",
 		formPost: false,
+		verifiesEmail: true,
 		isConfigured: (env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
 		authorizationURL: (origin, state, verifier) => {
 			const url = google(origin).createAuthorizationURL(state, verifier, OIDC_SCOPES);
@@ -96,6 +100,7 @@ const definitions: Record<ProviderId, ProviderDefinition> = {
 		id: "apple",
 		label: "Apple",
 		formPost: true,
+		verifiesEmail: true,
 		isConfigured: (env) => !!(env.APPLE_CLIENT_ID && env.APPLE_TEAM_ID && env.APPLE_KEY_ID && env.APPLE_PRIVATE_KEY),
 		authorizationURL: (origin, state) => {
 			// Apple has no PKCE here; the signed state cookie (lib/auth/oauthFlow.ts) binds the round trip.
@@ -115,6 +120,7 @@ const definitions: Record<ProviderId, ProviderDefinition> = {
 		id: "microsoft",
 		label: "Microsoft",
 		formPost: false,
+		verifiesEmail: false,
 		isConfigured: (env) => !!(env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET),
 		authorizationURL: (origin, state, verifier) => {
 			const url = microsoft(origin).createAuthorizationURL(state, verifier, OIDC_SCOPES);
@@ -147,6 +153,11 @@ export function enabledProviders(): ProviderInfo[] {
 		const { label } = definitions[id];
 		return { id, label };
 	});
+}
+
+/** Enabled providers that can be used to sign up on an invite (they vouch for the email they report). */
+export function signupProviders(): ProviderInfo[] {
+	return enabledProviders().filter(({ id }) => definitions[id].verifiesEmail);
 }
 
 /** Display info for any known provider (also ones disabled here, e.g. an identity linked in production). */

@@ -106,7 +106,9 @@ export const test = base.extend<{ admins: { create: (role?: Role) => Promise<Tes
 			async create(role: Role = "secretary") {
 				const email = `e2e.${role}.${randomTag()}@example.com`;
 				const password = `E2e-${randomTag()}-${randomTag()}`;
-				const { link } = await apiJson<{ link: string }>(harness, "POST", "/sys/register", { email });
+				// The invite answers its link only outside production (a local dev server), never to a deployed site's admin.
+				const { link } = await apiJson<{ link?: string }>(harness, "POST", "/sys/register", { email });
+				expect(link, "the invite link (E2E_BASE_URL must be a local dev server)").toBeTruthy();
 				const signup = await newApiContext();
 				try {
 					const { id } = await apiJson<{ id: number }>(signup, "POST", `/sys/register/${link}`, { email, password });

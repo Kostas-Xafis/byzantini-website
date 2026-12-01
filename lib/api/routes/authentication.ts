@@ -175,10 +175,17 @@ async function oauthLogin({ flow, profile, provider, label, cookies, request }: 
 	return flow.redirect && isSafeRedirectTarget(flow.redirect) ? flow.redirect : ADMIN_HOME;
 }
 
+/** Why a provider that does not vouch for its email (Microsoft) cannot be used on an invite. */
+const unverifiedSignupMessage = (label: string) =>
+	`Η εγγραφή με λογαριασμό ${label} δεν είναι δυνατή, γιατί δεν επιβεβαιώνει τη διεύθυνση email. ` +
+	"Εγγραφείτε με κωδικό ή με λογαριασμό Google. Μπορείτε να συνδέσετε τον λογαριασμό αργότερα, από «Ο λογαριασμός μου».";
+
 /** `signup`: create the invited admin with this provider account as their way in. */
 async function oauthSignup({ flow, profile, provider, label, cookies, request, T }: FlowContext) {
 	if (!flow.link) throw APIError.badRequest("Λείπει η πρόσκληση");
 	if (!profile.email) throw APIError.badRequest(`Ο λογαριασμός ${label} δεν έδωσε διεύθυνση email.`);
+	// The invite is bound to an email: only an address the provider vouches for may take it.
+	if (!profile.emailVerified) throw APIError.badRequest(unverifiedSignupMessage(label));
 	if (await findIdentity(provider, profile.subject)) {
 		throw APIError.conflict(`Αυτός ο λογαριασμός ${label} είναι ήδη συνδεδεμένος με διαχειριστή. Χρησιμοποιήστε τη σελίδα εισόδου.`);
 	}
@@ -315,6 +322,7 @@ export const authenticationRoutes = {
 				if (body.intent === "link") {
 					flow.userId = (await currentSession(cookies)).userId;
 				} else if (body.intent === "signup") {
+					if (!provider.verifiesEmail) throw APIError.badRequest(unverifiedSignupMessage(provider.label));
 					if (!body.link || !(await findRegisterLink(T, body.link))) throw APIError.gone("Ο σύνδεσμος εγγραφής δεν είναι έγκυρος ή έχει λήξει");
 					flow.link = body.link;
 				} else if (isSafeRedirectTarget(body.redirect)) {
@@ -391,7 +399,10 @@ export const authenticationRoutes = {
 			const user = await loadUser(session.userId);
 			const identities = await identitiesOf(user.id);
 			if (!identities.some((i) => i.provider === params.provider)) throw APIError.notFound("Ο λογαριασμός δεν είναι συνδεδεμένος");
-			if (!hasPassword(user.password) && identities.length <= 1) {
+			// Only providers enabled here count as a way in (an identity of a provider without env vars cannot sign in).
+			const enabled = new Set(enabledProviders().map((p) => p.id));
+			const otherWaysIn = identities.filter((i) => i.provider !== params.provider && isProviderId(i.provider) && enabled.has(i.provider));
+			if (!hasPassword(user.password) && otherWaysIn.length === 0) {
 				throw APIError.badRequest("Δεν μπορείτε να αφαιρέσετε τον μοναδικό τρόπο εισόδου. Ορίστε πρώτα κωδικό ή συνδέστε άλλον λογαριασμό.");
 			}
 			await executeQuery("DELETE FROM sys_user_identities WHERE user_id = ? AND provider = ?", [user.id, params.provider]);
@@ -408,8 +419,9 @@ export const authenticationRoutes = {
 				const session = await currentSession(cookies);
 				const user = await loadUser(session.userId);
 				await executeQuery("UPDATE sys_users SET password = ? WHERE id = ?", [await hashPassword(body.new_password), user.id]);
-				// Whoever knew the old password is signed out everywhere else.
+				// Whoever knew the old password is signed out everywhere else, and a pending «Ξέχασα τον κωδικό» link stops working.
 				await revokeUserSessions(user.id, session.id);
+				await executeQuery("DELETE FROM sys_user_password_resets WHERE user_id = ?", [user.id]);
 				return hasPassword(user.password) ? "Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν." : "Ο κωδικός ορίστηκε";
 			}, "Σφάλμα κατά την αλλαγή του κωδικού"),
 	),
