@@ -47,6 +47,13 @@ export function sessionCookieOf(response: Response): string | undefined {
 	return value || undefined;
 }
 
+/**
+ * The harness admin's cookie, only on signed-in calls: `useTestAPI(…, false)` is an anonymous visitor (the public form,
+ * a signup). Sending the cookie there anyway made a signup end the harness's own session (a sign-in ends the session the
+ * browser had).
+ */
+const sessionHeader = (signedIn: boolean): Record<string, string> => (signedIn && session_id ? { Cookie: `session_id=${session_id}` } : {});
+
 // testing purposes version — Phase 4 envelope: server returns `{ data }` | `{ message }` | `{ error }`
 export const useTestAPI = async <T extends APIEndpointNames>(endpoint: T, req?: APIArgs[T], getSessionId = true) => {
 	try {
@@ -58,7 +65,7 @@ export const useTestAPI = async <T extends APIEndpointNames>(endpoint: T, req?: 
 		let fetcher: any = undefined;
 		if (req === undefined) {
 			const url = VITE_URL + "/api" + Route.path;
-			return (fetcher = fetch(url, { method: Route.method, headers: { Cookie: `session_id=${session_id}`, Origin: VITE_URL } }));
+			return (fetcher = fetch(url, { method: Route.method, headers: { ...sessionHeader(getSessionId), Origin: VITE_URL } }));
 		} else {
 			assertOwnProp(req, "RequestObject");
 			assertOwnProp(req, "UrlArgs");
@@ -75,7 +82,7 @@ export const useTestAPI = async <T extends APIEndpointNames>(endpoint: T, req?: 
 			const IsBlob = RequestObject instanceof Blob;
 			const body = (IsBlob || Route.multipart ? RequestObject : (RequestObject && JSON.stringify(RequestObject)) || null) as any;
 			const headers = {
-				Cookie: `session_id=${session_id}`,
+				...sessionHeader(getSessionId),
 				// Astro ≥6 enforces CSRF origin checks on form posts — the test client
 				// must send an Origin header like a real browser would.
 				Origin: VITE_URL,
