@@ -125,7 +125,11 @@ export async function getJson<T>(res: Response): Promise<any> {
  * (`src/pages/[...slug].ts` → Bucket → the locally emulated R2 binding).
  * Returns the bytes, or null when the object does not exist (404).
  */
-export async function fetchBucketFile(filename: string): Promise<ArrayBuffer | null> {
+/**
+ * A public bucket file through the site's catch-all (null on 404). `asAdmin` sends the harness admin's cookie: a hidden
+ * or former teacher's CV/picture is served only to a signed-in admin.
+ */
+export async function fetchBucketFile(filename: string, { asAdmin = false }: { asAdmin?: boolean } = {}): Promise<ArrayBuffer | null> {
 	const base = VITE_URL.endsWith("/") ? VITE_URL : `${VITE_URL}/`;
 	const url =
 		base +
@@ -133,7 +137,8 @@ export async function fetchBucketFile(filename: string): Promise<ArrayBuffer | n
 			.split("/")
 			.map((segment) => encodeURIComponent(segment))
 			.join("/");
-	const res = await fetch(url);
+	if (asAdmin) await setSessionId();
+	const res = await fetch(url, asAdmin ? { headers: { Cookie: `session_id=${session_id}` } } : undefined);
 	if (res.status === 404) return null;
 	if (!res.ok) throw new Error(`Bucket proxy GET failed (${res.status}) for ${filename}`);
 	return res.arrayBuffer();

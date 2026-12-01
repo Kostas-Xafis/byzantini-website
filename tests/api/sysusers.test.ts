@@ -40,18 +40,26 @@ function sysUsersTest() {
 		expectBody(json, z.object({ isValid: z.literal(true) }));
 	});
 	test("--sysusers-- #2b invite rejects a different email", async () => {
-		const res = await useTestAPI("SysUsers.registerSysUser", {
-			RequestObject: { email: R.email(), password: sysUser.password },
-			UrlArgs: { link: newSysUserLink as string },
-		});
+		const res = await useTestAPI(
+			"SysUsers.registerSysUser",
+			{
+				RequestObject: { email: R.email(), password: sysUser.password },
+				UrlArgs: { link: newSysUserLink as string },
+			},
+			false,
+		);
 		expect(res.status).not.toBe(200);
 		expectBody(await res.json(), undefined, true);
 	});
 	test("--sysusers-- #3", async () => {
-		const res = await useTestAPI("SysUsers.registerSysUser", {
-			RequestObject: sysUser,
-			UrlArgs: { link: newSysUserLink as string },
-		});
+		const res = await useTestAPI(
+			"SysUsers.registerSysUser",
+			{
+				RequestObject: sysUser,
+				UrlArgs: { link: newSysUserLink as string },
+			},
+			false,
+		);
 
 		const json = await getJson<APIResponse["SysUsers.registerSysUser"]>(res);
 		expectBody(json, z.object({ id: z.number(), email: z.string() }));
@@ -60,10 +68,14 @@ function sysUsersTest() {
 		newSysUserId = json.data.id;
 	});
 	test("--sysusers-- #3b invite cannot be used twice", async () => {
-		const res = await useTestAPI("SysUsers.registerSysUser", {
-			RequestObject: sysUser,
-			UrlArgs: { link: newSysUserLink as string },
-		});
+		const res = await useTestAPI(
+			"SysUsers.registerSysUser",
+			{
+				RequestObject: sysUser,
+				UrlArgs: { link: newSysUserLink as string },
+			},
+			false,
+		);
 		expect(res.status).not.toBe(200);
 		expectBody(await res.json(), undefined, true);
 

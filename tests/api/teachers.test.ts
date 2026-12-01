@@ -66,7 +66,7 @@ function teachersTest() {
 			throw new Error("Teacher CV was not saved after upload");
 		}
 
-		const uploadedFile = await fetchBucketFile(`kathigites/cv/${teacherJson.data.cv}`);
+		const uploadedFile = await fetchBucketFile(`kathigites/cv/${teacherJson.data.cv}`, { asAdmin: true });
 		if (uploadedFile == null) {
 			throw new Error("Uploaded teacher CV file was not found in bucket");
 		}
@@ -97,8 +97,8 @@ function teachersTest() {
 		const second = await cvOf();
 		expect(second).not.toBe(first);
 		expect(fileBaseName(second as string)).toBe("John Doe");
-		expect(await fetchBucketFile(`kathigites/cv/${second}`)).not.toBeNull();
-		expect(await fetchBucketFile(`kathigites/cv/${first}`)).toBeNull();
+		expect(await fetchBucketFile(`kathigites/cv/${second}`, { asAdmin: true })).not.toBeNull();
+		expect(await fetchBucketFile(`kathigites/cv/${first}`, { asAdmin: true })).toBeNull();
 	});
 	test("--teachers-- #3", async () => {
 		const res = await useTestAPI("Teachers.fileRename", {
@@ -122,8 +122,8 @@ function teachersTest() {
 
 		const after = await cvOf();
 		expect(after).toMatch(/^Jane Doe-[0-9a-z]{8}\.pdf$/);
-		expect(await fetchBucketFile(`kathigites/cv/${after}`)).not.toBeNull();
-		expect(await fetchBucketFile(`kathigites/cv/${before}`)).toBeNull();
+		expect(await fetchBucketFile(`kathigites/cv/${after}`, { asAdmin: true })).not.toBeNull();
+		expect(await fetchBucketFile(`kathigites/cv/${before}`, { asAdmin: true })).toBeNull();
 	});
 	test("--teachers-- #4", async () => {
 		const beforeDeleteRes = await useTestAPI("Teachers.getById", {
@@ -152,7 +152,7 @@ function teachersTest() {
 			throw new Error("Teacher CV was not cleared after deletion");
 		}
 
-		const deletedFile = await fetchBucketFile(`kathigites/cv/${deletedCvFilename}`);
+		const deletedFile = await fetchBucketFile(`kathigites/cv/${deletedCvFilename}`, { asAdmin: true });
 		if (deletedFile != null) {
 			throw new Error("Teacher CV file still exists in bucket after deletion");
 		}
