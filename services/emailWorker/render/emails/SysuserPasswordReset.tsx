@@ -16,25 +16,19 @@ export function SysuserPasswordReset({ token }: SysuserPasswordResetProps) {
 	return (
 		<EmailLayout preview="Επαναφορά κωδικού διαχειριστή: ο σύνδεσμος ισχύει για 1 ώρα.">
 			<MailText>Χαίρετε,</MailText>
-			<MailText>
-				λάβαμε αίτημα επαναφοράς του κωδικού του λογαριασμού διαχειριστή σας στη Σχολή Βυζαντινής και
-				Παραδοσιακής Μουσικής.
-			</MailText>
+			<MailText>λάβαμε αίτημα επαναφοράς του κωδικού του λογαριασμού διαχειριστή σας στη Σχολή Βυζαντινής και Παραδοσιακής Μουσικής.</MailText>
 			<MailText>Για να ορίσετε νέο κωδικό, πατήστε στον παρακάτω σύνδεσμο:</MailText>
 			<MailText style={{ textAlign: "center" }}>
 				<CtaButton href={token}>Ορισμός νέου κωδικού</CtaButton>
 			</MailText>
-			<MailText>
-				Αν ο παραπάνω σύνδεσμος δεν λειτουργεί, αντιγράψτε τον στην μπάρα του browser:
-			</MailText>
+			<MailText>Αν ο παραπάνω σύνδεσμος δεν λειτουργεί, αντιγράψτε τον στην μπάρα του browser:</MailText>
 			<MailText>
 				<Link href={token} style={{ color: COLORS.brand, fontWeight: "bold", wordBreak: "break-all" }}>
 					{token}
 				</Link>
 			</MailText>
 			<MailText style={{ fontSize: 15, color: COLORS.textMuted }}>
-				Ο σύνδεσμος ισχύει για 1 ώρα και μόνο μία φορά. Αν δεν ζητήσατε εσείς την επαναφορά, αγνοήστε αυτό
-				το μήνυμα. Ο κωδικός σας δεν αλλάζει.
+				Ο σύνδεσμος ισχύει για 1 ώρα και μόνο μία φορά. Αν δεν ζητήσατε εσείς την επαναφορά, αγνοήστε αυτό το μήνυμα. Ο κωδικός σας δεν αλλάζει.
 			</MailText>
 			<MailText>Εκ της Γραμματείας.</MailText>
 		</EmailLayout>

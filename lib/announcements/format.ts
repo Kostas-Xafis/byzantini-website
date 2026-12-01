@@ -59,7 +59,7 @@ const EMAIL = /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi;
 const safeHref = (href: string): string | null => {
 	if (/^https?:\/\/[^\s]+$/i.test(href)) return href;
 	if (/^mailto:[^\s]+$/i.test(href)) return href;
-	if (href.startsWith("/") && !href.startsWith("//")) return href;
+	if (/^\/(?![/\\])/.test(href)) return href;
 	return null;
 };
 

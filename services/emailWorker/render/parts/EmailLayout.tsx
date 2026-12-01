@@ -74,9 +74,7 @@ export function EmailLayout({ children, preview, badge, token }: EmailLayoutProp
 							}}>
 							{SCHOOL_CONTACT.church}
 						</Text>
-						{badge && (
-							<Badge style={{ margin: "0 0 14px" }}>{badge}</Badge>
-						)}
+						{badge && <Badge style={{ margin: "0 0 14px" }}>{badge}</Badge>}
 						<Hr style={{ margin: "0 0 22px", borderColor: COLORS.border }} />
 						{children}
 						<SchoolSignature />

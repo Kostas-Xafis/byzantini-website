@@ -108,7 +108,7 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 		};
 
 	const requestType = body.type;
-	meta.requestType = requestType;
+	meta.requestType = typeof requestType === "string" && requestType ? requestType : NONE;
 
 	if (requestType !== "registration")
 		return {

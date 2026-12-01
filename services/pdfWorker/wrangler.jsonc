@@ -9,6 +9,10 @@
 	"compatibility_date": "2026-08-31",
 	"compatibility_flags": ["nodejs_compat"],
 
+	// Only the site's PDF_SERVICE binding calls this worker: no public workers.dev or preview URL.
+	"workers_dev": false,
+	"preview_urls": false,
+
 	// Registration templates + DidactGothic font, bundled with the worker
 	// (served internally through the ASSETS binding — no dependency on the site).
 	"assets": {

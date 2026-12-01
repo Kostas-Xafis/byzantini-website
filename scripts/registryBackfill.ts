@@ -680,15 +680,16 @@ for (const e of planned) {
 	);
 }
 // «Προήχθη», inferred: a backfilled enrollment whose pupil's next enrollment in the same department (and
-// instrument) is a higher class year. Runs over every 'registry' row each time, so it also catches promotions
-// that only the online years (2023-) show. Rows with no later enrollment stay «Όχι» (not known).
+// instrument) is a higher class year. Only the rows inserted by THIS run (created_at = nowMs) are touched, so a
+// re-run never sets «Προήχθη» again on a row the secretariat set back to «Όχι»; it still sees promotions that only
+// the online years (2023-) show. Rows with no later enrollment stay «Όχι» (not known).
 const rankRows = Object.values(classYearsByMusicType)
 	.flatMap((list) => list.filter((label) => label && label !== EVALUATION_LABEL).map((label, i) => `(${lit(label)}, ${i + 1})`))
 	.filter((row, i, all) => all.indexOf(row) === i);
 const nextClassYear =
 	"(SELECT n.class_year FROM pupil_enrollments n WHERE n.pupil_id = pupil_enrollments.pupil_id AND n.class_id = pupil_enrollments.class_id AND n.instrument_id = pupil_enrollments.instrument_id AND n.registration_year > pupil_enrollments.registration_year ORDER BY n.registration_year LIMIT 1)";
 statements.push(
-	`WITH class_rank(label, r) AS (VALUES ${rankRows.join(", ")}) UPDATE pupil_enrollments SET pass = 1 WHERE source = 'registry' AND pass = 0 AND (SELECT r FROM class_rank WHERE label = ${nextClassYear}) > (SELECT r FROM class_rank WHERE label = pupil_enrollments.class_year);`,
+	`WITH class_rank(label, r) AS (VALUES ${rankRows.join(", ")}) UPDATE pupil_enrollments SET pass = 1 WHERE source = 'registry' AND created_at = ${nowMs} AND pass = 0 AND (SELECT r FROM class_rank WHERE label = ${nextClassYear}) > (SELECT r FROM class_rank WHERE label = pupil_enrollments.class_year);`,
 );
 statements.push("UPDATE total_enrollments SET amount = (SELECT COUNT(*) FROM pupil_enrollments);");
 
