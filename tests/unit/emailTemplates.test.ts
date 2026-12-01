@@ -88,3 +88,17 @@ test("the admin emails (invite, password reset) name templates the worker builds
 		expect(existsSync(path.join(builtTemplatesDir, name)), `${name} was never built`).toBe(true);
 	}
 });
+
+test("the newsletter confirmation email names a template the worker builds, with the link placeholder the route fills", () => {
+	const route = readFileSync(path.join(repoRoot, "lib/api/routes/emailSubscriptions.ts"), "utf8");
+	const names = [...route.matchAll(/htmlTemplateName:\s*"([^"]+)"/g)].map((m) => m[1]!);
+	expect(names).toEqual(["newsletter_confirm.html"]);
+	expect(route).toContain("templateData: { link:");
+	expect(registryTemplates.has("newsletter_confirm.html")).toBe(true);
+	const built = path.join(builtTemplatesDir, "newsletter_confirm.html");
+	expect(existsSync(built), "newsletter_confirm.html was never built").toBe(true);
+	const html = readFileSync(built, "utf8");
+	expect(html).toContain('href="{{link}}"');
+	// Not on the list yet: no unsubscribe footer (its {{token}} would be empty).
+	expect(html).not.toContain("{{token}}");
+});

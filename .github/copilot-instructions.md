@@ -78,6 +78,9 @@
   `am` as a string) for the admin table and the PDF/Excel exports.
 - Newsletter routes are `EmailSubscriptions.*` but deliberately keep their
   public paths (`/registrations/email-*`) — they are inside sent emails.
+  A public sign-up is double opt-in (migration 0017): stored `confirmed = 0`
+  until the emailed link (`/subscriptions/confirm/`) is used; anything that
+  sends to the list reads `confirmed = 1` only.
 
 ## Database + transactions
 - Access DB through `executeQuery(...)` / `executeTransaction(...)`
