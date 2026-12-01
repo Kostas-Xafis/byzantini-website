@@ -7,6 +7,7 @@ import { getEnv } from "@env/env";
 import { enrolledPupilIds, MUSIC_TYPE_NAMES, PUPIL_SEARCH_FIELDS, rankPupils } from "@lib/pupils/search";
 import { classYearsByMusicType, isEvaluationClassYear, MusicTypeArr } from "@lib/classYears";
 import { computeYearFees, orderForFees } from "@lib/fees";
+import { catalogAfterEdit, enrollmentFeeAfterEdit, needsComputedPrice } from "@lib/fees/enrollmentEdit";
 import {
 	getActiveCatalog,
 	loadCatalogs,
@@ -304,7 +305,7 @@ function evaluationOf(classYear: string, evaluation: boolean | undefined, fallba
 /** Stand-in id of a not-yet-saved enrollment in a fee preview: sorts after every real one. */
 const DRAFT_ID = Number.MAX_SAFE_INTEGER;
 
-type EnrollmentDraft = { id: number } & Partial<Pick<FeeEnrollmentRow, "class_id" | "class_year" | "teacher_id">> & { evaluation?: boolean };
+type EnrollmentDraft = { id: number } & Partial<Pick<FeeEnrollmentRow, "class_id" | "class_year" | "teacher_id" | "fee_catalog_id">> & { evaluation?: boolean };
 
 /**
  * The catalog price enrollment `draft.id` would get in `pair`'s year with the `draft` fields applied (an
@@ -329,7 +330,8 @@ async function computedTotal(pair: PupilYear, draft: EnrollmentDraft): Promise<n
 
 /**
  * Recalculates after a write that already happened: a failure is logged, not thrown, so a retried request
- * cannot duplicate the enrollment (the next write of that pupil-year recalculates again).
+ * cannot duplicate the enrollment and a delete still finishes its other steps (the next write of that
+ * pupil-year recalculates again).
  */
 async function recalculateAfterInsert(pairs: PupilYear[]) {
 	try {
@@ -1092,7 +1094,7 @@ export const pupilsRoutes = {
 		({ body }) =>
 			handlerResult(async (T) => {
 				const { evaluation, class_year } = evaluationOf(body.class_year, body.evaluation, false);
-				// The active catalog of the enrollment's year is pinned now and never re-pinned (docs/FEES.md §3).
+				// The active catalog of the enrollment's year is pinned now, re-pinned only by a school-year move (docs/FEES.md §3).
 				const catalog = await getActiveCatalog(body.registration_year);
 				const manualTotal =
 					catalog && body.total_payment !== undefined && (body.fee_manual === true || (body.fee_manual === undefined && body.total_payment > 0));
@@ -1134,11 +1136,13 @@ export const pupilsRoutes = {
 	),
 
 	/**
-	 * Edits an enrollment and recalculates the fees of its pupil-year (both years on a school-year move). The
-	 * pinned catalog is never changed. Manual price rules (enrollments with a pinned catalog):
+	 * Edits an enrollment and recalculates the fees of its pupil-year (both years on a school-year move). Within its
+	 * school year the pinned catalog never changes; a school-year move pins the target year's active catalog, or
+	 * unpins the row when that year has none (docs/FEES.md §3). Manual price rules (`enrollmentFeeAfterEdit`):
 	 * `fee_manual: false` → catalog price; `fee_manual: true` → `total_payment` as sent; omitted → a
 	 * `total_payment` different from both the stored and the computed price becomes manual (an already
-	 * manual row stays manual unless the sent total equals the computed price).
+	 * manual row stays manual unless the sent total equals the computed price). Moved into a year without a
+	 * catalog, only a manual price keeps its total.
 	 */
 	updateEnrollment: new APIServer({ method: "PUT", path: "/pupils/enrollments", schema: z_EnrollmentUpdate }, [authenticateMiddleware], ({ body }) =>
 		handlerResult(async (T) => {
@@ -1149,25 +1153,20 @@ export const pupilsRoutes = {
 			if (!existing) throw APIError.notFound("Η εγγραφή δεν βρέθηκε");
 			const { evaluation, class_year } = evaluationOf(body.class_year, body.evaluation, !!existing.evaluation);
 
-			let manual = false;
-			let total = body.total_payment ?? 0;
-			if (existing.fee_catalog_id != null) {
-				total = body.total_payment ?? existing.total_payment;
-				if (body.fee_manual !== undefined) manual = body.fee_manual;
-				else if (body.total_payment === undefined) manual = !!existing.fee_manual;
-				else {
-					const computed = await computedTotal(
+			const moved = existing.registration_year !== body.registration_year;
+			const target = moved ? await getActiveCatalog(body.registration_year) : null;
+			const catalogId = catalogAfterEdit(existing, body.registration_year, target?.id ?? null);
+			const computed = needsComputedPrice(catalogId, body)
+				? await computedTotal(
 						{ pupil_id: existing.pupil_id, registration_year: body.registration_year },
-						{ id: body.id, class_id: body.class_id, class_year, teacher_id: body.teacher_id, evaluation },
-					);
-					manual = existing.fee_manual
-						? body.total_payment !== computed
-						: body.total_payment !== existing.total_payment && body.total_payment !== computed;
-				}
-			}
+						{ id: body.id, class_id: body.class_id, class_year, teacher_id: body.teacher_id, evaluation, fee_catalog_id: catalogId },
+					)
+				: undefined;
+			const fee = enrollmentFeeAfterEdit(existing, body, catalogId, computed);
 
+			// A move clears the fees of the old catalog; the recalculation below prices the row from the new one.
 			await T.executeQuery(
-				`UPDATE pupil_enrollments SET registration_year=?, class_id=?, class_year=?, teacher_id=?, instrument_id=?, date=?, payment_amount=?, total_payment=?, payment_date=?, pass=?, evaluation=?, fee_manual=? WHERE id=?`,
+				`UPDATE pupil_enrollments SET registration_year=?, class_id=?, class_year=?, teacher_id=?, instrument_id=?, date=?, payment_amount=?, total_payment=?, payment_date=?, pass=?, evaluation=?, fee_manual=?, fee_catalog_id=?${fee.moved ? ", fee_base=NULL, evaluation_fee=0" : ""} WHERE id=?`,
 				[
 					body.registration_year,
 					body.class_id,
@@ -1176,11 +1175,12 @@ export const pupilsRoutes = {
 					body.instrument_id,
 					body.date,
 					body.payment_amount ?? 0,
-					total,
+					fee.total_payment,
 					body.payment_date ?? null,
 					body.pass ? 1 : 0,
 					evaluation ? 1 : 0,
-					manual ? 1 : 0,
+					fee.fee_manual ? 1 : 0,
+					fee.fee_catalog_id,
 					body.id,
 				],
 			);
@@ -1192,6 +1192,11 @@ export const pupilsRoutes = {
 		}, "Σφάλμα κατά την ενημέρωση της εγγραφής"),
 	),
 
+	/**
+	 * Deletes enrollments, re-derives the `total_enrollments` counter from the table (a retried request cannot
+	 * decrease it twice), recalculates the pupil-years they leave (a failure is logged, like after an insert, so the
+	 * ΑΜ release still runs) and gives back the ΑΜ of a pupil whose registration was not completed.
+	 */
 	deleteEnrollments: new APIServer({ method: "DELETE", path: "/pupils/enrollments", schema: z_IdArray }, [authenticateMiddleware], ({ body }) =>
 		handlerResult(async (T) => {
 			const ids = body;
@@ -1199,8 +1204,8 @@ export const pupilsRoutes = {
 			const affected = await pupilYearsOf(ids);
 			if (ids.length === 1) await T.executeQuery(`DELETE FROM pupil_enrollments WHERE id = ?`, ids);
 			else await T.executeQuery(`DELETE FROM pupil_enrollments WHERE id IN (${questionMarks(ids)})`, ids);
-			await T.executeQuery("UPDATE total_enrollments SET amount = amount - ?", [ids.length]);
-			await recalculatePupilYears(affected);
+			await T.executeQuery("UPDATE total_enrollments SET amount = (SELECT COUNT(*) FROM pupil_enrollments)");
+			await recalculateAfterInsert(affected);
 			await releaseAmOfUnfinished(T, affected);
 			return "Επιτυχής διαγραφή εγγραφών";
 		}, "Σφάλμα κατά τη διαγραφή των εγγραφών"),
@@ -1223,7 +1228,7 @@ export const pupilsRoutes = {
 					const { evaluation, class_year } = evaluationOf(fields.class_year, fields.evaluation, false);
 					const draftFields = { ...fields, class_year, evaluation: evaluation ? 1 : 0 };
 					if (id !== undefined) {
-						// The edited row — possibly moving in from another school year (it keeps its pinned catalog).
+						// The edited row — possibly moving in from another school year (then it pins this year's active catalog).
 						const [stored] = rows.some((row) => row.id === id)
 							? rows.filter((row) => row.id === id)
 							: await executeQuery<FeeEnrollmentRow>(
@@ -1231,7 +1236,11 @@ export const pupilsRoutes = {
 									[id, body.pupil_id],
 								);
 						if (!stored) throw APIError.notFound("Η εγγραφή δεν βρέθηκε");
-						rows = [...rows.filter((row) => row.id !== id), { ...stored, ...draftFields }];
+						const fee_catalog_id = catalogAfterEdit(stored, body.registration_year, active?.id ?? null);
+						rows = [
+							...rows.filter((row) => row.id !== id),
+							{ ...stored, ...draftFields, registration_year: body.registration_year, fee_catalog_id },
+						];
 					} else {
 						rows = [
 							...rows,
