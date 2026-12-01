@@ -21,7 +21,7 @@ import {
 import { ALL_YEARS, currentSchoolYearStart, sameDayCutoff, schoolWeekAndMonthStart, schoolYearOf } from "@lib/pupils/years";
 import { getDb, logQuery, type Transaction } from "@lib/db";
 import { Random as R } from "@lib/random";
-import { executeQuery, questionMarks } from "@lib/utils.server";
+import { executeBatch, executeQuery, questionMarks, type BatchResult, type BatchStatement } from "@lib/utils.server";
 import { z } from "astro/zod";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
@@ -489,54 +489,60 @@ const TEST_AM_FLOOR = 9000;
 const NEXT_AM_SQL = `CASE WHEN NOT EXISTS (SELECT 1 FROM pupils WHERE am = 1) THEN 1
 	ELSE (SELECT MIN(p.am) + 1 FROM pupils p WHERE p.am < ?1 AND NOT EXISTS (SELECT 1 FROM pupils q WHERE q.am = p.am + 1)) END`;
 
+/** A new pupil's row (`values` of `insertWithNextAm`, or `Pupils.create` with a typed ΑΜ). */
+const INSERT_PUPIL = `INSERT INTO pupils (am, orphan_code, first_name, last_name, fathers_name, birth_date, road, number, tk, region, telephone, cellphone, email, amka, registration_url, needs_review, review_note, created_at, updated_at, media_consent, media_consent_at, stopped_year, transfer_year, transfer_from) VALUES (???)`;
+
 /**
- * Inserts a new pupil under the next ΑΜ (`NEXT_AM_SQL`): every new pupil, from the public form or «Νέος μαθητής», is
- * numbered at once (owner's decision, 2026-11), never by the secretariat. `values` gets the ΑΜ. Two registrations at the
- * same moment may pick the same number: the unique index refuses the second, which tries again.
+ * Runs `write`, a batch that numbers a pupil with `NEXT_AM_SQL`, again when two registrations at the same moment picked
+ * the same ΑΜ: the unique index refuses the second batch as a whole (nothing of it is written), which then tries again.
  */
-async function insertWithNextAm(T: Transaction, values: (am: number) => Record<string, unknown>): Promise<{ insertId: number; am: number }> {
+async function retryOnTakenAm<T>(write: () => Promise<T>): Promise<T> {
 	for (let attempt = 0; ; attempt++) {
-		const [{ next }] = await T.executeQuery<{ next: number }>(`SELECT ${NEXT_AM_SQL} AS next`, [TEST_AM_FLOOR]);
 		try {
-			const { insertId } = await T.executeQuery(
-				`INSERT INTO pupils (am, orphan_code, first_name, last_name, fathers_name, birth_date, road, number, tk, region, telephone, cellphone, email, amka, registration_url, needs_review, review_note, created_at, updated_at, media_consent, media_consent_at) VALUES (???)`,
-				values(next),
-			);
-			return { insertId, am: next };
+			return await write();
 		} catch (error) {
 			if (attempt >= 2 || !/UNIQUE/i.test(String(error))) throw error;
 		}
 	}
+}
+
+/**
+ * Inserts a new pupil under the next ΑΜ (`NEXT_AM_SQL`): every new pupil, from the public form or «Νέος μαθητής», is
+ * numbered at once (owner's decision, 2026-11), never by the secretariat. `values` gets the ΑΜ; `after` (the form's
+ * enrollment) goes into the same batch and finds the pupil by that ΑΜ, so a pupil is never written without it.
+ */
+async function insertWithNextAm(
+	values: (am: number) => Record<string, unknown>,
+	after: (am: number) => BatchStatement[] = () => [],
+): Promise<{ insertId: number; am: number; results: BatchResult[] }> {
+	return retryOnTakenAm(async () => {
+		const [{ next }] = await executeQuery<{ next: number }>(`SELECT ${NEXT_AM_SQL} AS next`, [TEST_AM_FLOOR]);
+		const results = await executeBatch([[INSERT_PUPIL, values(next)], ...after(next)]);
+		return { insertId: results[0].insertId, am: next, results };
+	});
 }
 
 /**
  * A pupil marked «Διέκοψε» who enrolls in a later year came back: the mark goes. (An enrollment added for an earlier
- * year, e.g. filling in history, leaves it.)
+ * year, e.g. filling in history, leaves it.) A statement for the enrollment's batch.
  */
-async function clearStoppedOnReturn(T: Transaction, pupilId: number, year: string): Promise<void> {
-	await T.executeQuery("UPDATE pupils SET stopped_year = '' WHERE id = ? AND stopped_year <> '' AND stopped_year < ?", [pupilId, year]);
-}
+const clearStoppedOnReturn = (pupilId: number, year: string): BatchStatement => [
+	"UPDATE pupils SET stopped_year = '' WHERE id = ? AND stopped_year <> '' AND stopped_year < ?",
+	[pupilId, year],
+];
 
 /**
  * Gives an existing pupil without ΑΜ the next ΑΜ when they enroll (the form or «Νέα εγγραφή»): a record from before
  * automatic numbering, or a pupil whose ΑΜ was given back. Clears the «000-Ο…» code. One statement, so the number is
- * read and written together.
+ * read and written together; it goes into the enrollment's batch, run through `retryOnTakenAm`.
  */
-async function assignNextAm(T: Transaction, pupilId: number): Promise<number | null> {
-	for (let attempt = 0; ; attempt++) {
-		try {
-			await T.executeQuery(`UPDATE pupils SET am = (${NEXT_AM_SQL}), orphan_code = '', split_from_am = NULL WHERE id = ?2 AND am IS NULL`, [
-				TEST_AM_FLOOR,
-				pupilId,
-			]);
-			break;
-		} catch (error) {
-			if (attempt >= 2 || !/UNIQUE/i.test(String(error))) throw error;
-		}
-	}
-	const [row] = await T.executeQuery<Pick<Pupils, "am">>("SELECT am FROM pupils WHERE id = ?", [pupilId]);
-	return row?.am ?? null;
-}
+const assignNextAm = (pupilId: number): BatchStatement => [
+	`UPDATE pupils SET am = (${NEXT_AM_SQL}), orphan_code = '', split_from_am = NULL WHERE id = ?2 AND am IS NULL`,
+	[TEST_AM_FLOOR, pupilId],
+];
+
+/** Keeps the `total_enrollments` counter equal to the rows, inside the batch that adds or removes enrollments. */
+const RECOUNT_ENROLLMENTS: BatchStatement = ["UPDATE total_enrollments SET amount = (SELECT COUNT(*) FROM pupil_enrollments)"];
 
 /**
  * A new pupil who did not complete the registration gives the ΑΜ back: when the secretariat deletes a pupil's
@@ -839,27 +845,13 @@ export const pupilsRoutes = {
 					updated_at: now,
 					media_consent: body.media_consent ?? null,
 					media_consent_at: body.media_consent == null ? null : now,
+					// «Διέκοψε» / «Μετεγγραφή» in the same row: never a pupil saved without them.
+					stopped_year: body.stopped_year ?? "",
+					transfer_year: body.transfer_year ?? "",
+					transfer_from: body.transfer_from ?? "",
 				});
 				const { insertId, am: given } =
-					am !== null
-						? {
-								insertId: (
-									await T.executeQuery(
-										`INSERT INTO pupils (am, orphan_code, first_name, last_name, fathers_name, birth_date, road, number, tk, region, telephone, cellphone, email, amka, registration_url, needs_review, review_note, created_at, updated_at, media_consent, media_consent_at) VALUES (???)`,
-										row(am),
-									)
-								).insertId,
-								am,
-							}
-						: await insertWithNextAm(T, row);
-				if (body.stopped_year || body.transfer_year || body.transfer_from) {
-					await T.executeQuery("UPDATE pupils SET stopped_year = ?, transfer_year = ?, transfer_from = ? WHERE id = ?", [
-						body.stopped_year ?? "",
-						body.transfer_year ?? "",
-						body.transfer_from ?? "",
-						insertId,
-					]);
-				}
+					am !== null ? { insertId: (await T.executeQuery(INSERT_PUPIL, row(am))).insertId, am } : await insertWithNextAm(row);
 				return { id: insertId, am: given };
 			}, "Σφάλμα κατά την προσθήκη του μαθητή"),
 	),
@@ -1007,22 +999,67 @@ export const pupilsRoutes = {
 					const nameKey = normalizeKey(`${body.last_name} ${body.first_name}`);
 					pupil = candidates.find((row) => normalizeKey(`${row.last_name} ${row.first_name}`) === nameKey && canUpdatePupil(row, body));
 				}
+				// 2. The enrollment, unless this pupil already has it: a second press of «Εγγραφή» or a retry after a timeout
+				// answers the enrollment already written (no second row, no fee recalculation that would price it as a second
+				// enrollment, no second confirmation email). The INSERT repeats that check, so two presses at the same moment
+				// still write one row. `match` finds the pupil: `p.id = ?`, or `p.am = ?` for the pupil the same batch inserts.
+				const enrollmentOf = (match: "id" | "am", key: number): BatchStatement => [
+					`INSERT INTO pupil_enrollments (pupil_id, registration_year, class_id, class_year, teacher_id, instrument_id, date, payment_amount, total_payment, payment_date, pass, source, created_at, evaluation, fee_catalog_id, fee_manual)
+					 SELECT p.id, ?, ?, ?, ?, ?, ?, 0, 0, NULL, 0, 'form', ?, ?, ?, 0 FROM pupils p WHERE p.${match} = ?
+					 AND NOT EXISTS (SELECT 1 FROM pupil_enrollments e WHERE e.pupil_id = p.id AND e.registration_year = ? AND e.class_id = ? AND e.instrument_id = ?)`,
+					// pass 0: promotion is decided by the school, never by the public form.
+					[
+						year,
+						body.class_id,
+						class_year,
+						body.teacher_id,
+						body.instrument_id,
+						now,
+						now,
+						evaluation ? 1 : 0,
+						catalog?.id ?? null,
+						key,
+						year,
+						body.class_id,
+						body.instrument_id,
+					],
+				];
+				const existingEnrollment = async (id: number) => {
+					const [row] = await T.executeQuery<Pick<PupilEnrollments, "id">>(
+						"SELECT id FROM pupil_enrollments WHERE pupil_id = ? AND registration_year = ? AND class_id = ? AND instrument_id = ? ORDER BY id LIMIT 1",
+						[id, year, body.class_id, body.instrument_id],
+					);
+					return row;
+				};
+
+				// The pupil's row and the enrollment are written in ONE batch: a failure never leaves a pupil (or a new ΑΜ)
+				// without the enrollment, or the counter off by one.
 				let pupilId: number;
 				let pupilAm: number | null;
+				let enrolled: BatchResult | undefined;
 				if (pupil) {
-					pupilId = pupil.id;
-					pupilAm = pupil.am;
-					// Re-registration: refresh the contact details from this year's form.
-					await T.executeQuery(
-						`UPDATE pupils SET fathers_name=?, telephone=?, cellphone=?, email=?, road=?, number=?, tk=?, region=?, amka=?, updated_at=? WHERE id=?`,
-						[body.fathers_name, body.telephone, body.cellphone, body.email, body.road, body.number, body.tk, body.region, amka, now, pupilId],
-					);
+					const found = pupil;
+					pupilId = found.id;
+					const existing = await existingEnrollment(pupilId);
+					const statements: BatchStatement[] = [
+						// Re-registration: refresh the contact details from this year's form.
+						[
+							`UPDATE pupils SET fathers_name=?, telephone=?, cellphone=?, email=?, road=?, number=?, tk=?, region=?, amka=?, updated_at=? WHERE id=?`,
+							[body.fathers_name, body.telephone, body.cellphone, body.email, body.road, body.number, body.tk, body.region, amka, now, pupilId],
+						],
+					];
 					// A minor's parent answered the photo/video question again: this year's answer replaces the last one.
-					if (mediaConsent !== null) {
-						await T.executeQuery("UPDATE pupils SET media_consent = ?, media_consent_at = ? WHERE id = ?", [mediaConsent, now, pupilId]);
-					}
+					if (mediaConsent !== null)
+						statements.push(["UPDATE pupils SET media_consent = ?, media_consent_at = ? WHERE id = ?", [mediaConsent, now, pupilId]]);
 					// An old record still without ΑΜ is numbered now, like a new pupil.
-					if (pupilAm === null) pupilAm = await assignNextAm(T, pupilId);
+					if (found.am === null) statements.push(assignNextAm(pupilId));
+					const enrollmentAt = statements.length;
+					if (!existing) statements.push(enrollmentOf("id", pupilId), RECOUNT_ENROLLMENTS, clearStoppedOnReturn(pupilId, year));
+					statements.push(["SELECT am FROM pupils WHERE id = ?", [pupilId]]);
+					const results = await retryOnTakenAm(() => executeBatch(statements));
+					pupilAm = (results[results.length - 1].rows[0]?.am as number | null | undefined) ?? null;
+					if (existing) return { insertId: existing.id, pupilId, am: pupilAm, token: await identityTokenOf(pupilId) };
+					enrolled = results[enrollmentAt];
 				} else {
 					// A new pupil gets the next ΑΜ at once (`insertWithNextAm`).
 					const row = (am: number) => ({
@@ -1047,44 +1084,22 @@ export const pupilsRoutes = {
 						updated_at: now,
 						media_consent: mediaConsent,
 						media_consent_at: mediaConsent === null ? null : now,
+						stopped_year: "",
+						transfer_year: "",
+						transfer_from: "",
 					});
-					const { insertId, am } = await insertWithNextAm(T, row);
+					const { insertId, am, results } = await insertWithNextAm(row, (am) => [enrollmentOf("am", am), RECOUNT_ENROLLMENTS]);
 					pupilAm = am;
 					pupilId = insertId;
+					enrolled = results[1];
 				}
-
-				// 2. Append the enrollment, unless this pupil already has it: a second press of «Εγγραφή» or a retry after a
-				// timeout answers the enrollment already written (no second row, no fee recalculation that would price it as a
-				// second enrollment, no second confirmation email).
-				const [existing] = await T.executeQuery<Pick<PupilEnrollments, "id">>(
-					"SELECT id FROM pupil_enrollments WHERE pupil_id = ? AND registration_year = ? AND class_id = ? AND instrument_id = ? ORDER BY id LIMIT 1",
-					[pupilId, year, body.class_id, body.instrument_id],
-				);
-				if (existing) return { insertId: existing.id, pupilId, am: pupilAm, token: await identityTokenOf(pupilId) };
-				const { insertId } = await T.executeQuery(
-					`INSERT INTO pupil_enrollments (pupil_id, registration_year, class_id, class_year, teacher_id, instrument_id, date, payment_amount, total_payment, payment_date, pass, source, created_at, evaluation, fee_catalog_id, fee_manual) VALUES (???)`,
-					{
-						pupil_id: pupilId,
-						registration_year: year,
-						class_id: body.class_id,
-						class_year,
-						teacher_id: body.teacher_id,
-						instrument_id: body.instrument_id,
-						date: now,
-						payment_amount: 0,
-						total_payment: 0,
-						payment_date: null,
-						// Promotion is decided by the school, never by the public form.
-						pass: 0,
-						source: "form",
-						created_at: now,
-						evaluation: evaluation ? 1 : 0,
-						fee_catalog_id: catalog?.id ?? null,
-						fee_manual: 0,
-					},
-				);
-				await T.executeQuery("UPDATE total_enrollments SET amount = amount + 1");
-				await clearStoppedOnReturn(T, pupilId, year);
+				// Another press of the same form got there between the check and the batch: answer its enrollment.
+				if (enrolled.changes === 0) {
+					const existing = await existingEnrollment(pupilId);
+					if (!existing) throw new Error("the form's enrollment was neither written nor found");
+					return { insertId: existing.id, pupilId, am: pupilAm, token: await identityTokenOf(pupilId) };
+				}
+				const insertId = enrolled.insertId;
 				// 2b. Fees of the pupil's whole year (a second enrollment may re-order the discount).
 				await recalculateAfterInsert([{ pupil_id: pupilId, registration_year: year }]);
 
@@ -1144,39 +1159,50 @@ export const pupilsRoutes = {
 				const catalog = await getActiveCatalog(body.registration_year);
 				const manualTotal =
 					catalog && body.total_payment !== undefined && (body.fee_manual === true || (body.fee_manual === undefined && body.total_payment > 0));
-				const { insertId } = await T.executeQuery(
-					`INSERT INTO pupil_enrollments (pupil_id, registration_year, class_id, class_year, teacher_id, instrument_id, date, payment_amount, total_payment, payment_date, pass, source, created_at, evaluation, fee_catalog_id, fee_manual) VALUES (???)`,
-					{
-						pupil_id: body.pupil_id,
-						registration_year: body.registration_year,
-						class_id: body.class_id,
-						class_year,
-						teacher_id: body.teacher_id,
-						instrument_id: body.instrument_id,
-						date: body.date,
-						payment_amount: body.payment_amount ?? 0,
-						total_payment: body.total_payment ?? 0,
-						payment_date: body.payment_date ?? null,
-						pass: body.pass ? 1 : 0,
-						source: "admin",
-						created_at: Date.now(),
-						evaluation: evaluation ? 1 : 0,
-						fee_catalog_id: catalog?.id ?? null,
-						// Provisionally manual when a price was typed; settled against the computed price below.
-						fee_manual: manualTotal ? 1 : 0,
-					},
+				// The enrollment, the counter, the «Διέκοψε» mark and the ΑΜ in one batch: a failure writes none of them (a
+				// retried request cannot add the enrollment twice).
+				const [{ insertId }] = await retryOnTakenAm(() =>
+					executeBatch([
+						[
+							`INSERT INTO pupil_enrollments (pupil_id, registration_year, class_id, class_year, teacher_id, instrument_id, date, payment_amount, total_payment, payment_date, pass, source, created_at, evaluation, fee_catalog_id, fee_manual) VALUES (???)`,
+							{
+								pupil_id: body.pupil_id,
+								registration_year: body.registration_year,
+								class_id: body.class_id,
+								class_year,
+								teacher_id: body.teacher_id,
+								instrument_id: body.instrument_id,
+								date: body.date,
+								payment_amount: body.payment_amount ?? 0,
+								total_payment: body.total_payment ?? 0,
+								payment_date: body.payment_date ?? null,
+								pass: body.pass ? 1 : 0,
+								source: "admin",
+								created_at: Date.now(),
+								evaluation: evaluation ? 1 : 0,
+								fee_catalog_id: catalog?.id ?? null,
+								// Provisionally manual when a price was typed; settled against the computed price below.
+								fee_manual: manualTotal ? 1 : 0,
+							},
+						],
+						RECOUNT_ENROLLMENTS,
+						clearStoppedOnReturn(body.pupil_id, body.registration_year),
+						// A pupil without ΑΜ (given back, or from before automatic numbering) is numbered when enrolled again.
+						assignNextAm(body.pupil_id),
+					]),
 				);
-				await T.executeQuery("UPDATE total_enrollments SET amount = amount + 1");
-				await clearStoppedOnReturn(T, body.pupil_id, body.registration_year);
 				const pair = { pupil_id: body.pupil_id, registration_year: body.registration_year };
-				// A typed price equal to the catalog price is not a manual price.
+				// A typed price equal to the catalog price is not a manual price. Like the recalculation, a failure here is
+				// logged, not thrown: the enrollment is written (it then keeps the typed price as manual).
 				if (manualTotal && body.fee_manual === undefined) {
-					const computed = await computedTotal(pair, { id: insertId });
-					if (computed === body.total_payment) await T.executeQuery("UPDATE pupil_enrollments SET fee_manual = 0 WHERE id = ?", [insertId]);
+					try {
+						const computed = await computedTotal(pair, { id: insertId });
+						if (computed === body.total_payment) await T.executeQuery("UPDATE pupil_enrollments SET fee_manual = 0 WHERE id = ?", [insertId]);
+					} catch (error) {
+						console.error("[fees] manual price check failed:", error);
+					}
 				}
 				await recalculateAfterInsert([pair]);
-				// A pupil without ΑΜ (given back, or from before automatic numbering) is numbered when enrolled again.
-				await assignNextAm(T, body.pupil_id);
 				return { insertId };
 			}, "Σφάλμα κατά την προσθήκη της εγγραφής"),
 	),
@@ -1248,9 +1274,7 @@ export const pupilsRoutes = {
 			const ids = body;
 			// The pupil-years whose discount order changes once these rows are gone.
 			const affected = await pupilYearsOf(ids);
-			if (ids.length === 1) await T.executeQuery(`DELETE FROM pupil_enrollments WHERE id = ?`, ids);
-			else await T.executeQuery(`DELETE FROM pupil_enrollments WHERE id IN (${questionMarks(ids)})`, ids);
-			await T.executeQuery("UPDATE total_enrollments SET amount = (SELECT COUNT(*) FROM pupil_enrollments)");
+			await executeBatch([[`DELETE FROM pupil_enrollments WHERE id IN (${questionMarks(ids)})`, ids], RECOUNT_ENROLLMENTS]);
 			await recalculateAfterInsert(affected);
 			await releaseAmOfUnfinished(T, affected);
 			return "Επιτυχής διαγραφή εγγραφών";

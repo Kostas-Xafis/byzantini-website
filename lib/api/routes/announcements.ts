@@ -3,10 +3,8 @@ import type { AnnouncementImages, Announcements } from "@_types/entities";
 import { Bucket } from "@lib/bucket";
 import { extensionOfType, fileBaseName, splitFileName, versionedFileName } from "@lib/bucket/fileNames";
 import { MAX_UPLOAD_BYTES } from "@lib/bucket/publicFiles";
-import { getDb } from "@lib/db";
 import { compressImageForThumb } from "@lib/images";
-import { asyncQueue } from "@utilities/AsyncQueue";
-import { executeQuery, questionMarks } from "@lib/utils.server";
+import { executeBatch, executeQuery, questionMarks, type BatchResult } from "@lib/utils.server";
 import { z_AnnouncementImageUpload, z_AnnouncementImages, z_Announcements, z_IdArray } from "@lib/api/schemas";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
@@ -22,6 +20,14 @@ import { authenticateMiddleware } from "./middleware/authenticate";
  */
 
 const bucketPrefix = "anakoinoseis/images/";
+
+type ImageRow = Pick<AnnouncementImages, "announcement_id" | "name">;
+
+/** The stored files of image rows: the image and its thumbnail. */
+const imageKeys = (images: readonly ImageRow[]) =>
+	images.flatMap(({ announcement_id, name }) =>
+		name ? [`${bucketPrefix}${announcement_id}/${name}`, `${bucketPrefix}${announcement_id}/thumb_${name}`] : [],
+	);
 
 // ---- Local types & group-specific request/response schemas ----
 const positiveInt = (message = "Μη έγκυρος θετικός ακέραιος") => z.number().int().min(0, message);
@@ -122,25 +128,21 @@ export const announcementsRoutes = {
 			return "Announcement updated successfully";
 		}, "Σφάλμα κατά την ενημέρωση της ανακοίνωσης"),
 	),
+	/**
+	 * Deletes announcements with their image rows in one batch, then the image files of exactly the rows deleted
+	 * (`RETURNING`): a failure never leaves an announcement or an image row on a missing file, at worst an orphaned file.
+	 * The sitemap is built from the table, so it follows by itself.
+	 */
 	delete: new APIServer({ method: "DELETE", path: "/announcements", schema: z_IdArray }, [authenticateMiddleware], ({ body }) =>
-		handlerResult(async (T) => {
+		handlerResult(async () => {
 			const ids = body;
-			const announcements = await T.executeQuery<Announcements>(`SELECT * FROM announcements WHERE id IN (${questionMarks(ids)})`, ids);
+			const announcements = await executeQuery<Pick<Announcements, "id">>(`SELECT id FROM announcements WHERE id IN (${questionMarks(ids)})`, ids);
 			if (!announcements || !announcements.length) throw APIError.notFound("Οι ανακοινώσεις δεν βρέθηκαν");
-			await T.executeQuery(`DELETE FROM announcements WHERE id IN (${questionMarks(ids)})`, ids);
-			const images = await T.executeQuery<AnnouncementImages>("SELECT * FROM announcement_images WHERE announcement_id IN (???)", ids);
-			await T.executeQuery(`DELETE FROM announcement_images WHERE announcement_id IN (???)`, ids);
-
-			const deletionJobs = [];
-			for (const { name, announcement_id } of images) {
-				deletionJobs.push(
-					() => Bucket.delete(bucketPrefix + announcement_id + "/" + name),
-					() => Bucket.delete(bucketPrefix + announcement_id + "/thumb_" + name),
-				);
-			}
-			await asyncQueue(deletionJobs, {
-				maxJobs: 10,
-			});
+			const [images] = await executeBatch<ImageRow>([
+				[`DELETE FROM announcement_images WHERE announcement_id IN (???) RETURNING announcement_id, name`, ids],
+				[`DELETE FROM announcements WHERE id IN (???)`, ids],
+			]);
+			await Bucket.deleteUnreferenced(imageKeys(images.rows));
 			return "Announcement/s deleted successfully";
 		}, "Σφάλμα κατά τη διαγραφή των ανακοινώσεων"),
 	),
@@ -157,42 +159,50 @@ export const announcementsRoutes = {
 				// A fresh versioned name per upload: re-uploading "photo.jpg" never overwrites (or shares a key with) a
 				// stored photo, so replacing one is upload-new-then-delete-old on the client.
 				const fileName = versionedFileName(fileBaseName(body.name), splitFileName(body.name).ext || extensionOfType(fileType));
-				const folder = bucketPrefix + `${announcement_id}/`;
 
-				// Files first: a failed upload leaves no row behind.
-				const fileBytes = await fileData.arrayBuffer();
-				await Bucket.put(fileBytes, folder + fileName, fileType);
-				// Thumbnail is generated in-process via the Cloudflare Images binding
-				// (retired the external dockerized image-compression service).
-				const thumb = await compressImageForThumb(fileBytes, fileType);
-				await Bucket.put(thumb.bytes, folder + "thumb_" + fileName, thumb.contentType);
-
-				// A new main image replaces the previous one in ONE batch (delete the old main row(s) + insert the new
-				// one): never two main images, and never none if the upload failed above.
-				const db = getDb();
-				const insert = db
-					.prepare("INSERT INTO announcement_images (announcement_id, name, is_main) VALUES (?, ?, ?)")
-					.bind(announcement_id, fileName, is_main ? 1 : 0);
-				let replaced: Pick<AnnouncementImages, "name">[] = [];
-				let insertId: number;
+				// Files first: a failed upload leaves no row behind. Then the row, in one batch with the main-image swap.
+				// `keys`: the image and its thumbnail (`thumb_<name>`) in the announcement's folder.
+				const keys = imageKeys([{ announcement_id, name: fileName }]);
+				let results: BatchResult<ImageRow>[];
 				try {
-					if (is_main) {
-						const [removed, inserted] = await db.batch<Pick<AnnouncementImages, "name">>([
-							db.prepare("DELETE FROM announcement_images WHERE announcement_id = ? AND is_main = 1 RETURNING name").bind(announcement_id),
-							insert,
-						]);
-						replaced = removed.results;
-						insertId = Number(inserted.meta.last_row_id);
-					} else {
-						insertId = Number((await insert.run()).meta.last_row_id);
-					}
+					const fileBytes = await fileData.arrayBuffer();
+					await Bucket.put(fileBytes, keys[0], fileType);
+					// Thumbnail is generated in-process via the Cloudflare Images binding
+					// (retired the external dockerized image-compression service).
+					const thumb = await compressImageForThumb(fileBytes, fileType);
+					await Bucket.put(thumb.bytes, keys[1], thumb.contentType);
+
+					// A new main image replaces the previous one in ONE batch (delete the old main row(s) + insert the new
+					// one): never two main images, and never none if the upload failed above. The insert is guarded: an
+					// announcement deleted meanwhile gets no image row.
+					results = await executeBatch<ImageRow>([
+						...(is_main
+							? [
+									[
+										"DELETE FROM announcement_images WHERE announcement_id = ? AND is_main = 1 RETURNING announcement_id, name",
+										[announcement_id],
+									] as const,
+								]
+							: []),
+						[
+							"INSERT INTO announcement_images (announcement_id, name, is_main) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM announcements WHERE id = ?1)",
+							[announcement_id, fileName, is_main ? 1 : 0],
+						],
+					]);
 				} catch (e) {
-					await Promise.allSettled([Bucket.delete(folder + fileName), Bucket.delete(folder + "thumb_" + fileName)]);
+					// No row points at the new files (a retry stores them under a new name).
+					await Bucket.deleteUnreferenced(keys);
 					throw e;
 				}
+				const inserted = results[results.length - 1];
 				// The replaced main image's files go only after the new row is in place.
-				await Promise.all(replaced.flatMap(({ name }) => [Bucket.delete(folder + name), Bucket.delete(folder + "thumb_" + name)]));
-				return { insertId };
+				const replaced = is_main ? imageKeys(results[0].rows) : [];
+				if (inserted.changes === 0) {
+					await Bucket.deleteUnreferenced([...keys, ...replaced]);
+					throw APIError.notFound("Η ανακοίνωση δεν βρέθηκε");
+				}
+				await Bucket.deleteUnreferenced(replaced);
+				return { insertId: inserted.insertId };
 			}, "Σφάλμα κατά την προσθήκη της εικόνας"),
 	),
 	imagesDelete: new APIServer(
@@ -200,21 +210,10 @@ export const announcementsRoutes = {
 		[authenticateMiddleware],
 		({ body }) =>
 			handlerResult(async () => {
-				const ids = body;
-				const images = await executeQuery<AnnouncementImages>(`SELECT * FROM announcement_images WHERE id IN (???)`, ids);
-				if (!images || !images.length) throw APIError.notFound("Οι εικόνες δεν βρέθηκαν");
-				await executeQuery(`DELETE FROM announcement_images WHERE id IN (???)`, ids);
-
-				const deletionJobs = [];
-				for (const { name, announcement_id } of images) {
-					deletionJobs.push(
-						() => Bucket.delete(bucketPrefix + announcement_id + "/" + name),
-						() => Bucket.delete(bucketPrefix + announcement_id + "/thumb_" + name),
-					);
-				}
-				await asyncQueue(deletionJobs, {
-					maxJobs: 10,
-				});
+				// One statement returns exactly the rows it deleted; their files go after (a retry finds nothing left: 404).
+				const [deleted] = await executeBatch<ImageRow>([[`DELETE FROM announcement_images WHERE id IN (???) RETURNING announcement_id, name`, body]]);
+				if (deleted.rows.length === 0) throw APIError.notFound("Οι εικόνες δεν βρέθηκαν");
+				await Bucket.deleteUnreferenced(imageKeys(deleted.rows));
 				return "Images deleted successfully";
 			}, "Σφάλμα κατά τη διαγραφή των εικόνων"),
 	),

@@ -87,6 +87,20 @@ test("--registration-- the answer's token registers the same pupil in another de
 	expect((await recordOf(first.pupilId)).enrollments.map((row) => row.class_id).sort()).toEqual([0, 1]);
 });
 
+test("--registration-- two presses at the same moment write one enrollment, and the counter follows the rows", async () => {
+	const total = async () => (await getJson<APIResponse["Pupils.getTotal"]>(await useTestAPI("Pupils.getTotal"))).data.total;
+	const body = registration(fakeAmka());
+	const first = await post(body);
+	const counted = await total();
+	// The same pupil (same ΑΜΚΑ, surname and birth date) in another department, sent twice at once.
+	const other = { ...body, class_id: 1 as const, instrument_id: await departmentInstrument(1) };
+	const [a, b] = await Promise.all([post(other), post(other)]);
+	expect(a.pupilId).toBe(first.pupilId);
+	expect(b.insertId).toBe(a.insertId);
+	expect((await recordOf(first.pupilId)).enrollments).toHaveLength(2);
+	expect(await total()).toBe(counted + 1);
+});
+
 test("--registration-- the ΑΜΚΑ is exactly 11 digits", async () => {
 	for (const amka of ["12345678 90", "1234567890", "1234567890a"]) {
 		const res = await rawAPI("POST", "/pupils", registration(amka));

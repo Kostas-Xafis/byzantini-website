@@ -52,6 +52,24 @@ export class Bucket {
 	}
 
 	/**
+	 * Deletes files no database row points at any more: call it AFTER the rows are written, so a failure never leaves a
+	 * row on a missing file. Best-effort: a failed delete is logged, never thrown (the database change is done, and a
+	 * retried request could no longer find these keys); it only leaves an orphaned file. Deleting a missing key is fine.
+	 */
+	static async deleteUnreferenced(keys: readonly (string | null | undefined)[]): Promise<void> {
+		const unique = [...new Set(keys.filter((key): key is string => !!key))];
+		// R2 deletes up to 1000 keys per call.
+		for (let i = 0; i < unique.length; i += 1000) {
+			const chunk = unique.slice(i, i + 1000);
+			try {
+				await Bucket.getS3Bucket().delete(chunk);
+			} catch (error) {
+				console.error(`[bucket] ${chunk.length} file(s) without a row could not be deleted:`, chunk, error);
+			}
+		}
+	}
+
+	/**
 	 * Copies `srcFile` to `destFile`, keeping the source's `httpMetadata` (content type as uploaded, caching) and
 	 * `customMetadata`. Resolves to the new object, or `null` when the source does not exist; copying a key onto itself
 	 * is a no-op.

@@ -3,7 +3,7 @@ import type { Locations } from "@_types/entities";
 import { Bucket } from "@lib/bucket";
 import { extensionOfType, fileBaseName, safeBaseName, splitFileName, versionedFileName } from "@lib/bucket/fileNames";
 import { isUploadImageType, MAX_UPLOAD_BYTES } from "@lib/bucket/publicFiles";
-import { executeQuery, questionMarks } from "@lib/utils.server";
+import { executeBatch, executeQuery, questionMarks } from "@lib/utils.server";
 import { z_BlobUpload, z_IdArray, z_Locations, z_LocationsResponse } from "@lib/api/schemas";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
@@ -113,19 +113,22 @@ export const locationsRoutes = {
 			const [location] = await T.executeQuery<Locations>("SELECT * FROM locations WHERE id = ?", [Number(params.id)]);
 			if (!location) throw APIError.notFound("Το σπουδαστήριο δεν βρέθηκε");
 
-			if (location.image) await Bucket.delete(bucketPrefix + location.image);
+			// The row first, the file after: a failure never leaves the location on a missing image.
 			await T.executeQuery(`UPDATE locations SET image = NULL WHERE id = ?`, [Number(params.id)]);
+			await Bucket.deleteUnreferenced([location.image && bucketPrefix + location.image]);
 			return "Image deleted successfully";
 		}, "Σφάλμα κατά τη διαγραφή της εικόνας"),
 	),
+	/** Deletes the locations and the teachers' links to them in one batch, then their images. */
 	delete: new APIServer({ method: "DELETE", path: "/locations", schema: z_IdArray }, [authenticateMiddleware], ({ body }) =>
-		handlerResult(async (T) => {
+		handlerResult(async () => {
 			const ids = body;
-			const files = await T.executeQuery<Pick<Locations, "image">>(`SELECT image FROM locations WHERE id IN (${questionMarks(ids)})`, ids);
-			for (const file of files) {
-				if (file.image) await Bucket.delete(bucketPrefix + file.image);
-			}
-			await T.executeQuery(`DELETE FROM locations WHERE id IN (${questionMarks(ids)})`, ids);
+			const files = await executeQuery<Pick<Locations, "image">>(`SELECT image FROM locations WHERE id IN (${questionMarks(ids)})`, ids);
+			await executeBatch([
+				[`DELETE FROM teacher_locations WHERE location_id IN (${questionMarks(ids)})`, ids],
+				[`DELETE FROM locations WHERE id IN (${questionMarks(ids)})`, ids],
+			]);
+			await Bucket.deleteUnreferenced(files.map((file) => file.image && bucketPrefix + file.image));
 			return "Locations deleted successfully";
 		}, "Σφάλμα κατά τη διαγραφή των σπουδαστηρίων"),
 	),

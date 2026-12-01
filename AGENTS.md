@@ -181,19 +181,29 @@ or `bun run cf deploy:preview`. Deployed worker names are adapter-suffixed —
 ## Database access rules
 
 - Use the wrappers in `lib/utils.server.ts`: `executeQuery(...)`,
-  `executeTransaction(...)` — do not create ad-hoc DB calls. They handle the D1
+  `executeTransaction(...)`, `executeBatch(...)` — do not create ad-hoc DB calls. They handle the D1
   binding, `???` placeholder expansion and `query_logs` logging. Low-level
   access is `dbExec`/`getDb` in `lib/db.ts`.
 - Multiple-value SQL uses `???` placeholders (expanded by
   `questionMarks` in `lib/db.ts`).
-- Multi-step writes use the transaction callback pattern — see
-  `lib/api/routes/pupils.ts` (`Pupils.post`, the public registration flow:
-  find-or-create the pupil, append the enrollment, upsert the subscription) for
-  the canonical example.
 - **D1 has no interactive transactions**: `executeTransaction` executes
-  statements immediately (no rollback). Rollback-sensitive flows must be
-  refactored to `db.batch(...)` or made idempotent (D1 sessions expose no
-  commit/rollback either — never emulate rollback).
+  statements immediately (no rollback). Writes that belong together go into ONE
+  `executeBatch([[sql, args], …])` (a `db.batch`: one transaction, all or nothing;
+  D1 sessions expose no commit/rollback either — never emulate rollback). JS cannot
+  look between the statements, so a later one depends on an earlier one in SQL
+  (`(SELECT MAX(id) FROM …)` for the row just inserted, a guard every statement
+  repeats) and the caller reads `changes` / `rows` after. A stock or a limit changes
+  with one guarded statement (`… WHERE quantity - sold >= ?`, then `changes`), never
+  read-then-write; a total that rows can give is computed (`SUM`/`COUNT`), or
+  re-derived inside the same batch. Examples: `Payments.post` (a sale never
+  oversells), `Teachers.update`, `Pupils.post` (pupil + enrollment + counter).
+- **Files and rows**: a new file is stored before the row points at it; a file is
+  deleted only after its row is gone, through `Bucket.deleteUnreferenced` (best
+  effort, logs instead of failing the request). A failure then leaves at worst an
+  orphaned file, never a row on a missing file.
+- Unit tests run route handlers on an in-memory SQLite with every migration
+  (`tests/fakeD1.ts`, installed with `setTestDatabase` from `lib/db.ts`; its
+  `failOn` makes a batch fail halfway): `tests/unit/atomicWrites.test.ts`.
 - Prefer SQL parameterization; never interpolate user input into SQL strings.
 - Schema changes go through `migrations/NNNN_*.sql` +
   `wrangler d1 migrations apply DB --local` (never ad-hoc DDL in route code).
@@ -205,7 +215,8 @@ or `bun run cf deploy:preview`. Deployed worker names are adapter-suffixed —
   in-process (`lib/hooks/useAPI.server.ts` → `APIServer.handle`), never
   `fetch(origin + "/api/...")`.
 - **D1 has no transactions** (no interactive transactions, sessions have no
-  commit/rollback): atomic multi-statement flows use `db.batch([...])`.
+  commit/rollback): atomic multi-statement flows use `db.batch([...])`
+  (`executeBatch` in `lib/utils.server.ts`).
 - **`@astrojs/cloudflare` v14**: no `locals.runtime.env` (`Runtime` is
   `{ cfContext }`); server env comes from `cloudflare:workers` through the
   guarded bridge `lib/env/runtime.ts` (guarded because `bun test` runs outside

@@ -26,7 +26,7 @@ import { Bucket } from "@lib/bucket";
 import { extensionOfType } from "@lib/bucket/fileNames";
 import { MAX_UPLOAD_BYTES } from "@lib/bucket/publicFiles";
 import { getDb } from "@lib/db";
-import { executeQuery } from "@lib/utils.server";
+import { executeBatch, executeQuery, type BatchStatement } from "@lib/utils.server";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
 import { authenticateMiddleware } from "./middleware/authenticate";
@@ -230,6 +230,8 @@ export const examSheetsRoutes = {
 				[body.school_year, body.kind],
 			);
 			const storedOf = new Map(stored.map((s) => [sheetKey(s.pupil_id, s.instrument_id), s.overrides]));
+			// Every sheet in one batch: a failure never leaves «Όλοι» half ticked.
+			const statements: BatchStatement[] = [];
 			for (const { pupil_id, instrument_id } of body.sheets) {
 				let overrides: SheetOverrides = {};
 				try {
@@ -242,14 +244,15 @@ export const examSheetsRoutes = {
 				else delete overrides.included;
 				const args = [body.school_year, body.kind, pupil_id, instrument_id];
 				if (Object.keys(overrides).length === 0)
-					await executeQuery("DELETE FROM exam_sheets WHERE school_year = ? AND kind = ? AND pupil_id = ? AND instrument_id = ?", args);
+					statements.push(["DELETE FROM exam_sheets WHERE school_year = ? AND kind = ? AND pupil_id = ? AND instrument_id = ?", args]);
 				else
-					await executeQuery(
+					statements.push([
 						`INSERT INTO exam_sheets (school_year, kind, pupil_id, instrument_id, overrides, updated_at) VALUES (?, ?, ?, ?, ?, ?)
 						 ON CONFLICT (school_year, kind, pupil_id, instrument_id) DO UPDATE SET overrides = excluded.overrides, updated_at = excluded.updated_at`,
 						[...args, JSON.stringify(overrides), Date.now()],
-					);
+					]);
 			}
+			await executeBatch(statements, { log: false });
 			const n = body.sheets.length;
 			return body.included
 				? n === 1
