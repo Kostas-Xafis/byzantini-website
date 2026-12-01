@@ -102,8 +102,10 @@ export default function Modal(props: Props) {
 	const canDismiss = () => !loading() && (!dirty() || window.confirm("Οι αλλαγές δεν έχουν αποθηκευτεί. Να κλείσει το παράθυρο;"));
 
 	const isDelete = () => actionStore.action.type === ActionEnum.DELETE;
-	const hasInputs = () => Object.values(actionStore.action.inputs).some((input) => !!input.name && input.type !== "hidden");
-	const fields = () => Object.values(actionStore.action.inputs).filter((input) => !!input.name) as InputProps[];
+	// An action whose data has not loaded yet has no `inputs` (EmptyAction): the modal exists before it is opened.
+	const inputs = () => Object.values(actionStore.action.inputs ?? {});
+	const hasInputs = () => inputs().some((input) => !!input.name && input.type !== "hidden");
+	const fields = () => inputs().filter((input) => !!input.name) as InputProps[];
 	// Fields with a `section` are grouped under its heading (consecutive fields, in their order); a form without any
 	// keeps the plain flowing grid.
 	const sections = createMemo(() => {
