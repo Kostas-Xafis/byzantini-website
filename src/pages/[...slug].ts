@@ -1,3 +1,5 @@
+import { COOKIE } from "@lib/api/routes/cookies";
+import { isSessionValid } from "@lib/auth/sessions";
 import { Bucket } from "@lib/bucket";
 import { canonicalLinkHeader, CV_PREFIX, cvCanonicalPath, isServableTeacherFile, PICTURE_PREFIX, type CvTeacher } from "@lib/bucket/cvCanonical";
 import { isInlineType, isPublicBucketKey, isThumbSourceType, thumbnailKey, thumbnailWidth } from "@lib/bucket/publicFiles";
@@ -19,13 +21,18 @@ export async function GET(ctx: APIContext) {
 	})();
 	if (!isPublicBucketKey(url)) return ctx.rewrite("/404");
 
-	// A teacher's CV and picture are public only while the teacher is shown on the site (visible, not former).
+	// A teacher's CV and picture are public only while the teacher is shown on the site (visible, not former). Signed-in
+	// admins still get every teacher's files (the «Καθηγητές» table and modal link to them), never cached as public.
+	let adminOnly = false;
 	if (url.startsWith(CV_PREFIX) || url.startsWith(PICTURE_PREFIX)) {
 		try {
 			const shown = await executeQuery<{ cv: string | null; picture: string | null }>(
 				"SELECT cv, picture FROM teachers WHERE visible = 1 AND former = 0",
 			);
-			if (!isServableTeacherFile(url, shown)) return ctx.rewrite("/404");
+			if (!isServableTeacherFile(url, shown)) {
+				if (!(await isSessionValid(ctx.cookies.get(COOKIE.sessionId)?.value))) return ctx.rewrite("/404");
+				adminOnly = true;
+			}
 		} catch (error) {
 			console.error("Teacher file lookup failed for", url, error);
 			return ctx.rewrite("/404");
@@ -34,7 +41,8 @@ export async function GET(ctx: APIContext) {
 
 	// Resized teacher photo (`?w=320|480|640`); falls back to the original below.
 	const width = thumbnailWidth(ctx.url.searchParams.get("w"));
-	const thumbKey = width && thumbnailKey(url, width);
+	// (Not for a file only an admin may see: thumbnails are cached as public.)
+	const thumbKey = width && !adminOnly && thumbnailKey(url, width);
 	if (width && thumbKey) {
 		try {
 			const thumb = await serveThumbnail(url, thumbKey, width);
@@ -58,6 +66,7 @@ export async function GET(ctx: APIContext) {
 		}
 		// Always the production origin, like every other canonical/JSON-LD URL (endpoints get no `ctx.site` on the worker).
 		if (url.startsWith(CV_PREFIX)) await setCvCanonical(headers, url, SCHOOL.url);
+		if (adminOnly) headers.set("Cache-Control", "private, no-store");
 		return new Response(await file.arrayBuffer(), { status: 200, headers });
 	} catch {
 		return ctx.rewrite("/404");
