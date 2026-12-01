@@ -17,17 +17,12 @@ export function SysuserRegisterLink({ token }: SysuserRegisterLinkProps) {
 	return (
 		<EmailLayout preview="Πρόσκληση για δημιουργία λογαριασμού διαχειριστή: ο σύνδεσμος ισχύει για 24 ώρες.">
 			<MailText>Χαίρετε,</MailText>
-			<MailText>
-				σας έχει σταλεί πρόσκληση για δημιουργία λογαριασμού διαχειριστή στη Σχολή Βυζαντινής και
-				Παραδοσιακής Μουσικής.
-			</MailText>
+			<MailText>σας έχει σταλεί πρόσκληση για δημιουργία λογαριασμού διαχειριστή στη Σχολή Βυζαντινής και Παραδοσιακής Μουσικής.</MailText>
 			<MailText>Για να ολοκληρώσετε την εγγραφή σας, πατήστε στον παρακάτω σύνδεσμο:</MailText>
 			<MailText style={{ textAlign: "center" }}>
 				<CtaButton href={token}>Ολοκληρώστε την εγγραφή</CtaButton>
 			</MailText>
-			<MailText>
-				Αν ο παραπάνω σύνδεσμος δεν λειτουργεί, αντιγράψτε τον στην μπάρα του browser:
-			</MailText>
+			<MailText>Αν ο παραπάνω σύνδεσμος δεν λειτουργεί, αντιγράψτε τον στην μπάρα του browser:</MailText>
 			<MailText>
 				<Link href={token} style={{ color: COLORS.brand, fontWeight: "bold", wordBreak: "break-all" }}>
 					{token}
