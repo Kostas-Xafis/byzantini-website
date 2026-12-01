@@ -5,7 +5,7 @@ import { executeQuery, questionMarks } from "@lib/utils.server";
 import { z } from "astro/zod";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult } from "./APIServer";
-import { sendAutomatedEmail } from "./emailService";
+import { sendAutomatedEmailInBackground } from "./emailService";
 import { authenticateMiddleware } from "./middleware/authenticate";
 import { rateLimitMiddleware } from "./middleware/rateLimit";
 
@@ -94,21 +94,19 @@ export const interestDeclarationsRoutes = {
 					date: formatDate(now),
 					admin_url: `${new URL(request.url).origin}/admin/interest`,
 				};
-				const sends = await Promise.allSettled(
-					interestRecipients().map((to) =>
-						sendAutomatedEmail(env, {
+				// Sent after the answer (`waitUntil`); a failure is logged, the row is already saved.
+				for (const to of interestRecipients())
+					sendAutomatedEmailInBackground(
+						env,
+						{
 							to,
 							subject: `Δήλωση ενδιαφέροντος: ${fullName} (${departmentLabel})`,
 							htmlTemplateName: "interest_declaration.html",
 							templateData,
 							replyTo: { email: row.email, name: fullName },
-						}),
-					),
-				);
-				for (const send of sends) {
-					if (send.status === "rejected") console.error("[interest] notification email failed:", send.reason);
-					else if (!send.value.ok) console.error(`[interest] notification email failed: emails worker answered ${send.value.status}`);
-				}
+						},
+						"interest notification email",
+					);
 				return SENT_MESSAGE;
 			}, "Σφάλμα κατά την καταχώρηση της δήλωσης ενδιαφέροντος"),
 	),

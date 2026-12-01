@@ -101,7 +101,6 @@ export const APIEndpoints = {
 	"EmailSubscriptions.emailSubscribe": { method: "POST", path: "/registrations/email-subscribe", multipart: false, rawBlob: false },
 	"EmailSubscriptions.emailUnsubscribeValidate": { method: "POST", path: "/registrations/email-unsubscribe/validate", multipart: false, rawBlob: false },
 	"EmailSubscriptions.emailUnsubscribe": { method: "POST", path: "/registrations/email-unsubscribe", multipart: false, rawBlob: false },
-	"EmailSubscriptions.getSubscriptionToken": { method: "POST", path: "/registrations/email-subscribe/token", multipart: false, rawBlob: false },
 	"FeeCatalog.getYears": { method: "GET", path: "/fee-catalogs", multipart: false, rawBlob: false },
 	"FeeCatalog.getActive": { method: "GET", path: "/fee-catalogs/[school_year:string]", multipart: false, rawBlob: false },
 	"FeeCatalog.getVersions": { method: "GET", path: "/fee-catalogs/[school_year:string]/versions", multipart: false, rawBlob: false },
