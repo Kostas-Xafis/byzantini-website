@@ -3,7 +3,7 @@ import ProviderButtons from "@components/auth/ProviderButtons.astro";
 import Input from "@components/input/Input.astro";
 import { API, useAPI } from "@hooks/useAPI.server";
 import SigninLayout from "@layouts/SigninLayout.astro";
-import { enabledProviders } from "@lib/auth/providers";
+import { signupProviders } from "@lib/auth/providers";
 export const prerender = false;
 
 const { link } = Astro.params;
@@ -17,7 +17,8 @@ if (!res?.data?.isValid) {
 }
 // The account must be created with the invited email (enforced server-side).
 const invitedEmail = res.data.email;
-const providers = enabledProviders();
+// Only providers that vouch for the email they report (not Microsoft): the invite is checked against it.
+const providers = signupProviders();
 ---
 
 <SigninLayout title="Εγγραφή Διαχειριστή" noindex>

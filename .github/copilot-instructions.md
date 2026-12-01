@@ -128,7 +128,8 @@
 - A 401 in the dashboard sends the admin to `/login?…&expired=1` and back
   (`lib/auth/sessionExpiry.client.ts`); password reset is
   `/login/forgot` → `/login/reset/<token>` (`Authentication.*PasswordReset`).
-- Admin invites store only the link's SHA-256 (`sys_user_register_links.id`);
+- Admin invites store only the link's SHA-256 (`sys_user_register_links.id`)
+  and answer the link to the inviting admin only outside production;
   pending ones are listed, resent and revoked under the admins table
   (`SysUsers.getInvites` / `resendInvite` / `revokeInvite`).
 - Admin colours are tokens in `src/styles/global.css` (`bg-surface`,

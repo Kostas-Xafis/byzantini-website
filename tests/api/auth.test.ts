@@ -87,7 +87,10 @@ test("--auth-- oauthStart refuses unknown providers and links without a session"
 	if (providers.length === 0) return; // no provider configured in this environment
 	const provider = providers[0].id;
 	expect((await rawAPI("POST", `/auth/oauth/${provider}`, { intent: "link" })).status).toBe(401);
-	expect((await rawAPI("POST", `/auth/oauth/${provider}`, { intent: "signup", link: "no-such-invite" })).status).toBe(410);
+	// Signing up on an invite needs a provider that vouches for the email it reports: never Microsoft.
+	for (const { id } of providers) {
+		expect((await rawAPI("POST", `/auth/oauth/${id}`, { intent: "signup", link: "no-such-invite" })).status).toBe(id === "microsoft" ? 400 : 410);
+	}
 
 	const res = await rawAPI("POST", `/auth/oauth/${provider}`, { intent: "login", redirect: "/admin/pupils" });
 	const json = await getJson<APIResponse["Authentication.oauthStart"]>(res);
@@ -128,7 +131,12 @@ test("--auth-- a new admin: signup, two devices, password change, sign-out", asy
 		// A second device.
 		const second = await login(email, password);
 		expect((await getJson<APIResponse["Authentication.userLogin"]>(second)).data.isValid).toBe(true);
-		const deviceB = sessionCookieOf(second)!;
+		let deviceB = sessionCookieOf(second)!;
+		// Signing in again on device B replaces its session: the old one ends instead of lingering in «Συσκευές».
+		const again = await rawAPI("POST", "/auth/login", { email, password }, deviceB);
+		expect((await getJson<APIResponse["Authentication.userLogin"]>(again)).data.isValid).toBe(true);
+		expect((await rawAPI("GET", "/auth/me", undefined, deviceB)).status).toBe(401);
+		deviceB = sessionCookieOf(again)!;
 		const sessions = await getJson<APIResponse["Authentication.sessions"]>(await rawAPI("GET", "/auth/sessions", undefined, deviceA));
 		expect(sessions.data).toHaveLength(2);
 		expect(sessions.data.filter((s: { current: boolean }) => s.current)).toHaveLength(1);
@@ -140,10 +148,16 @@ test("--auth-- a new admin: signup, two devices, password change, sign-out", asy
 		// Changing the password signs the other device out. Only the new password is asked, however old the session:
 		// age device A's session by an hour first.
 		withLocalDb((db) => db.run("UPDATE sys_user_sessions SET created_at = ? WHERE user_id = ?", [Date.now() - 60 * 60 * 1000, created.data.id]));
+		// A pending «Ξέχασα τον κωδικό» link dies with the password change.
+		const resetToken = await plantResetToken(created.data.id);
 		const newPassword = R.string(12, "a-Z-9");
 		expect((await rawAPI("POST", "/auth/password", { new_password: "short" }, deviceA)).status).toBe(400);
 		expect((await rawAPI("POST", "/auth/password", { new_password: newPassword }, deviceA)).status).toBe(200);
 		expect((await rawAPI("GET", "/auth/me", undefined, deviceB)).status).toBe(401);
+		if (resetToken) {
+			const reset = await getJson<APIResponse["Authentication.validatePasswordReset"]>(await rawAPI("GET", `/auth/password-reset/${resetToken}`));
+			expect(reset.data).toEqual({ isValid: false });
+		}
 		expect((await getJson<APIResponse["Authentication.userLogin"]>(await login(email, password))).data.isValid).toBe(false);
 		const third = await login(email, newPassword);
 		expect((await getJson<APIResponse["Authentication.userLogin"]>(third)).data.isValid).toBe(true);
@@ -158,6 +172,39 @@ test("--auth-- a new admin: signup, two devices, password change, sign-out", asy
 		const [current] = (await getJson<APIResponse["Authentication.sessions"]>(await rawAPI("GET", "/auth/sessions", undefined, deviceA))).data;
 		expect((await rawAPI("DELETE", `/auth/sessions/${current.id}`, undefined, deviceA)).status).toBe(200);
 		expect((await rawAPI("GET", "/auth/me", undefined, deviceA)).status).toBe(401);
+	} finally {
+		await getJson(await useTestAPI("SysUsers.delete", { RequestObject: [created.data.id] }));
+	}
+});
+
+test("--auth-- an identity of a provider disabled here is not a way in: the last enabled one stays", async () => {
+	const providers = (await getJson<APIResponse["Authentication.providers"]>(await rawAPI("GET", "/auth/providers"))).data.map((p: { id: string }) => p.id);
+	const enabled: string | undefined = providers[0];
+	const disabled = ["google", "apple", "microsoft"].find((id) => !providers.includes(id));
+	if (!enabled || !disabled) return; // needs one provider enabled and one not in this environment
+
+	const email = R.email();
+	const password = R.string(12, "a-Z-9");
+	const invite = await getJson<APIResponse["SysUsers.createRegisterLink"]>(await useTestAPI("SysUsers.createRegisterLink", { RequestObject: { email } }));
+	const signup = await rawAPI("POST", `/sys/register/${invite.data.link}`, { email, password });
+	const created = await getJson<APIResponse["SysUsers.registerSysUser"]>(signup);
+	const device = sessionCookieOf(signup)!;
+	try {
+		// A provider-only admin (no password) with one enabled and one disabled identity.
+		const now = Date.now();
+		const planted = withLocalDb((db) => {
+			const insert =
+				"INSERT INTO sys_user_identities (user_id, provider, subject, email, avatar_url, created_at, last_used_at) VALUES (?, ?, ?, ?, NULL, ?, ?)";
+			db.run(insert, [created.data.id, enabled, `test-${R.string(16, "a-z")}`, email, now, now]);
+			db.run(insert, [created.data.id, disabled, `test-${R.string(16, "a-z")}`, email, now, now]);
+			db.run("UPDATE sys_users SET password = '' WHERE id = ?", [created.data.id]);
+			return true;
+		});
+		if (!planted) return; // local dev DB not reachable from the tests
+
+		expect((await rawAPI("DELETE", `/auth/identities/${enabled}`, undefined, device)).status).toBe(400);
+		expect((await rawAPI("DELETE", `/auth/identities/${disabled}`, undefined, device)).status).toBe(200);
+		expect((await rawAPI("DELETE", `/auth/identities/${enabled}`, undefined, device)).status).toBe(400);
 	} finally {
 		await getJson(await useTestAPI("SysUsers.delete", { RequestObject: [created.data.id] }));
 	}

@@ -470,7 +470,8 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
 - **Sessions** (`lib/auth/sessions.ts`): one `sys_user_sessions` row per
   device; the HttpOnly `session_id` cookie holds a random token and the table
   stores only its **SHA-256** (`id`). Signing in on a second device never
-  signs the first out; logout ends only the current device. A per-isolate
+  signs the first out; logout ends only the current device; signing in again
+  in the same browser ends the session its old cookie held (`startSession`). A per-isolate
   cache (60 s) keeps lookups cheap — a revoked session dies everywhere within
   that window. `sys_users` no longer has `session_id`/`session_exp_date`;
   routes get the admin with `currentSession(cookies)` (`middleware/authenticate.ts`),
@@ -489,6 +490,9 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
   give a private-relay address). The only email match left is the one-time
   adoption of **pre-0008 Google admins** (`sys_users.google_email_match = 1`,
   verified Google email); connecting or disconnecting Google clears it.
+  Signing up on an invite needs a provider that vouches for the email
+  (`verifiesEmail` + `emailVerified`): Microsoft is refused there (password
+  or Google instead) and hidden on the signup page (`signupProviders`).
 - **OAuth flow**: `Authentication.oauthStart` (`intent`: `login` | `signup`
   with an invite `link` | `link` = connect to the signed-in admin) sets the
   HMAC-signed `oauth_flow` cookie (`lib/auth/oauthFlow.ts`; carries state,
@@ -503,9 +507,10 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
   `src/middleware.ts` (`lib/utilities/originCheck.ts`) applies the same rule
   with that one path exempted; Apple's flow cookie is `SameSite=None; Secure`.
 - **«Ο λογαριασμός μου»** (`/admin/account`, `AccountPage.solid.tsx`): connect /
-  disconnect providers (the last way in cannot be removed), set or change the
+  disconnect providers (the last way in cannot be removed; only providers
+  enabled in that environment count), set or change the
   password (only the new one, twice — the current password is never asked or
-  shown, by owner decision), list and sign out devices. A password change signs out every other device. The signed-in admin
+  shown, by owner decision), list and sign out devices. A password change signs out every other device and kills pending reset links. The signed-in admin
   in the UI comes from `Authentication.me` (`src/components/admin/currentUser.ts`),
   not `localStorage` (the old `sys_user` key is removed on sight).
 - **Ended sessions** (`lib/auth/sessionExpiry.client.ts`): any 401 in the
@@ -524,7 +529,10 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
   with `bun run templates:build --prod` before deploying**, or reset emails fail
   (the page still answers the generic message; the error is logged).
 - **Admin invites** (`SysUsers.createRegisterLink`, «Διαχειριστές»): a 24-hour
-  link bound to the invited email, used up on signup. `sys_user_register_links`
+  link bound to the invited email, used up on signup. **The link goes only to
+  the invited inbox**: `createRegisterLink` / `resendInvite` answer it only
+  outside production (`isProduction()`; the API tests and e2e read it there),
+  so no admin can take over someone else's invite. `sys_user_register_links`
   (recreated in 0008) stores only the link's **SHA-256** (`id`) plus `email`,
   `invited_by`, `created_at`, `expires_at`; one pending invite per email (a new
   invite replaces the old link). «Εκκρεμείς προσκλήσεις» under the admins table

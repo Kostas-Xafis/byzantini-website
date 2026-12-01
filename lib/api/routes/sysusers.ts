@@ -5,7 +5,7 @@ import { forgetUserSessions } from "@lib/auth/sessions";
 import { z_IdArray, z_PendingInvite, z_SignupCredentials, z_SysUsers } from "@lib/api/schemas";
 import { Random as R } from "@lib/random";
 import { getDb, type Transaction } from "@lib/db";
-import { executeQuery, questionMarks } from "@lib/utils.server";
+import { executeQuery, isProduction, questionMarks } from "@lib/utils.server";
 import { z } from "astro/zod";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, type RouteContext } from "./APIServer";
@@ -64,7 +64,9 @@ export async function findRegisterLink(T: Transaction, link: string): Promise<Sy
 
 /**
  * Issues a fresh 24-hour invite link for `email` (replacing any earlier one, which stops working) and emails it.
- * Returns the link and its expiry.
+ * Returns its expiry. The link itself goes only to the invited inbox: answering it to the admin who clicked
+ * would let any admin take over someone else's pending invite (resend it, sign up as that email with their own
+ * password). Outside production (local dev, where the API tests and the e2e suite run) the answer carries it too.
  */
 async function issueInvite(T: Transaction, { request, env, cookies }: Pick<RouteContext<string, undefined>, "request" | "env" | "cookies">, email: string) {
 	const [existingUser] = await T.executeQuery<Pick<SysUsers, "id">>("SELECT id FROM sys_users WHERE email = ? COLLATE NOCASE LIMIT 1", [email]);
@@ -90,10 +92,11 @@ async function issueInvite(T: Transaction, { request, env, cookies }: Pick<Route
 		htmlTemplateName: "sysuser_register_link.html",
 		templateData: { token: `${new URL(request.url).origin}/admin/signup/${link}` },
 	});
-	return { link, expires_at };
+	return isProduction() ? { expires_at } : { link, expires_at };
 }
 
-const z_IssuedInvite = z.object({ link: z.string(), expires_at: z.number().int() });
+/** `link` only outside production (see `issueInvite`). */
+const z_IssuedInvite = z.object({ link: z.string().optional(), expires_at: z.number().int() });
 
 /** Deletes admins with their sessions and connected accounts, in one batch. */
 async function deleteSysUsers(ids: number[]) {

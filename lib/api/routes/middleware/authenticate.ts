@@ -1,5 +1,5 @@
 import { can, PERMISSIONS, ROLE_LABELS, type Permission } from "@lib/auth/roles";
-import { createSession, resolveSession, type ResolvedSession, type SessionMethod } from "@lib/auth/sessions";
+import { createSession, resolveSession, revokeSession, type ResolvedSession, type SessionMethod } from "@lib/auth/sessions";
 import { APIError } from "../APIError";
 import { COOKIE, SESSION_COOKIE_OPTIONS, type ServerCookies } from "../cookies";
 import type { MiddlewareFunction } from "../APIServer";
@@ -38,8 +38,13 @@ export const requirePermission =
 		if (!can(session?.role, permission)) return APIServer.jsonError(forbiddenMessage(permission), HTTP.FORBIDDEN);
 	};
 
-/** Opens a session for `userId` and sets the HttpOnly session cookie on the response. */
+/**
+ * Opens a session for `userId` and sets the HttpOnly session cookie on the response. A session this browser
+ * already had is ended first: the new cookie replaces it, so it would otherwise linger in «Συσκευές» until it expires.
+ */
 export async function startSession(cookies: ServerCookies, request: Request, userId: number, method: SessionMethod) {
+	const previous = await resolveSession(cookies.get(COOKIE.sessionId));
+	if (previous) await revokeSession(previous.id, previous.userId);
 	const token = await createSession(userId, method, request.headers.get("user-agent"));
 	cookies.set(COOKIE.sessionId, token, SESSION_COOKIE_OPTIONS);
 }
