@@ -25,6 +25,7 @@ import {
 import { Bucket } from "@lib/bucket";
 import { extensionOfType } from "@lib/bucket/fileNames";
 import { MAX_UPLOAD_BYTES } from "@lib/bucket/publicFiles";
+import { getDb } from "@lib/db";
 import { executeQuery } from "@lib/utils.server";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
@@ -36,7 +37,8 @@ import { authenticateMiddleware } from "./middleware/authenticate";
  * - `list` computes every candidate's sheet from the register (pupils in this year's final class: Ε' Έτος /
  *   Β' Ανωτέρα, or the diploma's Β' year) and returns it with the secretariat's stored edits (`exam_sheets`), the
  *   department batches (protocol number, date), the teachers' signature state and the principal. Every admin.
- * - `save` stores one sheet's edits (only the fields that differ from the register; none = the row is deleted).
+ * - `save` stores one sheet's edits (only the fields that differ from the register; none = the row is deleted). A
+ *   save without `included` keeps the stored one, so «Επαναφορά» never unticks the candidate.
  * - The teachers' signatures (Teachers.signature*) are uploaded on the «Καθηγητές» page; `list` only says who has one.
  * - `saveDirector`: the teacher who signs every sheet as «Ὁ Διευθυντής τῆς Σχολῆς».
  * - `font`: the principal's uncial font for the sheet's header (ANNA-MAPIA). Its licence is unknown and the repository is
@@ -79,8 +81,10 @@ const directorOf = (settings: Map<string, string>) => {
 	return Number.isInteger(id) && id > 0 ? id : null;
 };
 
+const PUT_SETTING_SQL = "INSERT INTO exam_sheet_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value";
+
 async function putSetting(key: string, value: string) {
-	await executeQuery("INSERT INTO exam_sheet_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, value]);
+	await executeQuery(PUT_SETTING_SQL, [key, value]);
 }
 
 const HEADER_FONT_KEY = "exam-sheets/anna-byzant.ttf";
@@ -195,16 +199,28 @@ export const examSheetsRoutes = {
 	save: new APIServer({ method: "PUT", path: "/exam-sheets/sheet", schema: z_ExamSheetSave }, [authenticateMiddleware], ({ body }) =>
 		handlerResult(async () => {
 			const args = [body.school_year, body.kind, body.pupil_id, body.instrument_id];
-			if (Object.keys(body.overrides).length === 0) {
-				await executeQuery("DELETE FROM exam_sheets WHERE school_year = ? AND kind = ? AND pupil_id = ? AND instrument_id = ?", args);
-				return "Το δελτίο επανήλθε στα στοιχεία του Μαθητολογίου";
-			}
-			await executeQuery(
-				`INSERT INTO exam_sheets (school_year, kind, pupil_id, instrument_id, overrides, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-				 ON CONFLICT (school_year, kind, pupil_id, instrument_id) DO UPDATE SET overrides = excluded.overrides, updated_at = excluded.updated_at`,
-				[...args, JSON.stringify(body.overrides), Date.now()],
+			// The row also holds whether the candidate sits the exam (`included`): saving without it (e.g. «Επαναφορά») keeps it.
+			const [stored] = await executeQuery<{ overrides: string }>(
+				"SELECT overrides FROM exam_sheets WHERE school_year = ? AND kind = ? AND pupil_id = ? AND instrument_id = ?",
+				args,
 			);
-			return "Το δελτίο αποθηκεύτηκε";
+			let wasIncluded = false;
+			try {
+				wasIncluded = (JSON.parse(stored?.overrides ?? "{}") as SheetOverrides).included === true;
+			} catch {
+				wasIncluded = false;
+			}
+			const { included = wasIncluded, ...edits } = body.overrides;
+			const overrides: SheetOverrides = included ? { ...edits, included: true } : edits;
+			if (Object.keys(overrides).length === 0)
+				await executeQuery("DELETE FROM exam_sheets WHERE school_year = ? AND kind = ? AND pupil_id = ? AND instrument_id = ?", args);
+			else
+				await executeQuery(
+					`INSERT INTO exam_sheets (school_year, kind, pupil_id, instrument_id, overrides, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+					 ON CONFLICT (school_year, kind, pupil_id, instrument_id) DO UPDATE SET overrides = excluded.overrides, updated_at = excluded.updated_at`,
+					[...args, JSON.stringify(overrides), Date.now()],
+				);
+			return Object.keys(edits).length === 0 ? "Το δελτίο επανήλθε στα στοιχεία του Μαθητολογίου" : "Το δελτίο αποθηκεύτηκε";
 		}, "Σφάλμα κατά την αποθήκευση του δελτίου"),
 	),
 	setIncluded: new APIServer({ method: "PUT", path: "/exam-sheets/included", schema: z_ExamSheetsIncluded }, [authenticateMiddleware], ({ body }) =>
@@ -261,8 +277,14 @@ export const examSheetsRoutes = {
 	),
 	saveDecisions: new APIServer({ method: "PUT", path: "/exam-sheets/decisions", schema: z_ExamDecisions }, [authenticateMiddleware], ({ body }) =>
 		handlerResult(async () => {
-			await executeQuery("DELETE FROM exam_sheet_settings WHERE key LIKE 'decision:%'");
-			for (const { year, decision } of body) if (decision.trim()) await putSetting(settingKey.decision(year), decision.trim());
+			// One batch (D1 has no rollback): a failure halfway must not leave the decisions partly erased.
+			const db = getDb();
+			await db.batch([
+				db.prepare("DELETE FROM exam_sheet_settings WHERE key LIKE 'decision:%'"),
+				...body
+					.filter(({ decision }) => decision.trim())
+					.map(({ year, decision }) => db.prepare(PUT_SETTING_SQL).bind(settingKey.decision(year), decision.trim())),
+			]);
 			return "Οι αποφάσεις αποθηκεύτηκαν";
 		}, "Σφάλμα κατά την αποθήκευση των αποφάσεων"),
 	),

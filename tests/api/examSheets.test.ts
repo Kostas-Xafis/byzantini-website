@@ -67,10 +67,52 @@ test("--exam-sheets-- an edit is stored as an override and an empty save drops i
 	expect(edited.overrides).toEqual({ name: "Δοκιμαστικὸ Ὄνομα", included: true });
 	expect(edited.defaults).toEqual(sheet.defaults);
 
+	// «Επαναφορά» (no `included`) drops the edits but keeps the candidate ticked.
 	expectBody(await getJson(await save({})), "Το δελτίο επανήλθε στα στοιχεία του Μαθητολογίου");
+	expect((await list()).sheets.find((s) => s.key === sheet.key)!.overrides).toEqual({ included: true });
+
+	// An explicit `included: false` unticks it; nothing left, the row goes.
+	expectBody(await getJson(await save({ included: false })), "Το δελτίο επανήλθε στα στοιχεία του Μαθητολογίου");
 	expect((await list()).sheets.find((s) => s.key === sheet.key)!.overrides).toEqual({});
 
-	if (Object.keys(previous).length > 0) await save(previous);
+	await save({ included: false, ...previous });
+});
+
+test("--exam-sheets-- an edit saved without `included` keeps the stored tick", async () => {
+	const sheet = (await list()).sheets[0];
+	if (!sheet) return console.warn("no candidates in the local database: skipped");
+	const previous = sheet.overrides;
+	const save = (overrides: object) =>
+		useTestAPI("ExamSheets.save", {
+			RequestObject: { school_year: YEAR, kind: "ptyxio", pupil_id: sheet.pupil_id, instrument_id: sheet.instrument_id, overrides },
+		});
+	await save({ included: true });
+	expectBody(await getJson(await save({ father: "Δοκιμαστικός" })), "Το δελτίο αποθηκεύτηκε");
+	expect((await list()).sheets.find((s) => s.key === sheet.key)!.overrides).toEqual({ father: "Δοκιμαστικός", included: true });
+	await save({ included: false, ...previous });
+});
+
+test("--exam-sheets-- the decisions are replaced in one go; a bad year is a 400 and erases nothing", async () => {
+	const get = async () => (await getJson<APIResponse["ExamSheets.decisions"]>(await useTestAPI("ExamSheets.decisions"))).data;
+	const previous = await get();
+	const put = (decisions: { year: string; decision: string }[]) => useTestAPI("ExamSheets.saveDecisions", { RequestObject: decisions });
+	try {
+		const invalid = await rawAPI("PUT", "/exam-sheets/decisions", [{ year: "2025-26", decision: "1/01.01.2025" }], await adminCookie());
+		expect(invalid.status).toBe(400);
+		expect(await get()).toEqual(previous);
+
+		const next = [...previous.filter((d) => d.year !== "2099-2100"), { year: "2099-2100", decision: " 999/01.10.2099 " }];
+		expect((await put(next)).status).toBe(200);
+		const saved = await get();
+		expect(saved.find((d) => d.year === "2099-2100")?.decision).toBe("999/01.10.2099");
+		expect(saved.filter((d) => d.year !== "2099-2100")).toEqual(previous.filter((d) => d.year !== "2099-2100"));
+
+		// An empty decision removes that year only.
+		expect((await put([...previous, { year: "2099-2100", decision: "" }])).status).toBe(200);
+		expect(await get()).toEqual(previous);
+	} finally {
+		await put(previous);
+	}
 });
 
 test("--exam-sheets-- nobody is ticked by default; a department is ticked and unticked in one go, keeping other edits", async () => {

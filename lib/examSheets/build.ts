@@ -166,7 +166,8 @@ type Entry = "start" | "placement" | "transfer";
 
 function entryOf(input: BuildInput, first: BuildEnrollment): Entry {
 	const { transfer_year } = input.pupil;
-	if (transfer_year && transfer_year <= first.registration_year) return "transfer";
+	// The transfer is the pupil's, not the department's: only the department that began in that year came by it.
+	if (transfer_year && transfer_year === first.registration_year) return "transfer";
 	const order = classYearsForClassId(input.classId);
 	if (first.evaluation || order.indexOf(first.class_year) > order.indexOf(STARTING_CLASS[input.classId])) return "placement";
 	return "start";

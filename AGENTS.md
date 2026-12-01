@@ -430,7 +430,8 @@ The person data that used to live on `registrations` is split into two tables
   page), `batch:<year>:<kind>:<department>` (Αριθμ. Πρωτ., date, exam month: one per department), `director_teacher_id`.
 - **Signatures** belong to the teachers: the «Υπογραφή» file field and «Όνομα υπογραφής» in the teacher's
   «Προσθήκη» / «Επεξεργασία» modal on the «Καθηγητές» page (every admin; `signatureSave` in
-  `controls/Teachers/helpers.tsx`). `teachers.signature` is an R2 key under `signatures/`,
+  `controls/Teachers/helpers.tsx`). `teachers.signature` is the bare file name (`<id>-<random>.<ext>`,
+  new on every upload); the file lives in R2 under `signatures/` (`SIGNATURE_PREFIX` in `teachers.ts` adds it), which is
   **not** a public prefix: only `Teachers.signature` streams it, to signed-in admins; `teachers.signature_name` is the
   printed name (polytonic, with the title); both come with `Teachers.get` but are written only through `Teachers.signature`
   / `signatureUpload` / `signatureDelete` / `signatureName`. The principal who signs every sheet is set in «Δελτία Υποψηφίων» →

@@ -15,6 +15,9 @@ import { stampUrl, type Signer } from "./ExamSheetPaper.solid";
 
 const field = "w-full rounded-lg border border-line bg-surface-muted px-3 py-2 text-ink focus:outline-hidden focus:ring-2 focus:ring-accent-ink/40";
 
+/** "2025-2026": two consecutive years (what the server accepts, and what the sheets look up). */
+const isSchoolYear = (year: string) => /^\d{4}-\d{4}$/.test(year) && Number(year.slice(5)) === Number(year.slice(0, 4)) + 1;
+
 type Props = { signers: Signer[]; directorId: number | null; stamp: string; onChanged: () => void };
 
 export default function ExamSheetsSettings(props: Props) {
@@ -30,14 +33,21 @@ export default function ExamSheetsSettings(props: Props) {
 function Decisions() {
 	const [rows, setRows] = createSignal<{ year: string; decision: string }[]>([]);
 	const [busy, setBusy] = createSignal(false);
-	onMount(async () => {
+	// Saving replaces every stored decision: never before they have loaded, or it would erase them.
+	const [state, setState] = createSignal<"loading" | "ready" | "failed">("loading");
+	const load = async () => {
+		setState("loading");
 		try {
 			const res = await apiCall("ExamSheets.decisions");
-			if ("data" in res) setRows(res.data);
+			if (!("data" in res)) throw new Error("Δεν φορτώθηκαν οι αποφάσεις");
+			setRows(res.data);
+			setState("ready");
 		} catch (error) {
+			setState("failed");
 			toast.error(error, { title: "Αποτυχία φόρτωσης των αποφάσεων" });
 		}
-	});
+	};
+	onMount(() => void load());
 	const addYear = () => {
 		const last =
 			rows()
@@ -46,9 +56,23 @@ function Decisions() {
 		setRows([...rows(), { year: schoolYearOf(last + 1), decision: "" }]);
 	};
 	const save = async () => {
+		if (state() !== "ready") return;
+		// A row left completely empty is dropped; anything else must be a valid year, never silently lost.
+		const filled = rows().filter((r) => r.year || r.decision.trim());
+		const invalid = filled.find((r) => !isSchoolYear(r.year));
+		if (invalid)
+			return toast.error(
+				invalid.year
+					? `Το σχολικό έτος «${invalid.year}» δεν είναι σωστό: γράψτε το όπως 2025-2026.`
+					: "Συμπληρώστε το σχολικό έτος κάθε απόφασης (π.χ. 2025-2026).",
+				{ title: "Οι αποφάσεις δεν αποθηκεύτηκαν" },
+			);
+		const years = filled.map((r) => r.year);
+		const repeated = years.find((y, i) => years.indexOf(y) !== i);
+		if (repeated) return toast.error(`Το σχολικό έτος ${repeated} γράφεται δύο φορές.`, { title: "Οι αποφάσεις δεν αποθηκεύτηκαν" });
 		setBusy(true);
 		try {
-			await apiCall("ExamSheets.saveDecisions", { RequestObject: rows().filter((r) => /^\d{4}-\d{4}$/.test(r.year)) });
+			await apiCall("ExamSheets.saveDecisions", { RequestObject: filled });
 			toast.success("Οι αποφάσεις αποθηκεύτηκαν: τα δελτία τις χρησιμοποιούν");
 		} catch (error) {
 			toast.error(error, { title: "Αποτυχία αποθήκευσης" });
@@ -83,12 +107,23 @@ function Decisions() {
 					)}
 				</For>
 			</div>
+			<Show when={state() === "loading"}>
+				<p class={hintClass}>Φόρτωση…</p>
+			</Show>
+			<Show when={state() === "failed"}>
+				<p class="text-sm font-semibold text-danger">
+					Οι αποφάσεις δεν φορτώθηκαν, γι' αυτό δεν μπορούν να αποθηκευτούν.{" "}
+					<button type="button" class="underline underline-offset-4" onClick={() => void load()}>
+						Δοκιμάστε ξανά
+					</button>
+				</p>
+			</Show>
 			<div class="flex flex-wrap gap-2">
-				<button type="button" class={secondaryButtonClass} onClick={addYear}>
+				<button type="button" class={secondaryButtonClass} disabled={state() !== "ready"} onClick={addYear}>
 					<Icon name="plus" />
 					Έτος
 				</button>
-				<button type="button" class={secondaryButtonClass} disabled={busy()} onClick={save}>
+				<button type="button" class={secondaryButtonClass} disabled={busy() || state() !== "ready"} onClick={save}>
 					<Icon name="check" />
 					Αποθήκευση αποφάσεων
 				</button>
