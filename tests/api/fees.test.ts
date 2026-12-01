@@ -7,7 +7,7 @@
  * with catalogs this suite creates for that year. afterAll deletes the pupils, their enrollments and
  * subscriptions, and the catalog versions it created.
  *
- * Requires: `bun run dev` on :4321 and `tests/.env.test`. Uses 5 public registrations (rate limit 10/min).
+ * Requires: `bun run dev` on :4321 and `tests/.env.test`. Uses 7 public registrations (rate limit 10/min).
  */
 import type { FeeCatalogInput, FeeRule } from "@lib/fees";
 import { currentSchoolYearStart, schoolYearOf } from "@lib/pupils/years";
@@ -19,6 +19,8 @@ import { getJson, useTestAPI } from "../testHelpers.ts";
 
 const YEAR = schoolYearOf(currentSchoolYearStart() + 1);
 const SEED_YEAR = "2026-2027";
+/** A school year from long before the automatic fees: it has no catalog. */
+const OLD_YEAR = "2012-2013";
 
 // ---------------------------------------------------------------------------
 // Cleanup bookkeeping (local dev DB, best-effort)
@@ -88,17 +90,31 @@ async function register(fields: { class_id: 0 | 1 | 2; class_year: string; teach
 async function enroll(
 	pupil_id: number,
 	fields: { class_id: 0 | 1 | 2; class_year: string; teacher_id?: number; total_payment?: number; evaluation?: boolean },
+	registration_year = YEAR,
 ) {
 	const res = await useTestAPI("Pupils.enroll", {
-		RequestObject: { pupil_id, registration_year: YEAR, teacher_id: -1, instrument_id: 0, date: Date.now(), pass: false, ...fields },
+		RequestObject: { pupil_id, registration_year, teacher_id: -1, instrument_id: 0, date: Date.now(), pass: false, ...fields },
 	});
 	return (await getJson<APIResponse["Pupils.enroll"]>(res)).data.insertId as number;
 }
 
-async function yearOf(pupilId: number): Promise<Map<number, Enrollment>> {
+async function enrollmentsOf(pupilId: number): Promise<Enrollment[]> {
 	const res = await useTestAPI("Pupils.get", { UrlArgs: { id: pupilId } });
-	const json = await getJson<APIResponse["Pupils.get"]>(res);
-	return new Map((json.data.enrollments as Enrollment[]).filter((e) => e.registration_year === YEAR).map((e) => [e.id, e]));
+	return (await getJson<APIResponse["Pupils.get"]>(res)).data.enrollments as Enrollment[];
+}
+
+async function yearOf(pupilId: number): Promise<Map<number, Enrollment>> {
+	return new Map((await enrollmentsOf(pupilId)).filter((e) => e.registration_year === YEAR).map((e) => [e.id, e]));
+}
+
+/** One enrollment of a pupil, whatever its school year. */
+async function rowOf(pupilId: number, id: number): Promise<Enrollment | undefined> {
+	return (await enrollmentsOf(pupilId)).find((e) => e.id === id);
+}
+
+/** The `total_enrollments` counter. */
+async function total(): Promise<number> {
+	return (await getJson<APIResponse["Pupils.getTotal"]>(await useTestAPI("Pupils.getTotal"))).data.total as number;
 }
 
 async function update(row: Enrollment, changes: Record<string, unknown>) {
@@ -366,5 +382,56 @@ describe("fees", () => {
 		expect(year.get(upper)).toMatchObject({ fee_base: 100, total_payment: 50 });
 		expect(year.get(teacher)).toMatchObject({ fee_base: 75, total_payment: 38 }); // 37.5 → 38
 		expect(year.get(reg.insertId)).toMatchObject({ fee_base: 50, total_payment: 25 });
+	});
+
+	test("--fees-- #14 a school-year move re-pins the target year's catalog, or unpins into a year without one", async () => {
+		// A year long before the automatic fees: no catalog.
+		const noCatalog = await getJson<APIResponse["FeeCatalog.getActive"]>(await useTestAPI("FeeCatalog.getActive", { UrlArgs: { school_year: OLD_YEAR } }));
+		expect(noCatalog.data).toBeNull();
+		const active = await getJson<APIResponse["FeeCatalog.getActive"]>(await useTestAPI("FeeCatalog.getActive", { UrlArgs: { school_year: YEAR } }));
+		const catalogId = active.data.id as number;
+
+		const reg = await register({ class_id: 0, class_year: "Α' Έτος" });
+		const old = await enroll(reg.pupilId, { class_id: 2, class_year: "Α' Μέση", total_payment: 33 }, OLD_YEAR);
+		expect(await rowOf(reg.pupilId, old)).toMatchObject({ registration_year: OLD_YEAR, fee_catalog_id: null, total_payment: 33 });
+
+		// Corrected into YEAR (the editor resends the stored total, no fee_manual for an unpinned row): priced, after the Byzantine.
+		await update((await rowOf(reg.pupilId, old))!, { registration_year: YEAR });
+		let year = await yearOf(reg.pupilId);
+		expect(year.get(old)).toMatchObject({ fee_catalog_id: catalogId, fee_manual: false, fee_base: 50, total_payment: 25 });
+		expect(year.get(reg.insertId)!.total_payment).toBe(20);
+
+		// The Byzantine moved to the year without a catalog (the editor sends fee_manual: false for a catalog price):
+		// unpinned, its catalog price dropped, and the European left alone in YEAR goes back to full price.
+		await update(year.get(reg.insertId)!, { registration_year: OLD_YEAR, fee_manual: false });
+		expect(await rowOf(reg.pupilId, reg.insertId)).toMatchObject({
+			registration_year: OLD_YEAR,
+			fee_catalog_id: null,
+			fee_base: null,
+			evaluation_fee: 0,
+			fee_manual: false,
+			total_payment: 0,
+		});
+		year = await yearOf(reg.pupilId);
+		expect(year.get(old)).toMatchObject({ fee_catalog_id: catalogId, total_payment: 50 });
+
+		// A manual price keeps its total when moved out of the catalog year.
+		await update(year.get(old)!, { total_payment: 12, fee_manual: true });
+		await update((await rowOf(reg.pupilId, old))!, { registration_year: OLD_YEAR, fee_manual: true });
+		expect(await rowOf(reg.pupilId, old)).toMatchObject({ registration_year: OLD_YEAR, fee_catalog_id: null, total_payment: 12 });
+	});
+
+	test("--fees-- #15 deleting enrollments keeps the counter equal to the rows, even when the same ids are deleted twice", async () => {
+		const reg = await register({ class_id: 0, class_year: "Α' Έτος" });
+		const extra = await enroll(reg.pupilId, { class_id: 2, class_year: "Α' Μέση" });
+		const before = await total();
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const res = await useTestAPI("Pupils.deleteEnrollments", { RequestObject: [extra] });
+			expect((await getJson(res)).message).toBe("Επιτυχής διαγραφή εγγραφών");
+		}
+		const after = await total();
+		const rows = withLocalDb((db) => (db.query("SELECT COUNT(*) AS n FROM pupil_enrollments").get() as { n: number }).n);
+		if (rows !== null) expect(after).toBe(rows);
+		else expect(after).toBe(before - 1);
 	});
 });

@@ -82,7 +82,7 @@ New columns on `pupil_enrollments`:
 
 | column | meaning |
 |---|---|
-| `fee_catalog_id INTEGER NULL` | catalog version **pinned at registration** (the active version for the enrollment's school year at insert time). NULL = no automatic fees (all pre-2026-27 rows, or a year without a catalog) → `total_payment` behaves exactly as before. |
+| `fee_catalog_id INTEGER NULL` | catalog version **pinned at registration** (the active version for the enrollment's school year at insert time; re-pinned only by a school-year move, below). NULL = no automatic fees (all pre-2026-27 rows, or a year without a catalog) → `total_payment` behaves exactly as before. |
 | `fee_base INTEGER NULL` | the class price from the pinned catalog, before the discount. NULL while it cannot be known (awaiting placement with no all-years price). |
 | `evaluation_fee INTEGER NOT NULL DEFAULT 0` | the evaluation fee from the pinned catalog when `evaluation = 1`, else 0. |
 | `fee_manual INTEGER NOT NULL DEFAULT 0` | «Ειδική τιμή»: the secretariat set `total_payment` by hand; recalculation never touches it. |
@@ -91,6 +91,14 @@ New columns on `pupil_enrollments`:
 
 **Prices only ever come from the enrollment's pinned catalog** — a later catalog edit never changes an
 existing enrollment, not even during a recalculation or a placement.
+
+**School-year move** (`Pupils.updateEnrollment` with another `registration_year`, e.g. a row entered in the wrong
+year): the pin belongs to the year, so the row is re-pinned to the **target year's active catalog**, or unpinned
+(`fee_catalog_id = NULL`) when that year has none; `fee_base` / `evaluation_fee` of the old catalog are cleared and
+both pupil-years are recalculated. A manual price keeps its total either way. Moved into a year without a catalog, a
+catalog price is dropped (`total_payment = 0`, the secretariat types the real amount if there was one); an unpriced
+row moved into a year with a catalog gets the catalog price (it resends its stored total, which is not a new price).
+The rules are the pure `lib/fees/enrollmentEdit.ts` (unit-tested).
 
 ### Calculation (pure function, `lib/fees/`)
 
@@ -111,7 +119,9 @@ occupy a position):
 Recalculate the affected pupil + school year(s), in the same request, after: the public registration
 (`Pupils.post`), an admin enrollment (`Pupils.enroll`), `Pupils.updateEnrollment` (class, class year /
 placement, teacher, evaluation toggle, school year move — recalc both years) and `Pupils.deleteEnrollments`.
-Use `db.batch` for the resulting UPDATEs where practical (D1 has no transactions).
+Use `db.batch` for the resulting UPDATEs where practical (D1 has no transactions). After a write that already
+happened (an insert, a delete) a failed recalculation is logged, not thrown: the request finishes its other steps
+(a delete still gives back an unfinished pupil's ΑΜ) and the next write of that pupil-year recalculates again.
 
 ### «Ειδική τιμή» (manual fee)
 
