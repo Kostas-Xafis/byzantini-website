@@ -318,6 +318,17 @@ test("--teachers-- public routes omit private fields", async () => {
 	}
 });
 
+test("--teachers-- the public list blanks hidden teachers' picture, CV, bio and link", async () => {
+	const res = await fetch(anonymousBase + "/teachers/public");
+	const json = (await res.json()) as { data: { visible: boolean; picture?: string | null; cv?: string | null; bio?: string; linktree?: string }[] };
+	for (const t of json.data.filter((row) => !row.visible)) {
+		expect(t.picture ?? null).toBeNull();
+		expect(t.cv ?? null).toBeNull();
+		expect(t.bio ?? "").toBe("");
+		expect(t.linktree ?? "").toBe("");
+	}
+});
+
 test("--teachers-- full teacher rows reject anonymous callers", async () => {
 	for (const path of ["/teachers", "/teachers/fullnames"]) {
 		const res = await fetch(anonymousBase + path);

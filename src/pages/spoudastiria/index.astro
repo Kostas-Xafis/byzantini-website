@@ -1,6 +1,7 @@
 ---
 import Icon from "@components/other/Icon.astro";
 import JsonLd from "@components/seo/JsonLd.astro";
+import { loadDirectory } from "@components/subpages/directory";
 import { useAPI, API } from "@hooks/useAPI.server";
 import Layout from "@layouts/Layout.astro";
 import { breadcrumbsSchema, SCHOOL } from "@utilities/schema";
@@ -19,10 +20,11 @@ try {
 }
 
 // Πόσοι καθηγητές διδάσκουν σε κάθε σπουδαστήριο (σχέσεις καθηγητού-σημείου).
+// Μετρούν μόνο οι καθηγητές που εμφανίζονται στον ιστότοπο (ορατοί, όχι πρώην), όπως στη σελίδα κάθε σπουδαστηρίου.
 let teacher_places: TeacherLocations[] = [];
 try {
-	const res = await useAPI(API.Teachers.getLocations, undefined, Astro);
-	teacher_places = res?.data || [];
+	const [res, directory] = await Promise.all([useAPI(API.Teachers.getLocations, undefined, Astro), loadDirectory(Astro)]);
+	teacher_places = (res?.data || []).filter((tl) => directory.byId.has(tl.teacher_id));
 } catch (error) {
 	console.error("Σελίδα Σπουδαστήρια: αποτυχία φόρτωσης σχέσεων καθηγητών-σπουδαστηρίων.", error);
 }

@@ -1,5 +1,5 @@
 import { Bucket } from "@lib/bucket";
-import { canonicalLinkHeader, CV_PREFIX, cvCanonicalPath, type CvTeacher } from "@lib/bucket/cvCanonical";
+import { canonicalLinkHeader, CV_PREFIX, cvCanonicalPath, isServableTeacherFile, PICTURE_PREFIX, type CvTeacher } from "@lib/bucket/cvCanonical";
 import { isInlineType, isPublicBucketKey, isThumbSourceType, thumbnailKey, thumbnailWidth } from "@lib/bucket/publicFiles";
 import { resizeImageToWidth } from "@lib/images";
 import { executeQuery } from "@lib/utils.server";
@@ -18,6 +18,19 @@ export async function GET(ctx: APIContext) {
 		}
 	})();
 	if (!isPublicBucketKey(url)) return ctx.rewrite("/404");
+
+	// A teacher's CV and picture are public only while the teacher is shown on the site (visible, not former).
+	if (url.startsWith(CV_PREFIX) || url.startsWith(PICTURE_PREFIX)) {
+		try {
+			const shown = await executeQuery<{ cv: string | null; picture: string | null }>(
+				"SELECT cv, picture FROM teachers WHERE visible = 1 AND former = 0",
+			);
+			if (!isServableTeacherFile(url, shown)) return ctx.rewrite("/404");
+		} catch (error) {
+			console.error("Teacher file lookup failed for", url, error);
+			return ctx.rewrite("/404");
+		}
+	}
 
 	// Resized teacher photo (`?w=320|480|640`); falls back to the original below.
 	const width = thumbnailWidth(ctx.url.searchParams.get("w"));
@@ -54,7 +67,7 @@ export async function GET(ctx: APIContext) {
 /** A teacher's CV PDF names the teacher's page as its canonical URL. Best effort: a failed lookup never breaks the PDF. */
 async function setCvCanonical(headers: Headers, key: string, origin: string) {
 	try {
-		const teachers = await executeQuery<CvTeacher>("SELECT id, fullname, cv FROM teachers WHERE visible = 1");
+		const teachers = await executeQuery<CvTeacher>("SELECT id, fullname, cv FROM teachers WHERE visible = 1 AND former = 0");
 		const path = cvCanonicalPath(key, teachers);
 		if (path) headers.set("Link", canonicalLinkHeader(path, origin));
 	} catch (error) {

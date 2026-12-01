@@ -69,10 +69,12 @@ export const teachersRoutes = {
 		handlerResult(() => executeQuery<Teachers>("SELECT * FROM teachers"), "Σφάλμα κατά την ανάκτηση των δασκάλων"),
 	),
 	getPublic: new APIServer({ method: "GET", path: "/teachers/public", responseSchema: z.array(z_PublicTeacher) }, () =>
-		handlerResult(
-			() => executeQuery<PublicTeacher>(`SELECT ${publicTeacherColumns} FROM teachers ORDER BY fullname ASC`),
-			"Σφάλμα κατά την ανάκτηση των δασκάλων",
-		),
+		handlerResult(async () => {
+			// The registration form offers hidden teachers (they may still teach) but never former ones. Only the teachers the
+			// public pages show (visible) keep their picture, bio, CV and link: a hidden teacher is just a name to pick.
+			const teachers = await executeQuery<PublicTeacher>(`SELECT ${publicTeacherColumns} FROM teachers WHERE former = 0 ORDER BY fullname ASC`);
+			return teachers.map((t) => (t.visible ? t : { ...t, picture: null, cv: null, bio: null, linktree: null }));
+		}, "Σφάλμα κατά την ανάκτηση των δασκάλων"),
 	),
 	getById: new APIServer({ method: "POST", path: "/teachers/id", schema: z_IdArray, responseSchema: z_Teachers }, [authenticateMiddleware], ({ body }) =>
 		handlerResult(async () => {
@@ -89,7 +91,7 @@ export const teachersRoutes = {
 				const class_id = ["byz", "par", "eur"].findIndex((v) => v === params.class_type);
 				if (class_id === -1) throw APIError.badRequest("Μη έγκυρος τύπος μουσικής");
 				return executeQuery<PublicTeacher>(
-					`SELECT ${publicTeacherColumns.replace(/(\w+)/g, "t.$1")} FROM teachers as t JOIN teacher_classes as tc ON t.id = tc.teacher_id WHERE tc.class_id=? AND visible=1 ORDER BY tc.priority ASC`,
+					`SELECT ${publicTeacherColumns.replace(/(\w+)/g, "t.$1")} FROM teachers as t JOIN teacher_classes as tc ON t.id = tc.teacher_id WHERE tc.class_id=? AND visible=1 AND former=0 ORDER BY tc.priority ASC`,
 					[class_id],
 				);
 			}, "Σφάλμα κατά την ανάκτηση των δασκάλων"),
@@ -263,8 +265,9 @@ export const teachersRoutes = {
 			await T.executeQuery(`DELETE FROM teacher_locations WHERE teacher_id IN (???)`, ids);
 			await T.executeQuery(`DELETE FROM teacher_instruments WHERE teacher_id IN (???)`, ids);
 
-			const files = await T.executeQuery<Teachers>(`SELECT cv, picture FROM teachers WHERE id IN (???)`, ids);
+			const files = await T.executeQuery<Teachers>(`SELECT cv, picture, signature FROM teachers WHERE id IN (???)`, ids);
 			for (const file of files) {
+				if (file.signature) await Bucket.delete(SIGNATURE_PREFIX + file.signature);
 				if (file.cv) await Bucket.delete(bucketCVPrefix + file.cv);
 				if (file.picture) await Bucket.delete(bucketPicturePrefix + file.picture);
 				await deletePictureThumbs(file.picture);
@@ -291,7 +294,7 @@ export const teachersRoutes = {
 	),
 	/**
 	 * «Ορισμός ως πρώην»: the teachers stop working for the school. Like the backfill's former teachers
-	 * (migration 0012) they are hidden and lose their classes, so the public site and the enrollment forms
+	 * (migration 0012) they are hidden and lose their classes, study centres and instruments, so the public site and the enrollment forms
 	 * no longer offer them; their enrollments keep their name. Undo: edit the teacher (untick «Πρώην»,
 	 * re-add the classes).
 	 */
@@ -299,6 +302,8 @@ export const teachersRoutes = {
 		handlerResult(async (T) => {
 			await T.executeQuery(`UPDATE teachers SET former = 1, visible = 0 WHERE id IN (???)`, body);
 			await T.executeQuery(`DELETE FROM teacher_classes WHERE teacher_id IN (???)`, body);
+			await T.executeQuery(`DELETE FROM teacher_locations WHERE teacher_id IN (???)`, body);
+			await T.executeQuery(`DELETE FROM teacher_instruments WHERE teacher_id IN (???)`, body);
 			return "Teacher/s marked as former";
 		}, "Σφάλμα κατά τον ορισμό ως πρώην"),
 	),

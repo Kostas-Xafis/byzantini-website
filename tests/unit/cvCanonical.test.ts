@@ -1,4 +1,4 @@
-import { canonicalLinkHeader, cvCanonicalPath } from "@lib/bucket/cvCanonical";
+import { canonicalLinkHeader, cvCanonicalPath, isServableTeacherFile } from "@lib/bucket/cvCanonical";
 import { expect, test } from "bun:test";
 
 const teachers = [
@@ -24,6 +24,19 @@ test("unknown files, other folders and teachers without a CV give null", () => {
 	expect(cvCanonicalPath("kathigites/picture/Σωκράτης Χάρης-abc.pdf", teachers)).toBeNull();
 	expect(cvCanonicalPath("kathigites/cv/", teachers)).toBeNull();
 	expect(cvCanonicalPath("kathigites/cv/x.pdf", [])).toBeNull();
+});
+
+test("only a shown teacher's CV and picture may be served", () => {
+	const shown = [
+		{ cv: "a.pdf", picture: "a.jpg" },
+		{ cv: null, picture: "b.jpg" },
+	];
+	expect(isServableTeacherFile("kathigites/cv/a.pdf", shown)).toBe(true);
+	expect(isServableTeacherFile("kathigites/cv/hidden.pdf", shown)).toBe(false);
+	expect(isServableTeacherFile("kathigites/picture/b.jpg", shown)).toBe(true);
+	expect(isServableTeacherFile("kathigites/picture/hidden.jpg", shown)).toBe(false);
+	expect(isServableTeacherFile("kathigites/cv/", shown)).toBe(false);
+	expect(isServableTeacherFile("poster.pdf", shown)).toBe(true);
 });
 
 test("the Link header is absolute", () => {
