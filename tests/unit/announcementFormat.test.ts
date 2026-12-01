@@ -36,6 +36,8 @@ describe("announcement inline marks", () => {
 	test("unsafe links are not links", () => {
 		expect(renderInline("[x](javascript:alert(1))")).not.toContain("<a");
 		expect(renderInline("[x](//evil.example)")).not.toContain("<a");
+		expect(renderInline("[x](/\\evil.example)")).not.toContain("<a");
+		expect(renderInline("[x](/\\/evil.example)")).not.toContain("<a");
 		expect(renderInline(`[x](https://a.example/"onmouseover=")`)).not.toContain('"onmouseover');
 	});
 });
