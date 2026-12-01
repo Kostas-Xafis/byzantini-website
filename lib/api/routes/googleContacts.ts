@@ -28,6 +28,8 @@ const z_Counts = z.object({
 	excluded: z.number(),
 	noPhone: z.number(),
 	untouchedShared: z.number(),
+	/** Older summaries were stored without it. */
+	kept: z.number().default(0),
 });
 
 const z_Summary = z_Counts.extend({
@@ -65,12 +67,15 @@ const z_PreviewRes = z.object({
 	counts: z_Counts,
 	newLabels: z.array(z.string()),
 	create: z.array(z.object({ name: z.string(), phone: z.string(), people: z.array(z.string()) })),
-	update: z.array(z.object({ from: z.string(), to: z.string(), phone: z.string(), adopted: z.boolean(), changes: z.array(z.string()) })),
+	update: z.array(
+		z.object({ from: z.string(), to: z.string(), phone: z.string(), adopted: z.boolean(), changes: z.array(z.string()), keeps: z.array(z.string()) }),
+	),
 	remove: z.array(z_Removal),
 	duplicates: z.array(z_Removal),
 	excluded: z.array(z.object({ phone: z.string(), pupils: z.array(z.string()) })),
 	noPhone: z.array(z.string()),
 	untouchedShared: z.array(z_Removal),
+	kept: z.array(z_Removal),
 });
 
 const parseSummary = (text: string | null) => {

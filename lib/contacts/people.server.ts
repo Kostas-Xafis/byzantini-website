@@ -1,4 +1,14 @@
-import { CLIENT_DATA_KEY, phoneKey, phoneKeys, type DesiredContact, type ExistingContact, type GroupKey } from "./plan";
+import {
+	CLIENT_DATA_KEY,
+	OWN_EMAILS_KEY,
+	OWN_PHONES_KEY,
+	phoneKey,
+	phoneKeys,
+	type DesiredContact,
+	type ExistingContact,
+	type GroupKey,
+	type OwnParts,
+} from "./plan";
 
 /**
  * Google People API (contacts of the connected school account) — server-only, plain `fetch` with the access
@@ -24,7 +34,7 @@ export class PeopleAPIError extends Error {
 	}
 }
 
-type Person = {
+export type Person = {
 	resourceName?: string;
 	etag?: string;
 	names?: { givenName?: string; familyName?: string; displayName?: string; metadata?: { primary?: boolean } }[];
@@ -69,15 +79,27 @@ export async function listPeople(token: string): Promise<Person[]> {
 	return people;
 }
 
+type PhoneNumber = NonNullable<Person["phoneNumbers"]>[number];
+
+/** The phone keys of one number field. Earlier imports put two numbers in one field («6912345678-6987654321», the same one twice…). */
+function keysOf(phone: PhoneNumber): string[] {
+	const canonical = phoneKey(phone.canonicalForm);
+	return canonical ? [canonical] : phoneKeys(phone.value);
+}
+
+const clientList = (person: Person, key: string) =>
+	(person.clientData?.find((d) => d.key === key)?.value ?? "")
+		.split(",")
+		.map((v) => v.trim())
+		.filter(Boolean);
+
 /** A raw contact, reduced for `planContacts`. */
 export function toExisting(person: Person): ExistingContact {
 	const name = person.names?.find((n) => n.metadata?.primary) ?? person.names?.[0];
 	let unparsedPhones = 0;
 	const phones = new Map<string, "mobile" | "home">();
 	for (const phone of person.phoneNumbers ?? []) {
-		// Earlier imports put two numbers in one field («6912345678-6987654321», the same one twice…).
-		const canonical = phoneKey(phone.canonicalForm);
-		const keys = canonical ? [canonical] : phoneKeys(phone.value);
+		const keys = keysOf(phone);
 		if (!keys.length) unparsedPhones++;
 		for (const key of keys) if (!phones.has(key)) phones.set(key, phone.type === "home" ? "home" : "mobile");
 	}
@@ -94,7 +116,29 @@ export function toExisting(person: Person): ExistingContact {
 		note: note.replace(/\r\n/g, "\n"),
 		groups: (person.memberships ?? []).map((m) => m.contactGroupMembership?.contactGroupResourceName ?? "").filter(Boolean),
 		managedKey: person.clientData?.find((d) => d.key === CLIENT_DATA_KEY)?.value ?? null,
+		ownPhones: clientList(person, OWN_PHONES_KEY),
+		ownEmails: clientList(person, OWN_EMAILS_KEY),
 	};
+}
+
+/**
+ * The number fields an update keeps as the card has them: the card's own numbers (`own.phones`, with their
+ * label as it is) and any field that does not parse. A field holding both one of the register's numbers and
+ * one of the card's own keeps only the card's own, as its own field (the register's is written anyway).
+ */
+export function keptPhoneNumbers(person: Person, own: Pick<OwnParts, "phones">): PhoneNumber[] {
+	const ownKeys = new Set(own.phones);
+	const kept: PhoneNumber[] = [];
+	const done = new Set<string>();
+	for (const phone of person.phoneNumbers ?? []) {
+		const keys = keysOf(phone);
+		const mine = keys.filter((key) => ownKeys.has(key) && !done.has(key));
+		if (keys.length && !mine.length) continue;
+		if (!keys.length || mine.length === keys.length) kept.push({ value: phone.value, type: phone.type });
+		else kept.push(...mine.map((value) => ({ value, type: phone.type })));
+		for (const key of mine) done.add(key);
+	}
+	return kept;
 }
 
 export async function listGroups(token: string): Promise<ContactGroup[]> {
@@ -106,16 +150,28 @@ export async function createGroup(token: string, name: string): Promise<ContactG
 	return call<ContactGroup>(token, `/contactGroups`, { method: "POST", body: JSON.stringify({ contactGroup: { name } }) });
 }
 
-/** The People API body of a desired contact. `keepGroups`: memberships to keep (labels the school added, starred…). */
-function personBody(desired: DesiredContact, groupIds: Record<GroupKey, string>, keepGroups: string[] = []): Person {
+/**
+ * The People API body of a desired contact. `keepGroups`: memberships to keep (labels the school added, starred…).
+ * `own`: what the card keeps of its own (already in `desired`); `keepPhones`: its number fields to keep as they are.
+ */
+export function personBody(
+	desired: DesiredContact,
+	groupIds: Record<GroupKey, string>,
+	keepGroups: string[] = [],
+	own: Pick<OwnParts, "phones" | "emails"> = { phones: [], emails: [] },
+	keepPhones: PhoneNumber[] = [],
+): Person {
 	const groups = new Set([MY_CONTACTS, ...keepGroups, ...desired.groups.map((g) => groupIds[g])]);
+	const clientData = [{ key: CLIENT_DATA_KEY, value: desired.key }];
+	if (own.phones.length) clientData.push({ key: OWN_PHONES_KEY, value: own.phones.join(",") });
+	if (own.emails.length) clientData.push({ key: OWN_EMAILS_KEY, value: own.emails.join(",") });
 	return {
 		names: [{ givenName: desired.givenName, familyName: desired.familyName }],
-		phoneNumbers: desired.phones.map((p) => ({ value: p.key, type: p.type })),
+		phoneNumbers: [...desired.phones.filter((p) => !own.phones.includes(p.key)).map((p) => ({ value: p.key, type: p.type })), ...keepPhones],
 		emailAddresses: desired.emails.map((value) => ({ value })),
 		biographies: [{ value: desired.note, contentType: "TEXT_PLAIN" }],
 		memberships: [...groups].map((contactGroupResourceName) => ({ contactGroupMembership: { contactGroupResourceName } })),
-		clientData: [{ key: CLIENT_DATA_KEY, value: desired.key }],
+		clientData,
 	};
 }
 
@@ -133,13 +189,20 @@ export async function batchCreate(token: string, contacts: DesiredContact[], gro
 	return done;
 }
 
-export type UpdateItem = { resourceName: string; etag: string; desired: DesiredContact; keepGroups: string[] };
+export type UpdateItem = {
+	resourceName: string;
+	etag: string;
+	desired: DesiredContact;
+	keepGroups: string[];
+	own: Pick<OwnParts, "phones" | "emails">;
+	keepPhones: PhoneNumber[];
+};
 
 export async function batchUpdate(token: string, items: UpdateItem[], groupIds: Record<GroupKey, string>) {
 	let done = 0;
 	for (const batch of chunks(items, 200)) {
 		const contacts = Object.fromEntries(
-			batch.map((item) => [item.resourceName, { ...personBody(item.desired, groupIds, item.keepGroups), etag: item.etag }]),
+			batch.map((item) => [item.resourceName, { ...personBody(item.desired, groupIds, item.keepGroups, item.own, item.keepPhones), etag: item.etag }]),
 		);
 		await call(token, `/people:batchUpdateContacts`, {
 			method: "POST",

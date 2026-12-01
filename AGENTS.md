@@ -585,7 +585,11 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
   contact per **phone number** (siblings on one number = one contact; a teacher's
   number is named after the teacher), labels «Σχολή · …», a `clientData` key so
   re-runs update instead of duplicating; numbers on more than 3 pupils (and no
-  teacher) are left out and reported. The pure plan is `lib/contacts/plan.ts`
+  teacher) are left out and reported. An earlier card taken over («adopted»: it
+  holds only that number's numbers, or is named after a person on it) keeps what
+  it held of its own (other numbers, emails, note; recorded in `clientData`
+  `byz_own_*`), a card with a number that does not parse is never taken over, and
+  a card holding anything of its own is never deleted («Δεν διαγράφονται»). The pure plan is `lib/contacts/plan.ts`
   (unit-tested); `GoogleContacts.connect` starts an OAuth round trip with intent
   `contacts` (same `/oauth2callback`, `contacts` scope, offline) and the refresh
   token is stored AES-GCM-encrypted (key from `SECRET` — rotating it means

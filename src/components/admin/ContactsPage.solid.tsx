@@ -266,6 +266,9 @@ export default function ContactsPage() {
 										<Stat label="κοινοί αριθμοί (εκτός)" value={p().counts.excluded} tone="danger" />
 										<Stat label="χωρίς τηλέφωνο" value={p().counts.noPhone} tone="muted" />
 										<Stat label="επαφές τρίτων με ίδιο αριθμό" value={p().counts.untouchedShared} tone="muted" />
+										<Show when={p().counts.kept > 0}>
+											<Stat label="δεν διαγράφονται (έχουν δικά τους στοιχεία)" value={p().counts.kept} tone="muted" />
+										</Show>
 									</div>
 
 									<div class="grid gap-2">
@@ -282,7 +285,7 @@ export default function ContactsPage() {
 										<Items
 											title="Ενημερώσεις"
 											items={p().update}
-											hint="«Παλιά εισαγωγή»: επαφή από προηγούμενο .vcf που αναλαμβάνει πλέον ο συγχρονισμός. Το όνομά της αλλάζει όπως φαίνεται.">
+											hint="«Παλιά εισαγωγή»: επαφή από προηγούμενο .vcf που αναλαμβάνει πλέον ο συγχρονισμός. Το όνομά της αλλάζει όπως φαίνεται. Ό,τι άλλο είχε (άλλους αριθμούς, email, σημείωση) το κρατά.">
 											{(u) => (
 												<>
 													<Show when={u.from !== u.to} fallback={<b>{u.to}</b>}>
@@ -292,6 +295,9 @@ export default function ContactsPage() {
 													<Show when={u.adopted}>
 														{" "}
 														<Badge>παλιά εισαγωγή</Badge>
+													</Show>
+													<Show when={u.keeps.length > 0}>
+														<span class="text-ink-muted"> · κρατά: {u.keeps.join(", ")}</span>
 													</Show>
 												</>
 											)}
@@ -332,7 +338,17 @@ export default function ContactsPage() {
 										<Items
 											title="Επαφές τρίτων με ίδιο αριθμό"
 											items={p().untouchedShared}
-											hint="Επαφές που έχουν και άλλους αριθμούς (π.χ. καθηγητής που είναι και γονέας). Δεν αλλάζουν.">
+											hint="Επαφές που έχουν και άλλους αριθμούς (π.χ. καθηγητής που είναι και γονέας) ή αριθμό που δεν διαβάζεται. Δεν αλλάζουν.">
+											{(r) => (
+												<>
+													<b>{r.name}</b> · {r.phones.join(", ")}
+												</>
+											)}
+										</Items>
+										<Items
+											title="Δεν διαγράφονται"
+											items={p().kept}
+											hint="Επαφές του συγχρονισμού που θα διαγράφονταν (ο αριθμός τους δεν υπάρχει πια στο Μαθητολόγιο, ή είναι αντίγραφο), αλλά έχουν και δικά τους στοιχεία: άλλους αριθμούς, email ή σημείωση από πριν. Μένουν όπως είναι.">
 											{(r) => (
 												<>
 													<b>{r.name}</b> · {r.phones.join(", ")}

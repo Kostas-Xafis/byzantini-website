@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
 	CLIENT_DATA_KEY,
 	GROUP_KEYS,
+	NOTE_HEADER,
+	OWN_EMAILS_KEY,
+	OWN_NOTE_HEADER,
+	OWN_PHONES_KEY,
 	buildDesiredContacts,
 	contactName,
 	nameKey,
@@ -17,7 +21,7 @@ import {
 	type RegisterTeacher,
 } from "@lib/contacts/plan";
 import { openToken, sealToken } from "@lib/contacts/link.server";
-import { toExisting } from "@lib/contacts/people.server";
+import { keptPhoneNumbers, personBody, toExisting } from "@lib/contacts/people.server";
 
 const pupil = (over: Partial<RegisterPupil> & { id: number }): RegisterPupil => ({
 	am: String(over.id),
@@ -45,6 +49,8 @@ const existing = (over: Partial<ExistingContact> & { resourceName: string }): Ex
 	note: "",
 	groups: ["contactGroups/myContacts"],
 	managedKey: null,
+	ownPhones: [],
+	ownEmails: [],
 	...over,
 });
 
@@ -260,7 +266,7 @@ describe("planContacts", () => {
 		expect(plan.update[0].adopted).toBe(false);
 	});
 
-	test("an old import named after the pupil is adopted even with an outdated extra number", () => {
+	test("an old import named after the pupil is adopted even with an outdated extra number, which it keeps", () => {
 		const plan = planContacts(
 			desired,
 			[
@@ -276,7 +282,10 @@ describe("planContacts", () => {
 			groupIds,
 		);
 		expect(plan.update.map((u) => [u.resourceName, u.adopted])).toEqual([["people/old", true]]);
-		expect(plan.update[0].changes).toContain("τηλέφωνα");
+		// The register cannot tell an outdated number from a parent's other number: it stays on the card.
+		expect(plan.update[0].changes).not.toContain("τηλέφωνα");
+		expect(plan.update[0].own.phones).toEqual(["+302109999999"]);
+		expect(plan.update[0].desired.phones).toContainEqual({ key: "+302109999999", type: "home" });
 		expect(plan.untouchedShared).toEqual([]);
 	});
 
@@ -338,6 +347,144 @@ describe("planContacts", () => {
 		expect(plan.update.find((u) => u.resourceName === "people/m")?.desired.key ?? "+302101234567").toBe("+302101234567");
 		expect(plan.duplicates).toEqual([]);
 		expect(plan.create.map((c) => c.key)).toEqual(["+306912345678"]);
+	});
+});
+
+describe("a card of its own (a parent's or a teacher's) named after a person on the number", () => {
+	const desired = buildDesiredContacts([pupil({ id: 1, cellphone: "6912345678" })], [teacher({ id: 1, telephone: "6911111111", email: "t@school.gr" })]);
+	const teacherCard = existing({
+		resourceName: "people/t",
+		displayName: "Χρυσάφης Ιωάννης",
+		givenName: "Ιωάννης",
+		familyName: "Χρυσάφης",
+		phones: [
+			{ key: "+306911111111", type: "mobile" },
+			{ key: "+302100000000", type: "home" },
+		],
+		emails: ["t@school.gr", "ioannis@home.gr"],
+		note: "Κουμπάρος",
+	});
+
+	test("is adopted but keeps its other numbers, emails and note", () => {
+		const plan = planContacts(desired, [teacherCard], groupIds);
+		expect(plan.update).toHaveLength(1);
+		const update = plan.update[0];
+		expect(update).toMatchObject({ resourceName: "people/t", adopted: true });
+		expect(update.own).toEqual({ phones: ["+302100000000"], emails: ["ioannis@home.gr"], note: "Κουμπάρος" });
+		expect(update.desired.phones).toEqual([
+			{ key: "+306911111111", type: "mobile" },
+			{ key: "+302100000000", type: "home" },
+		]);
+		expect(update.desired.emails).toEqual(["t@school.gr", "ioannis@home.gr"]);
+		expect(update.desired.note.startsWith(NOTE_HEADER)).toBe(true);
+		expect(update.desired.note.endsWith(`\n\n${OWN_NOTE_HEADER}\nΚουμπάρος`)).toBe(true);
+		expect(update.changes).not.toContain("τηλέφωνα");
+		expect(update.changes).not.toContain("email");
+	});
+
+	/** The card as Google holds it after the sync wrote `plan.update[0]` (through the People API body). */
+	const afterWrite = (raw: Parameters<typeof keptPhoneNumbers>[0], card: ExistingContact) => {
+		const update = planContacts(desired, [card], groupIds).update[0];
+		const body = personBody(update.desired, groupIds, [], update.own, keptPhoneNumbers(raw, update.own));
+		return toExisting({ ...body, resourceName: card.resourceName, etag: "e2" });
+	};
+	const rawTeacherCard = {
+		resourceName: "people/t",
+		names: [{ givenName: "Ιωάννης", familyName: "Χρυσάφης", displayName: "Χρυσάφης Ιωάννης" }],
+		phoneNumbers: [
+			{ value: "6911111111", type: "mobile" },
+			{ value: "210 000 0000", type: "work" },
+		],
+		emailAddresses: [{ value: "t@school.gr" }, { value: "ioannis@home.gr" }],
+		biographies: [{ value: "Κουμπάρος" }],
+	};
+
+	test("the written card keeps its own number field as it was and records it; the next run changes nothing", () => {
+		const update = planContacts(desired, [toExisting(rawTeacherCard)], groupIds).update[0];
+		const body = personBody(update.desired, groupIds, [], update.own, keptPhoneNumbers(rawTeacherCard, update.own));
+		expect(body.phoneNumbers).toEqual([
+			{ value: "+306911111111", type: "mobile" },
+			{ value: "210 000 0000", type: "work" },
+		]);
+		expect(body.clientData).toEqual([
+			{ key: CLIENT_DATA_KEY, value: "+306911111111" },
+			{ key: OWN_PHONES_KEY, value: "+302100000000" },
+			{ key: OWN_EMAILS_KEY, value: "ioannis@home.gr" },
+		]);
+		const written = afterWrite(rawTeacherCard, toExisting(rawTeacherCard));
+		expect(written.ownPhones).toEqual(["+302100000000"]);
+		const next = planContacts(desired, [written], groupIds);
+		expect(next.update).toEqual([]);
+		expect(next.unchanged).toBe(1);
+	});
+
+	test("once its number leaves the register it is kept, never deleted", () => {
+		const written = afterWrite(rawTeacherCard, toExisting(rawTeacherCard));
+		const plan = planContacts(buildDesiredContacts([pupil({ id: 1, cellphone: "6912345678" })]), [written], groupIds);
+		expect(plan.remove).toEqual([]);
+		expect(plan.duplicates).toEqual([]);
+		expect(plan.kept.map((k) => k.resourceName)).toEqual(["people/t"]);
+	});
+
+	test("a card the sync created (nothing of its own) is still deleted when its number leaves", () => {
+		const created = existing({
+			resourceName: "people/m",
+			phones: [{ key: "+306911111111", type: "mobile" }],
+			note: NOTE_HEADER,
+			managedKey: "+306911111111",
+		});
+		const plan = planContacts(buildDesiredContacts([pupil({ id: 1, cellphone: "6912345678" })]), [created], groupIds);
+		expect(plan.remove.map((r) => r.resourceName)).toEqual(["people/m"]);
+		expect(plan.kept).toEqual([]);
+	});
+
+	test("a managed card with a number that does not parse is never deleted, and the number is kept on updates", () => {
+		const raw = {
+			resourceName: "people/m",
+			phoneNumbers: [{ value: "6912345678", type: "mobile" }, { value: "δεν ξέρω" }],
+			clientData: [{ key: CLIENT_DATA_KEY, value: "+306912345678" }],
+		};
+		const card = toExisting(raw);
+		expect(keptPhoneNumbers(raw, { phones: [] })).toEqual([{ value: "δεν ξέρω", type: undefined }]);
+		const gone = planContacts(buildDesiredContacts([]), [card], groupIds);
+		expect(gone.remove).toEqual([]);
+		expect(gone.kept.map((k) => k.resourceName)).toEqual(["people/m"]);
+	});
+
+	test("named after the pupil but with a number that does not parse: not adopted, not deleted", () => {
+		const card = existing({
+			resourceName: "people/p",
+			displayName: "Γιώργος Παπαδόπουλος",
+			phones: [{ key: "+306912345678", type: "mobile" }],
+			unparsedPhones: 1,
+		});
+		const plan = planContacts(desired, [card], groupIds);
+		expect(plan.update.map((u) => u.resourceName)).not.toContain("people/p");
+		expect(plan.duplicates).toEqual([]);
+		expect(plan.remove).toEqual([]);
+		expect(plan.untouchedShared.map((c) => c.resourceName)).toEqual(["people/p"]);
+		expect(plan.create.map((c) => c.key)).toContain("+306912345678");
+	});
+
+	test("next to a plain old import, the own card stays untouched instead of becoming a duplicate", () => {
+		const plan = planContacts(
+			desired,
+			[
+				existing({
+					resourceName: "people/a",
+					displayName: "Γιώργος Παπαδόπουλος",
+					phones: [
+						{ key: "+306912345678", type: "mobile" },
+						{ key: "+306900000009", type: "mobile" },
+					],
+				}),
+				existing({ resourceName: "people/b", displayName: "Γιώργος", phones: [{ key: "+306912345678", type: "mobile" }] }),
+			],
+			groupIds,
+		);
+		expect(plan.update.map((u) => u.resourceName)).toContain("people/b");
+		expect(plan.duplicates).toEqual([]);
+		expect(plan.untouchedShared.map((c) => c.resourceName)).toEqual(["people/a"]);
 	});
 });
 
