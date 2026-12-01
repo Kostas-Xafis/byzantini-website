@@ -23,7 +23,8 @@ import { executeQuery, questionMarks } from "@lib/utils.server";
 import { z } from "astro/zod";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
-import { sendAutomatedEmail } from "./emailService";
+import { sendAutomatedEmailInBackground } from "./emailService";
+import { normalizeSubscriptionEmail } from "./emailSubscriptions";
 import { authenticateMiddleware } from "./middleware/authenticate";
 import { rateLimitMiddleware } from "./middleware/rateLimit";
 
@@ -842,8 +843,9 @@ export const pupilsRoutes = {
 				if (unsubscribe && email) {
 					// After the pupil row is gone: any pupil left with this address keeps the subscription.
 					statements.push([
-						"DELETE FROM email_subscriptions WHERE email = ? AND NOT EXISTS (SELECT 1 FROM pupils WHERE LOWER(TRIM(email)) = LOWER(?))",
-						[pupil.email, email],
+						// Every spelling of the address (some are stored twice with different capitals).
+						"DELETE FROM email_subscriptions WHERE LOWER(TRIM(email)) = LOWER(?) AND NOT EXISTS (SELECT 1 FROM pupils WHERE LOWER(TRIM(email)) = LOWER(?))",
+						[email, email],
 					]);
 				}
 
@@ -1049,10 +1051,14 @@ export const pupilsRoutes = {
 				await recalculateAfterInsert([{ pupil_id: pupilId, registration_year: year }]);
 
 				// 3. Newsletter opt-in (unchanged behaviour).
-				let subscription = await T.executeQuery<EmailSubscriptions>("SELECT * FROM email_subscriptions WHERE email=?", [body.email]);
+				// Addresses are stored trimmed + lower-case; the lookup also finds older rows with other capitals.
+				const subscriptionEmail = normalizeSubscriptionEmail(body.email);
+				let subscription = await T.executeQuery<EmailSubscriptions>("SELECT * FROM email_subscriptions WHERE LOWER(TRIM(email)) = ? LIMIT 1", [
+					subscriptionEmail,
+				]);
 				if (subscription.length === 0) {
 					const unsubscribe_token = R.link(16);
-					subscription = [{ email: body.email, unsubscribe_token, unrelated: false }];
+					subscription = [{ email: subscriptionEmail, unsubscribe_token, unrelated: false }];
 					await T.executeQuery("INSERT INTO email_subscriptions (email, unsubscribe_token) VALUES (?, ?)", [
 						subscription[0].email,
 						subscription[0].unsubscribe_token,
@@ -1062,21 +1068,25 @@ export const pupilsRoutes = {
 				// worker decides whether to really send or only render + log
 				// (`decideDryRun` — a local `wrangler dev` request never sends), so
 				// local dev exercises this exact path instead of skipping it.
-				// Deliberately not awaited into the failure path: a mail outage must
-				// not fail a registration that is already written.
-				sendAutomatedEmail(env, {
-					to: subscription[0].email,
-					subject: "Επιτυχής εγγραφή",
-					// «Υπό Κατάταξη» falls through to the department's default template.
-					htmlTemplateName: successfulRegistrationTemplate(body.class_id, body.class_year),
-					templateData: {
-						token: subscription[0].unsubscribe_token,
-						class_year: body.class_year,
-						class_type: (body.class_id === 0 ? "Βυζαντινής" : body.class_id === 1 ? "Παραδοσιακής" : "Ευρωπαϊκής") + " Μουσικής",
-						registration_year: body.registration_year,
-						am: pupilAm === null ? "" : String(pupilAm),
+				// Sent after the answer (`waitUntil`), never into the failure path: a
+				// mail outage must not fail a registration that is already written.
+				sendAutomatedEmailInBackground(
+					env,
+					{
+						to: subscription[0].email,
+						subject: "Επιτυχής εγγραφή",
+						// «Υπό Κατάταξη» falls through to the department's default template.
+						htmlTemplateName: successfulRegistrationTemplate(body.class_id, body.class_year),
+						templateData: {
+							token: subscription[0].unsubscribe_token,
+							class_year: body.class_year,
+							class_type: (body.class_id === 0 ? "Βυζαντινής" : body.class_id === 1 ? "Παραδοσιακής" : "Ευρωπαϊκής") + " Μουσικής",
+							registration_year: body.registration_year,
+							am: pupilAm === null ? "" : String(pupilAm),
+						},
 					},
-				}).catch((error) => console.error("Registration confirmation email failed:", error));
+					"registration confirmation email",
+				);
 
 				return { insertId, pupilId, am: pupilAm };
 			}, "Σφάλμα κατά την προσθήκη της εγγραφής");

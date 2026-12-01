@@ -1,5 +1,6 @@
 import type { SysUserIdentity, SysUsers } from "@_types/entities";
 import { getEnv } from "@env/env";
+import { runInBackground } from "@env/runtime";
 import { OAUTH_FLOW_TTL_MS, openOAuthFlow, sealOAuthFlow, z_OAuthIntent, type OAuthFlow } from "@lib/auth/oauthFlow";
 import { PERMISSIONS, ROLES, permissionsOf } from "@lib/auth/roles";
 import { hasPassword, hashPassword, sha256Hex, timingSafeEqual, verifyPassword } from "@lib/auth/passwords";
@@ -442,27 +443,31 @@ export const authenticationRoutes = {
 				]);
 				if (!user) return PASSWORD_RESET_SENT;
 
-				const token = R.link(64);
-				const now = Date.now();
-				// Only the newest link works; expired ones of anyone are swept on the way.
-				await executeQuery("DELETE FROM sys_user_password_resets WHERE user_id = ? OR expires_at < ?", [user.id, now]);
-				await executeQuery("INSERT INTO sys_user_password_resets (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", [
-					await sha256Hex(token),
-					user.id,
-					now,
-					now + PASSWORD_RESET_TTL_MS,
-				]);
-				try {
-					await sendAutomatedEmail(env, {
-						to: user.email,
-						subject: "Επαναφορά κωδικού διαχειριστή",
-						htmlTemplateName: "sysuser_password_reset.html",
-						templateData: { token: `${new URL(request.url).origin}${PASSWORD_RESET_PATH}/${token}` },
-					});
-				} catch (error) {
-					// Answer the same either way (no account discovery); the log is where a broken email service shows.
-					console.error("[auth] password reset email failed:", error);
-				}
+				// The link is written and mailed after the answer (`waitUntil`), so a known address answers as fast as an
+				// unknown one (no account discovery by timing); a failure is only logged, the answer stays the same.
+				const origin = new URL(request.url).origin;
+				runInBackground(
+					(async () => {
+						const token = R.link(64);
+						const now = Date.now();
+						// Only the newest link works; expired ones of anyone are swept on the way.
+						await executeQuery("DELETE FROM sys_user_password_resets WHERE user_id = ? OR expires_at < ?", [user.id, now]);
+						await executeQuery("INSERT INTO sys_user_password_resets (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", [
+							await sha256Hex(token),
+							user.id,
+							now,
+							now + PASSWORD_RESET_TTL_MS,
+						]);
+						const response = await sendAutomatedEmail(env, {
+							to: user.email,
+							subject: "Επαναφορά κωδικού διαχειριστή",
+							htmlTemplateName: "sysuser_password_reset.html",
+							templateData: { token: `${origin}${PASSWORD_RESET_PATH}/${token}` },
+						});
+						if (!response.ok) throw new Error(`emails worker answered ${response.status}`);
+					})(),
+					"auth: password reset email",
+				);
 				return PASSWORD_RESET_SENT;
 			}, "Σφάλμα κατά την αποστολή του συνδέσμου"),
 	),

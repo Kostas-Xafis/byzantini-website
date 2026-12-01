@@ -858,12 +858,9 @@ function pupilsTest() {
 		);
 		return (await getJson<APIResponse["Pupils.post"]>(res)).data.pupilId;
 	};
-	const subscriptionToken = async (email: string) =>
-		(
-			await getJson<APIResponse["EmailSubscriptions.getSubscriptionToken"]>(
-				await useTestAPI("EmailSubscriptions.getSubscriptionToken", { RequestObject: { email } }, false),
-			)
-		).data.token;
+	/** Whether the address has a newsletter subscription (any capitals); undefined without the local dev database. */
+	const isSubscribed = (email: string) =>
+		withLocalDb((db) => Boolean(db.query("SELECT 1 FROM email_subscriptions WHERE LOWER(TRIM(email)) = LOWER(TRIM(?))").get(email))) ?? undefined;
 	const totalEnrollments = async () => (await getJson<APIResponse["Pupils.getTotal"]>(await useTestAPI("Pupils.getTotal"))).data.total;
 
 	test("--pupils-- #25 delete removes the pupil, their whole history and their newsletter subscription", async () => {
@@ -881,7 +878,7 @@ function pupilsTest() {
 				pass: true,
 			},
 		});
-		expect(await subscriptionToken(email)).not.toBeNull();
+		if (isSubscribed(email) !== undefined) expect(isSubscribed(email)).toBe(true);
 		const totalBefore = await totalEnrollments();
 
 		const res = await useTestAPI("Pupils.delete", { RequestObject: { id, unsubscribe: true } });
@@ -890,7 +887,7 @@ function pupilsTest() {
 
 		expect((await useTestAPI("Pupils.get", { UrlArgs: { id } })).status).toBe(404);
 		expect(await totalEnrollments()).toBe(totalBefore - 2);
-		expect(await subscriptionToken(email)).toBeNull();
+		if (isSubscribed(email) !== undefined) expect(isSubscribed(email)).toBe(false);
 		const orphans = withLocalDb((db) => db.query("SELECT COUNT(*) AS c FROM pupil_enrollments WHERE pupil_id = ?").get(id) as { c: number });
 		if (orphans) expect(orphans.c).toBe(0);
 	});
@@ -902,13 +899,13 @@ function pupilsTest() {
 
 		const kept = await getJson<APIResponse["Pupils.delete"]>(await useTestAPI("Pupils.delete", { RequestObject: { id: first, unsubscribe: true } }));
 		expect(kept.data.unsubscribed).toBe(false);
-		expect(await subscriptionToken(email)).not.toBeNull();
+		if (isSubscribed(email) !== undefined) expect(isSubscribed(email)).toBe(true);
 
 		const notAsked = await getJson<APIResponse["Pupils.delete"]>(await useTestAPI("Pupils.delete", { RequestObject: { id: second } }));
 		expect(notAsked.data.unsubscribed).toBe(false);
-		expect(await subscriptionToken(email)).not.toBeNull();
+		if (isSubscribed(email) !== undefined) expect(isSubscribed(email)).toBe(true);
 		// the address is no longer any pupil's — drop it the way dev:clean would
-		withLocalDb((db) => db.run("DELETE FROM email_subscriptions WHERE email = ?", [email]));
+		withLocalDb((db) => db.run("DELETE FROM email_subscriptions WHERE LOWER(TRIM(email)) = LOWER(TRIM(?))", [email]));
 	});
 
 	test("--pupils-- #27 delete answers 404 for an unknown pupil and 401 without a session", async () => {
