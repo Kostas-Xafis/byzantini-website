@@ -1103,7 +1103,7 @@ export const pupilsRoutes = {
 				// 2b. Fees of the pupil's whole year (a second enrollment may re-order the discount).
 				await recalculateAfterInsert([{ pupil_id: pupilId, registration_year: year }]);
 
-				// 3. Newsletter opt-in (unchanged behaviour).
+				// 3. Newsletter: the family's address is subscribed by the registration itself (confirmed: the column default).
 				// Addresses are stored trimmed + lower-case; the lookup also finds older rows with other capitals.
 				const subscriptionEmail = normalizeSubscriptionEmail(body.email);
 				let subscription = await T.executeQuery<EmailSubscriptions>("SELECT * FROM email_subscriptions WHERE LOWER(TRIM(email)) = ? LIMIT 1", [
@@ -1116,6 +1116,13 @@ export const pupilsRoutes = {
 						subscription[0].email,
 						subscription[0].unsubscribe_token,
 					]);
+				} else {
+					// A sign-up from the newsletter page still waiting for its link: registering with that address subscribes it
+					// like any registration (otherwise it would be pruned after 7 days). The pending link stops working.
+					await T.executeQuery(
+						"UPDATE email_subscriptions SET confirmed = 1, confirm_token = NULL, confirm_requested_at = NULL WHERE LOWER(TRIM(email)) = ? AND confirmed = 0",
+						[subscriptionEmail],
+					);
 				}
 				// The confirmation email is sent in EVERY environment: the email
 				// worker decides whether to really send or only render + log

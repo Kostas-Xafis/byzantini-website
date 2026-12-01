@@ -3,6 +3,7 @@ import { currentSchoolYearStart, schoolYearOf } from "@lib/pupils/years";
 import { Random as R } from "@lib/random.ts";
 import { type APIResponse } from "@lib/routes/index.client.ts";
 import { rawAPI } from "../rawAPI.ts";
+import { withLocalDb } from "../localDb.ts";
 import { departmentInstrument, getJson, useTestAPI } from "../testHelpers.ts";
 
 // The public registration form (Pupils.post, lib/api/routes/pupils.ts): a second press or a retry answers the
@@ -99,6 +100,25 @@ test("--registration-- two presses at the same moment write one enrollment, and 
 	expect(b.insertId).toBe(a.insertId);
 	expect((await recordOf(first.pupilId)).enrollments).toHaveLength(2);
 	expect(await total()).toBe(counted + 1);
+});
+
+test("--registration-- a newsletter sign-up still waiting for its link is subscribed by the registration", async () => {
+	const body = registration(fakeAmka());
+	const rowOf = () =>
+		withLocalDb(
+			(db) =>
+				db.query("SELECT confirmed, confirm_token FROM email_subscriptions WHERE email = ?").get(body.email) as {
+					confirmed: number;
+					confirm_token: string | null;
+				} | null,
+		);
+	expect((await useTestAPI("EmailSubscriptions.emailSubscribe", { RequestObject: { email: body.email } }, false)).status).toBe(200);
+	const pending = rowOf();
+	if (pending === null) return; // no local database file (another dev setup): the API checks above still ran
+	expect(pending.confirmed).toBe(0);
+
+	await post(body);
+	expect(rowOf()).toEqual({ confirmed: 1, confirm_token: null });
 });
 
 test("--registration-- the ΑΜΚΑ is exactly 11 digits", async () => {

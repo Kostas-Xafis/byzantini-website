@@ -48,13 +48,8 @@ const logoUrl = imageUrl ? new URL(imageUrl, Astro.site ?? Astro.request.url).hr
 				}
 			}
 			@layer utilities {
-				html.dark p,
-				html.dark a,
-				html.dark button,
-				html.dark h1,
-				html.dark h2,
-				html.dark h3,
-				html.dark span {
+				/* Not inside the popup: its card stays white in dark mode too (Popup.astro gives it dark text). */
+				html.dark :is(p, a, button, h1, h2, h3, span):not(#popup *) {
 					color: #f6f6f6;
 				}
 				html.dark body {

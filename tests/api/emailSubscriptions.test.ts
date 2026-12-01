@@ -194,6 +194,9 @@ function newsletterConfirmTest() {
 		const live = await page(`${CONFIRM_PAGE_PATH}?token=${link}`);
 		expect(live.status).toBe(200);
 		expect(live.headers.get("cache-control")).toBe("no-store");
+		// Never `no-referrer`: browsers then send `Origin: null` with the button's POST and the cross-site form check
+		// answers 403 (#4 sets Origin by hand, so only this catches it). `same-origin` keeps the token off other sites.
+		expect(live.headers.get("referrer-policy")).toBe("same-origin");
 		const html = await live.text();
 		// The button's form carries the link.
 		expect(html).toContain(`name="token" value="${link}"`);

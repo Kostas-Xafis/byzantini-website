@@ -43,7 +43,9 @@ const toSuccess = confirmed ? Astro.redirect(`${CONFIRM_PAGE_PATH}?confirmed=1`,
 if (toSuccess) return toSuccess;
 
 const retryHref = token ? `${CONFIRM_PAGE_PATH}?token=${encodeURIComponent(token)}` : "/subscriptions/";
-Astro.response.headers.set("Referrer-Policy", "no-referrer");
+// The link's token must not reach other sites (fonts, analytics) in a Referer: `same-origin`, not `no-referrer`, which
+// makes browsers send `Origin: null` with the button's POST, and the cross-site form check refuses that (403).
+Astro.response.headers.set("Referrer-Policy", "same-origin");
 Astro.response.headers.set("Cache-Control", "no-store");
 
 const heading = "text-3xl font-didact text-red-950 dark:text-red-50";

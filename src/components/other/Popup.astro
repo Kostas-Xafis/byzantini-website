@@ -20,7 +20,7 @@ const { title, content, okButton = "Εντάξει", cancelButton } = Astro.prop
 		aria-labelledby="popup-title"
 		aria-describedby="popup-content"
 		tabindex="-1"
-		class="bg-white py-8 px-12 grid grid-cols-1 gap-y-6 justify-items-center rounded-md shadow-xl shadow-gray-600 focus-visible:outline-hidden">
+		class="bg-white text-gray-900 py-8 px-12 grid grid-cols-1 gap-y-6 justify-items-center rounded-md shadow-xl shadow-gray-600 focus-visible:outline-hidden">
 		{
 			typeof title === "string" ? (
 				<h2 id="popup-title" class="text-3xl font-didact [text-shadow:-1px_1px_2px_rgb(35,35,35,0.4)]">
