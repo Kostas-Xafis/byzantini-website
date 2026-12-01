@@ -12,7 +12,8 @@ import ExamSheetPaper, { signerName, type Signer } from "./ExamSheetPaper.solid"
 
 /**
  * «Επεξεργασία δελτίου»: every field of one sheet, pre-filled from the register, with the A4 page beside it as it will
- * print. «Αποθήκευση» stores only what differs from the register; «Επαναφορά» drops the edits.
+ * print. «Αποθήκευση» stores only what differs from the register; «Επαναφορά» drops the edits but
+ * keeps the candidate ticked (or not).
  */
 
 export type SheetEntry = APIResponse["ExamSheets.list"]["sheets"][number];
@@ -80,7 +81,8 @@ export default function ExamSheetEditor(props: Props) {
 		props.onClose();
 	};
 
-	const persist = async (overrides: SheetOverrides, message: string) => {
+	/** Sends `overrides`; `stored` is what the sheet's overrides are afterwards. */
+	const persist = async (overrides: SheetOverrides, stored: SheetOverrides, message: string) => {
 		const entry = props.entry;
 		if (!entry) return;
 		setBusy(true);
@@ -88,7 +90,7 @@ export default function ExamSheetEditor(props: Props) {
 			await apiCall("ExamSheets.save", {
 				RequestObject: { school_year: props.schoolYear, kind: props.kind, pupil_id: entry.pupil_id, instrument_id: entry.instrument_id, overrides },
 			});
-			props.onSaved(entry.key, overrides);
+			props.onSaved(entry.key, stored);
 			toast.success(message);
 			props.onClose();
 		} catch (error) {
@@ -101,11 +103,16 @@ export default function ExamSheetEditor(props: Props) {
 	const save = () => {
 		const entry = props.entry;
 		const d = draft();
-		if (entry && d) void persist(diffSheet(entry.defaults, d), "Το δελτίο αποθηκεύτηκε");
+		if (!entry || !d) return;
+		const diff = diffSheet(entry.defaults, d);
+		// Always with `included`: without it the server keeps the stored one.
+		void persist({ ...diff, included: d.included }, diff, "Το δελτίο αποθηκεύτηκε");
 	};
 	const reset = () => {
-		if (!window.confirm("Να χαθούν οι αλλαγές και το δελτίο να πάρει ξανά τα στοιχεία του Μαθητολογίου;")) return;
-		void persist({}, "Το δελτίο επανήλθε στα στοιχεία του Μαθητολογίου");
+		const entry = props.entry;
+		if (!entry || !window.confirm("Να χαθούν οι αλλαγές και το δελτίο να πάρει ξανά τα στοιχεία του Μαθητολογίου;")) return;
+		// Whether the candidate sits the exam is not an edit: the server keeps it, and so does the list.
+		void persist({}, entry.overrides.included ? { included: true } : {}, "Το δελτίο επανήλθε στα στοιχεία του Μαθητολογίου");
 	};
 
 	const PolytonicButton = (p: { value: string; onApply: (v: string) => void }) => (

@@ -340,9 +340,15 @@ export const fileDelete = (fileHandler: FileHandler<TeachersMetadata>, apiHook: 
 	});
 };
 
-/** A stored signature is private: it loads through the signed-in `Teachers.signature` route, never a public URL. */
+/**
+ * A stored signature is private: it loads through the signed-in `Teachers.signature` route, never a public URL. The
+ * route is cached for an hour, so the file name (new on every upload) is in the URL, as on the sheets.
+ */
 export function signaturePreview(file: FileProxy<TeachersMetadata>) {
-	return filePreviewImage(file, (f) => `/api/teachers/signature/${f.getMetadata().teacher_id}`, { alt: "Υπογραφή", contain: true });
+	return filePreviewImage(file, (f) => `/api/teachers/signature/${f.getMetadata().teacher_id}?v=${encodeURIComponent(f.getName())}`, {
+		alt: "Υπογραφή",
+		contain: true,
+	});
 }
 
 /**

@@ -112,6 +112,25 @@ describe("buildSheet — Βυζαντινή, Πτυχιακές", () => {
 		expect(sheet.narrative).toStartWith("Μετεγγράφη ἐκ «Ωδείο Δοκιμής». Ἐν συνεχείᾳ φοίτησε στὸ Ε΄ ἔτος");
 		expect(warnings).toContain("Ελέγξτε τη διατύπωση της μετεγγραφής");
 	});
+
+	test("a transfer belongs to the department that began that year: a second department started later is not one", () => {
+		const pupil = { first_name: "Νικόλαος", transfer_year: "2021-2022", transfer_from: "Ωδείο Δοκιμής" } as BuildInput["pupil"];
+		const enrollments = [
+			enrollment("2021-2022", "Γ' Έτος"),
+			enrollment("2022-2023", "Δ' Έτος"),
+			enrollment("2025-2026", "Ε' Έτος"),
+			enrollment("2023-2024", "Α' Προκαταρκτική", { class_id: 1, instrument_id: 14 }),
+			enrollment("2024-2025", "Α' Ανωτέρα", { class_id: 1, instrument_id: 14 }),
+			enrollment("2025-2026", "Β' Ανωτέρα", { class_id: 1, instrument_id: 14 }),
+		];
+		const byzantine = buildSheet(input({ pupil, enrollments })).sheet;
+		expect(byzantine.narrative).toStartWith("Μετεγγράφη ἐκ «Ωδείο Δοκιμής».");
+
+		const clarinet = buildSheet(input({ classId: 1, instrumentId: 14, instrumentName: "Κλαρίνο", pupil, enrollments }));
+		expect(clarinet.sheet.narrative).toStartWith("Ἐνεγράφη");
+		expect(clarinet.sheet.narrative).not.toContain("Μετεγγράφη");
+		expect(clarinet.warnings).not.toContain("Ελέγξτε τη διατύπωση της μετεγγραφής");
+	});
 });
 
 describe("buildSheet — Παραδοσιακή", () => {

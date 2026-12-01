@@ -40,16 +40,29 @@ export default function ExamSheetsPage() {
 	const [loading, setLoading] = createSignal(true);
 	const [editing, setEditing] = createSignal<SheetEntry | null>(null);
 
+	/**
+	 * Every load gets a number; only the latest one may touch the page, so a slow answer for another year or kind
+	 * never lands under the one now selected. A write that finishes after a newer load leaves the page alone too.
+	 */
+	let request = 0;
 	const load = async () => {
+		const id = ++request;
 		setLoading(true);
 		try {
 			const res = await apiCall("ExamSheets.list", { UrlArgs: { year: year(), kind: kind() } });
-			if ("data" in res) setData(res.data);
+			if (id === request && "data" in res) setData(res.data);
 		} catch (error) {
-			toast.error(error, { title: "Αποτυχία φόρτωσης των δελτίων" });
+			if (id === request) toast.error(error, { title: "Αποτυχία φόρτωσης των δελτίων" });
 		} finally {
-			setLoading(false);
+			if (id === request) setLoading(false);
 		}
+	};
+	/** Another year or kind: the old list goes at once (a tick or a print must never use it under the new one). */
+	const select = (next: { year?: string; kind?: ExamKind }) => {
+		if (next.year) setYear(next.year);
+		if (next.kind) setKind(next.kind);
+		setData(null);
+		void load();
 	};
 	onMount(() => void load());
 
@@ -72,6 +85,7 @@ export default function ExamSheetsPage() {
 	const setIncluded = async (entries: SheetEntry[], value: boolean) => {
 		const changed = entries.filter((e) => merged(e).included !== value);
 		if (changed.length === 0) return;
+		const at = request;
 		try {
 			await apiCall("ExamSheets.setIncluded", {
 				RequestObject: {
@@ -81,6 +95,7 @@ export default function ExamSheetsPage() {
 					included: value,
 				},
 			});
+			if (at !== request) return;
 			const keys = new Set(changed.map((e) => e.key));
 			setData((d) =>
 				d
@@ -102,9 +117,10 @@ export default function ExamSheetsPage() {
 	};
 
 	const saveBatch = async (department: string, batch: SheetBatch) => {
+		const at = request;
 		try {
 			await apiCall("ExamSheets.saveBatch", { RequestObject: { school_year: year(), kind: kind(), department, ...batch } });
-			setData((d) => (d ? { ...d, batches: { ...d.batches, [department]: batch } } : d));
+			if (at === request) setData((d) => (d ? { ...d, batches: { ...d.batches, [department]: batch } } : d));
 			toast.success("Τα στοιχεία πρωτοκόλλου αποθηκεύτηκαν");
 		} catch (error) {
 			toast.error(error, { title: "Αποτυχία αποθήκευσης" });
@@ -131,13 +147,7 @@ export default function ExamSheetsPage() {
 				<div class={`${cardClass} flex flex-wrap items-end gap-4 p-4`}>
 					<label class="grid gap-1 text-sm font-semibold">
 						Σχολικό έτος
-						<select
-							class={field}
-							value={year()}
-							onChange={(e) => {
-								setYear(e.currentTarget.value);
-								void load();
-							}}>
+						<select class={field} value={year()} onChange={(e) => select({ year: e.currentTarget.value })}>
 							<For each={yearOptions()}>{(y) => <option value={y}>{y}</option>}</For>
 						</select>
 					</label>
@@ -153,8 +163,7 @@ export default function ExamSheetsPage() {
 										class="rounded-md px-3 py-1.5 font-bold transition-colors"
 										classList={{ "bg-brand text-brand-ink": kind() === k, "text-ink-muted hover:text-ink": kind() !== k }}
 										onClick={() => {
-											setKind(k);
-											void load();
+											if (kind() !== k) select({ kind: k });
 										}}>
 										{EXAM_KIND_LABELS[k].label}
 									</button>
@@ -168,7 +177,7 @@ export default function ExamSheetsPage() {
 					</button>
 				</div>
 
-				<Show when={!loading() || data()} fallback={<p class={hintClass}>Φόρτωση…</p>}>
+				<Show when={data()} fallback={<p class={hintClass}>{loading() ? "Φόρτωση…" : "Τα δελτία δεν φορτώθηκαν."}</p>}>
 					<Show
 						when={groups().length > 0}
 						fallback={
