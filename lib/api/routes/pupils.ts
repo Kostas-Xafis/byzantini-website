@@ -2,6 +2,7 @@ import type { EmailSubscriptions, JoinedEnrollments, PupilEnrollments, Pupils } 
 import { z_IdArray, z_JoinedEnrollments, z_PupilRegistrationForm, z_Pupils, z_PupilSearchResponse, z_PupilWithEnrollments } from "@lib/api/schemas";
 import { isPlaceholderAmka, normalizeKey, normalizeText } from "@lib/pupils/normalize";
 import { checkProof, classifyProof, hasRealAmka, sameName } from "@lib/pupils/identify";
+import { NO_TEACHER, registrationChoiceIssues, type RegistrationChoice } from "@lib/pupils/registrationChoice";
 import { openPupilIdentity, sealPupilIdentity } from "@lib/pupils/identityToken.server";
 import { getEnv } from "@env/env";
 import { enrolledPupilIds, MUSIC_TYPE_NAMES, PUPIL_SEARCH_FIELDS, rankPupils } from "@lib/pupils/search";
@@ -342,6 +343,42 @@ async function recalculateAfterInsert(pairs: PupilYear[]) {
 }
 
 /**
+ * The public form's teacher and instrument must be the chosen department's (`lib/pupils/registrationChoice.ts`): a 400
+ * whose `details` name the field, as the request validation's do.
+ */
+async function assertRegistrationChoice(choice: RegistrationChoice): Promise<void> {
+	const [teacherRows, [instrument]] = await Promise.all([
+		choice.teacher_id === NO_TEACHER
+			? Promise.resolve([])
+			: executeQuery<{ former: number; class_id: number | null }>(
+					"SELECT t.former, c.class_id FROM teachers t LEFT JOIN teacher_classes c ON c.teacher_id = t.id WHERE t.id = ?",
+					[choice.teacher_id],
+				),
+		choice.class_id === 0 ? Promise.resolve([]) : executeQuery<{ type: string }>("SELECT type FROM instruments WHERE id = ?", [choice.instrument_id]),
+	]);
+	const issues = registrationChoiceIssues(choice, {
+		teacher: teacherRows.length
+			? { former: !!teacherRows[0].former, classIds: teacherRows.flatMap((row) => (row.class_id === null ? [] : [row.class_id])) }
+			: null,
+		instrumentType: instrument?.type ?? null,
+	});
+	const messages = Object.values(issues);
+	if (!messages.length) return;
+	const properties = Object.fromEntries(Object.entries(issues).map(([field, message]) => [field, { errors: [message] }]));
+	throw APIError.badRequest(messages.join(" "), { errors: [], properties });
+}
+
+/** A fresh identity token for the pupil the form just wrote (`Pupils.post`); null if it cannot be signed (no SECRET). */
+async function identityTokenOf(pupilId: number): Promise<string | null> {
+	try {
+		return await sealPupilIdentity(pupilId, getEnv().SECRET ?? "");
+	} catch (error) {
+		console.error("[pupils] identity token not issued:", error);
+		return null;
+	}
+}
+
+/**
  * Returning-student identification on the public registration form (`Pupils.identify`): the ΑΜ, or the first name +
  * surname for a family that does not remember it, plus ONE proof — the ΑΜΚΑ, or a phone number on file for a pupil who
  * has no ΑΜΚΑ (rules in `lib/pupils/identify.ts`).
@@ -405,6 +442,12 @@ async function identityOf(pupil: Pupils, amka: string): Promise<PupilIdentity> {
 }
 
 const SECRETARIAT_HINT = "Αν δεν τα θυμάστε, επικοινωνήστε με τη Γραμματεία της Σχολής.";
+
+/** A failed identification by ΑΜ: what to try next, the same for every reason (see `Pupils.identify`). */
+const AM_LOOKUP_MISS = {
+	amka: `Ο Αριθμός Μητρώου Μαθητού και ο ΑΜΚΑ δεν αντιστοιχούν σε μαθητή της Σχολής. Αν δεν είχατε δηλώσει ΑΜΚΑ σε προηγούμενη εγγραφή, συμπληρώστε το τηλέφωνο που είχατε δηλώσει. ${SECRETARIAT_HINT}`,
+	phone: `Ο Αριθμός Μητρώου Μαθητού και το τηλέφωνο δεν αντιστοιχούν σε μαθητή της Σχολής. Αν έχετε δηλώσει ΑΜΚΑ σε προηγούμενη εγγραφή, ο μαθητής βρίσκεται με τον ΑΜΚΑ: συμπληρώστε τον αντί για το τηλέφωνο. ${SECRETARIAT_HINT}`,
+} as const;
 
 /** «Μαθητής ΑΜ 706» / «μαθητής 000-Ο12»: how a review note names another pupil. */
 const pupilLabel = (pupil: Pick<Pupils, "am" | "orphan_code" | "id">) =>
@@ -867,8 +910,15 @@ export const pupilsRoutes = {
 			path: "/pupils",
 			schema: z_PupilPost,
 			// `am`: the pupil's ΑΜ (a new pupil's is given here), which the form shows; null only for a pupil from before
-			// automatic numbering who still has none.
-			responseSchema: z.object({ insertId: z.number().int(), pupilId: z.number().int(), am: z.number().int().nullable() }),
+			// automatic numbering who still has none. `token`: a fresh identity token (as `identify` gives) for that pupil,
+			// so the form can register them in another department without a second pupil; null if it cannot be signed.
+			// `insertId` is the enrollment: an existing one when this pupil already has it (a second press, a retry).
+			responseSchema: z.object({
+				insertId: z.number().int(),
+				pupilId: z.number().int(),
+				am: z.number().int().nullable(),
+				token: z.string().nullable(),
+			}),
 		},
 		[rateLimitMiddleware("registration")],
 		async ({ body, env }) => {
@@ -883,6 +933,7 @@ export const pupilsRoutes = {
 					throw APIError.gone("Η ταυτοποίηση του μαθητή έληξε. Ξεκινήστε ξανά από τα στοιχεία του μαθητή.");
 				}
 			}
+			await assertRegistrationChoice(body);
 			return handlerResult(async (T) => {
 				const now = Date.now();
 				const year = body.registration_year;
@@ -998,7 +1049,14 @@ export const pupilsRoutes = {
 					pupilId = insertId;
 				}
 
-				// 2. Append the enrollment.
+				// 2. Append the enrollment, unless this pupil already has it: a second press of «Εγγραφή» or a retry after a
+				// timeout answers the enrollment already written (no second row, no fee recalculation that would price it as a
+				// second enrollment, no second confirmation email).
+				const [existing] = await T.executeQuery<Pick<PupilEnrollments, "id">>(
+					"SELECT id FROM pupil_enrollments WHERE pupil_id = ? AND registration_year = ? AND class_id = ? AND instrument_id = ? ORDER BY id LIMIT 1",
+					[pupilId, year, body.class_id, body.instrument_id],
+				);
+				if (existing) return { insertId: existing.id, pupilId, am: pupilAm, token: await identityTokenOf(pupilId) };
 				const { insertId } = await T.executeQuery(
 					`INSERT INTO pupil_enrollments (pupil_id, registration_year, class_id, class_year, teacher_id, instrument_id, date, payment_amount, total_payment, payment_date, pass, source, created_at, evaluation, fee_catalog_id, fee_manual) VALUES (???)`,
 					{
@@ -1056,7 +1114,7 @@ export const pupilsRoutes = {
 					},
 				}).catch((error) => console.error("Registration confirmation email failed:", error));
 
-				return { insertId, pupilId, am: pupilAm };
+				return { insertId, pupilId, am: pupilAm, token: await identityTokenOf(pupilId) };
 			}, "Σφάλμα κατά την προσθήκη της εγγραφής");
 		},
 	),
@@ -1457,17 +1515,9 @@ export const pupilsRoutes = {
 			const typedAmka = proof.kind === "amka" ? proof.amka : "";
 			if (body.by === "am") {
 				const [pupil] = await executeQuery<Pupils>("SELECT * FROM pupils WHERE am = ?", [body.am]);
-				const result = pupil ? checkProof(pupil, proof) : "mismatch";
-				if (result === "amka_required") {
-					throw APIError.notFound(`Για αυτόν τον Αριθμό Μητρώου Μαθητού έχει δηλωθεί ΑΜΚΑ: συμπληρώστε τον ΑΜΚΑ του μαθητή. ${SECRETARIAT_HINT}`);
-				}
-				if (result === "mismatch") {
-					throw APIError.notFound(
-						proof.kind === "amka"
-							? `Ο Αριθμός Μητρώου Μαθητού και ο ΑΜΚΑ δεν αντιστοιχούν σε μαθητή της Σχολής. ${SECRETARIAT_HINT}`
-							: `Ο Αριθμός Μητρώου Μαθητού και το τηλέφωνο δεν αντιστοιχούν σε μαθητή της Σχολής. Ίσως έχετε δηλώσει άλλο τηλέφωνο. ${SECRETARIAT_HINT}`,
-					);
-				}
+				// One answer per kind of proof, whatever the reason (no such ΑΜ, another ΑΜΚΑ or phone, a phone for a pupil who
+				// has an ΑΜΚΑ on file): a different message would tell anyone whether ΑΜ N has an ΑΜΚΑ.
+				if (!pupil || checkProof(pupil, proof) !== "match") throw APIError.notFound(AM_LOOKUP_MISS[proof.kind]);
 				return APIServer.jsonData(await identityOf(pupil!, typedAmka));
 			}
 			// By name: every pupil with that name whose proof matches; exactly one, or nobody is named.

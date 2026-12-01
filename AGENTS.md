@@ -302,6 +302,19 @@ The person data that used to live on `registrations` is split into two tables
   the form offers «Συνέχεια με Αριθμό Μητρώου Μαθητού», back to the
   identification (by ΑΜ). Placeholders (one repeated digit, `isPlaceholderAmka`)
   are not checked: several pupils hold `00000000000`.
+- **No duplicate from the form** (`tests/api/pupilsRegistration.test.ts`): when the
+  pupil `Pupils.post` resolves to already has an enrollment of that school year,
+  `class_id` and `instrument_id` (a second press, a retry), it answers that
+  enrollment: no new row, no fee recalculation, no second email. Every answer
+  carries a fresh identity `token` for the pupil written; the form keeps it and its
+  identification step then offers «Ο ίδιος μαθητής σε άλλο τμήμα», so a further
+  department never makes a second pupil (the placeholder ΑΜΚΑ included). The
+  public ΑΜΚΑ is exactly 11 digits (or "", which only older clients send). The
+  teacher must teach that `class_id` and not be former (-1 = none), the instrument
+  must be of the department's `instruments.type` (Βυζαντινή: 0), else 400 with
+  per-field `details` (`lib/pupils/registrationChoice.ts`). A failed
+  identification by ΑΜ answers the same message whether or not the pupil has an
+  ΑΜΚΑ on file.
 - **«Νέος μαθητής»** in the Μαθητολόγιο (`Pupils.create`, every admin): adds a
   pupil by hand (ΑΜ optional — without one it gets the next ΑΜ; a taken ΑΜ or
   ΑΜΚΑ is a 409), e.g. to fill in the years

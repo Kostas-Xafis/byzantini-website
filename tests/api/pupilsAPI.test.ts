@@ -612,7 +612,8 @@ function pupilsTest() {
 					telephone: "-",
 					cellphone: "6900000002",
 					email: `pupils.test.${R.hex(4)}@example.com`,
-					registration_year: "2026-2027",
+					// Next year: the same year and department would answer #17's enrollment (a second press, not a new row).
+					registration_year: "2027-2028",
 					class_year: "Β' Έτος",
 					class_id: 0,
 					teacher_id: -1,
