@@ -30,38 +30,33 @@ export const payoffsRoutes = {
 				return payoff;
 			}),
 	),
+	/** What the school still owes the wholesalers: computed from the rows (no counter that can drift). */
 	getTotal: new APIServer({ method: "GET", path: "/payoffs/total", responseSchema: z.object({ total: z.number() }) }, [authenticateMiddleware], () =>
-		handlerResult(async () => (await executeQuery<{ total: number }>("SELECT amount AS total FROM total_school_payoffs"))[0]),
+		handlerResult(async () => (await executeQuery<{ total: number }>("SELECT COALESCE(SUM(amount), 0) AS total FROM school_payoffs"))[0]),
 	),
+	/** Lowers a debt to what is still owed (part of it was paid). One guarded statement: it never rises above the current debt. */
 	updateAmount: new APIServer({ method: "PUT", path: "/payoffs", schema: updateAmountReq }, [authenticateMiddleware], ({ body }) =>
 		handlerResult(async (T) => {
-			const payoff = body;
-			if (payoff.amount < 0) throw APIError.badRequest("Το ποσό δεν μπορεί να είναι αρνητικό");
-			const args = Object.values(payoff);
-			const [previous] = await T.executeQuery<{ amount: number }>("SELECT amount FROM school_payoffs WHERE id = ?", [args[0]]);
+			const { id, amount } = body;
+			if (amount < 0) throw APIError.badRequest("Το ποσό δεν μπορεί να είναι αρνητικό");
+			const [previous] = await T.executeQuery<{ amount: number }>("SELECT amount FROM school_payoffs WHERE id = ?", [id]);
 			if (!previous) throw APIError.notFound("Η οφειλή δεν βρέθηκε");
-			const previousAmount = previous.amount;
-			if (previousAmount < args[1]) throw APIError.conflict("Το ποσό δεν μπορεί να υπερβαίνει την τρέχουσα οφειλή");
-			await Promise.all([
-				T.executeQuery("UPDATE school_payoffs SET amount = ? WHERE id = ?", [args[1], args[0]]),
-				T.executeQuery("UPDATE total_school_payoffs SET amount = amount - ?", [previousAmount - args[1]]),
+			if (previous.amount < amount) throw APIError.conflict("Το ποσό δεν μπορεί να υπερβαίνει την τρέχουσα οφειλή");
+			const updated = await T.executeQuery<{ id: number }>("UPDATE school_payoffs SET amount = ?1 WHERE id = ?2 AND amount >= ?1 RETURNING id", [
+				amount,
+				id,
 			]);
+			if (updated.length === 0) throw APIError.conflict("Το ποσό δεν μπορεί να υπερβαίνει την τρέχουσα οφειλή");
 			return "Updated payoff amount successfully";
 		}, "Σφάλμα κατά την ενημέρωση του ποσού της πληρωμής"),
 	),
+	/** Settles debts (amount 0). Settling twice changes nothing. */
 	complete: new APIServer({ method: "DELETE", path: "/payoffs", schema: z_IdArray }, [authenticateMiddleware], ({ body }) =>
 		handlerResult(async (T) => {
 			const ids = body;
-			const payoffs = await T.executeQuery<Payoffs>(`SELECT * FROM school_payoffs WHERE id IN (${questionMarks(ids)}) `, ids);
+			const payoffs = await T.executeQuery<Pick<Payoffs, "id">>(`SELECT id FROM school_payoffs WHERE id IN (${questionMarks(ids)})`, ids);
 			if (payoffs.length === 0) throw APIError.notFound("Η οφειλή δεν βρέθηκε");
-			let sum = 0;
-			for (const payoff of payoffs) {
-				sum += payoff.amount;
-			}
-			await Promise.all([
-				T.executeQuery(`UPDATE school_payoffs SET amount = 0 WHERE id IN (${questionMarks(ids)})`, ids),
-				T.executeQuery("UPDATE total_school_payoffs SET amount = amount - ?", [sum]),
-			]);
+			await T.executeQuery(`UPDATE school_payoffs SET amount = 0 WHERE id IN (${questionMarks(ids)})`, ids);
 			return "Payoffs completed";
 		}, "Σφάλμα κατά την ολοκλήρωση των πληρωμών"),
 	),

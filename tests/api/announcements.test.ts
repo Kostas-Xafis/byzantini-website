@@ -146,13 +146,27 @@ function announcementsTest() {
 		// event loop, so even the test timeout can't fire) — fail loudly if the
 		// upload step didn't produce the expected image ids.
 		expect(newImageIds.length).toBeGreaterThanOrEqual(2);
+		const doomed = R.uniqueItems(newImageIds, 2);
+		const stored = (
+			await getJson<APIResponse["Announcements.getImagesById"]>(
+				await useTestAPI("Announcements.getImagesById", { UrlArgs: { id: newAnnouncementId as number } }),
+			)
+		).data;
+		const doomedNames = stored.filter((image) => doomed.includes(image.id)).map((image) => image.name);
 		const res = await useTestAPI("Announcements.imagesDelete", {
 			UrlArgs: { announcement_id: newAnnouncementId as number },
-			RequestObject: R.uniqueItems(newImageIds, 2),
+			RequestObject: doomed,
 		});
 
 		const json = await getJson<APIResponse["Announcements.imagesDelete"]>(res);
 		expectBody(json, "Images deleted successfully");
+		// The rows go first, then exactly their files (image and thumbnail); a retry finds nothing left.
+		for (const name of doomedNames) {
+			expect(await fetchBucketFile(`anakoinoseis/images/${newAnnouncementId}/${name}`)).toBeNull();
+			expect(await fetchBucketFile(`anakoinoseis/images/${newAnnouncementId}/thumb_${name}`)).toBeNull();
+		}
+		const again = await useTestAPI("Announcements.imagesDelete", { UrlArgs: { announcement_id: newAnnouncementId as number }, RequestObject: doomed });
+		expect(again.status).toBe(404);
 	});
 	test("--announcements-- #6", async () => {
 		const res = await useTestAPI("Announcements.getImagesById", {
@@ -183,12 +197,25 @@ function announcementsTest() {
 		expect(sitemapStr).not.toContain(announcementPath(announcement.title));
 	});
 	test("--announcements-- #8", async () => {
+		const remaining = (
+			await getJson<APIResponse["Announcements.getImagesById"]>(
+				await useTestAPI("Announcements.getImagesById", { UrlArgs: { id: newAnnouncementId as number } }),
+			)
+		).data;
+		expect(remaining.length).toBeGreaterThan(0);
 		const res = await useTestAPI("Announcements.delete", {
 			RequestObject: [newAnnouncementId as number],
 		});
 
 		const json = await getJson<APIResponse["Announcements.delete"]>(res);
 		expectBody(json, "Announcement/s deleted successfully");
+		// The announcement and its image rows went together, then their files; deleting again finds nothing.
+		for (const { name } of remaining) {
+			expect(await fetchBucketFile(`anakoinoseis/images/${newAnnouncementId}/${name}`)).toBeNull();
+			expect(await fetchBucketFile(`anakoinoseis/images/${newAnnouncementId}/thumb_${name}`)).toBeNull();
+		}
+		expect((await useTestAPI("Announcements.getImagesById", { UrlArgs: { id: newAnnouncementId as number } })).status).toBe(404);
+		expect((await useTestAPI("Announcements.delete", { RequestObject: [newAnnouncementId as number] })).status).toBe(404);
 
 		const sitemap = await fetchBucketFile("sitemap-announcements.xml");
 		expect(sitemap).not.toBeNull();

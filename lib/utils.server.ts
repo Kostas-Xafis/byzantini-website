@@ -1,6 +1,6 @@
 import type { Insert } from "@_types/entities";
 import { getEnv } from "@env/env";
-import { dbExec, logQuery, type QueryArguments, type Transaction } from "@lib/db";
+import { dbExec, getDb, logQueries, logQuery, prepareStatement, type QueryArguments, type Transaction } from "@lib/db";
 import { Random as R } from "@lib/random";
 
 export function isProduction() {
@@ -52,10 +52,53 @@ export const executeQuery = async <T = undefined>(query: string, args: QueryArgu
 	return ("rows" in (res as any) ? (res as any).rows : { insertId: Number((res as any).insertId) }) as T extends undefined ? Insert : T[];
 };
 
+/** One statement of `executeBatch`: the SQL and its arguments, written as for `executeQuery` (`???`, object arguments). */
+export type BatchStatement = readonly [query: string, args?: QueryArguments];
+
+/** What one statement of `executeBatch` did. */
+export type BatchResult<T = Record<string, unknown>> = {
+	/** The rows of a SELECT, or of a write with RETURNING. */
+	rows: T[];
+	/** Rows the statement wrote: 0 when a guarded write (`… WHERE <enough left>`) did not apply. */
+	changes: number;
+	/** The rowid an INSERT gave. */
+	insertId: number;
+};
+
+/**
+ * Runs the statements as ONE `db.batch`, which D1 executes as a single transaction: every statement is applied, or
+ * (when one fails) none is. This is the only all-or-nothing write D1 has (`executeTransaction` applies each statement
+ * at once). JavaScript cannot look at a result between the statements, so make a later statement depend on an earlier
+ * one in SQL (a subquery such as `(SELECT MAX(id) FROM …)`, a guard in WHERE that every statement repeats) and read
+ * `changes` / `rows` afterwards. The writes are logged to `query_logs` after the batch (`error` = 1 when it failed),
+ * as `executeTransaction` logs its statements; `log: false` for a write that was never logged (like `executeQuery`).
+ */
+export async function executeBatch<T = Record<string, unknown>>(
+	statements: readonly BatchStatement[],
+	{ log = true }: { log?: boolean } = {},
+): Promise<BatchResult<T>[]> {
+	if (statements.length === 0) return [];
+	const queries = statements.map(([query, args = []]) => ({ query: query.trim().replace(/\s*\n\s*/g, " "), args }));
+	const writes = log ? queries.filter(({ query }) => !/^SELECT\b/i.test(query)) : [];
+	let results;
+	try {
+		results = await getDb().batch<T>(queries.map(({ query, args }) => prepareStatement(query, args)));
+	} catch (error) {
+		await logQueries(writes, true);
+		throw error;
+	}
+	await logQueries(writes);
+	return results.map((result) => ({
+		rows: result.results ?? [],
+		changes: result.meta?.changes ?? 0,
+		insertId: Number(result.meta?.last_row_id ?? 0),
+	}));
+}
+
 /**
  * D1 note: there are NO interactive transactions — statements execute
  * immediately (autocommit). Use this for flows where the statements are
- * independently safe; switch rollback-sensitive flows to `db.batch()` (see
+ * independently safe; rollback-sensitive flows use `executeBatch` (see
  * AGENTS.md, "Platform gotchas").
  */
 export const executeTransaction = <T>(func: (t: Transaction) => Promise<T>): Promise<T> => {

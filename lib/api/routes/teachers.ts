@@ -3,7 +3,7 @@ import type { TeacherClasses, TeacherInstruments, TeacherLocations, Teachers } f
 import { Bucket } from "@lib/bucket";
 import { extensionOfType, fileBaseName, safeBaseName, splitFileName, versionedFileName } from "@lib/bucket/fileNames";
 import { isUploadImageType, MAX_UPLOAD_BYTES, THUMB_WIDTHS, thumbnailKey } from "@lib/bucket/publicFiles";
-import { executeQuery } from "@lib/utils.server";
+import { executeBatch, executeQuery, type BatchStatement } from "@lib/utils.server";
 import { z_BlobUpload, z_IdArray, z_PublicTeacher, z_TeacherClassesResponse, z_TeacherInstruments, z_TeacherLocations, z_Teachers } from "@lib/api/schemas";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
@@ -50,6 +50,34 @@ const teacherJoins = z.object({
 	priorities: z.array(z.number().int()),
 	registrations_number: z.array(z.string()),
 });
+
+const JOIN_TABLES = ["teacher_classes", "teacher_locations", "teacher_instruments"] as const;
+
+/** Removes the classes, study centres and instruments of the teachers (statements for `executeBatch`). */
+const deleteJoins = (ids: number[]): BatchStatement[] => JOIN_TABLES.map((table) => [`DELETE FROM ${table} WHERE teacher_id IN (???)`, ids]);
+
+/**
+ * Inserts a teacher's classes (with their priorities and registration numbers, by position), study centres and
+ * instruments. `id` null: the teacher the same batch has just inserted (the newest row: ids only grow).
+ */
+function insertJoins(id: number | null, joins: z.output<typeof teacherJoins>): BatchStatement[] {
+	const teacher = id === null ? "(SELECT MAX(id) FROM teachers)" : "?";
+	const idArgs = id === null ? [] : [id];
+	return [
+		...joins.teacherClasses.map((class_id, i): BatchStatement => [
+			`INSERT INTO teacher_classes (teacher_id, class_id, priority, registration_number) VALUES (${teacher}, ?, ?, ?)`,
+			[...idArgs, class_id, joins.priorities[i], joins.registrations_number[i] || null],
+		]),
+		...joins.teacherLocations.map((location_id): BatchStatement => [
+			`INSERT INTO teacher_locations (teacher_id, location_id) VALUES (${teacher}, ?)`,
+			[...idArgs, location_id],
+		]),
+		...joins.teacherInstruments.map((instrument_id): BatchStatement => [
+			`INSERT INTO teacher_instruments (teacher_id, instrument_id) VALUES (${teacher}, ?)`,
+			[...idArgs, instrument_id],
+		]),
+	];
+}
 
 const z_JoinedTeacher = z_SimpleTeacher.extend(teacherJoins.shape);
 const postReq = z_JoinedTeacher.omit({ id: true });
@@ -127,62 +155,32 @@ export const teachersRoutes = {
 		[authenticateMiddleware],
 		({ body }) => handlerResult(() => executeQuery<TeacherInstruments>("SELECT * FROM teacher_instruments WHERE teacher_id IN (???)", body)),
 	),
+	// The teacher and their classes, study centres and instruments are written in ONE batch: a failure halfway (a class
+	// twice in the form, a lost connection) never leaves a teacher without them, or with half of them.
 	post: new APIServer(
 		{ method: "POST", path: "/teachers", schema: postReq, responseSchema: z.object({ insertId: z.number() }) },
 		[authenticateMiddleware],
 		({ body }) =>
-			handlerResult(async (T) => {
-				const { insertId } = await T.executeQuery(
-					`INSERT INTO teachers (fullname, amka, email, telephone, linktree, bio, gender, title, visible, online, former) VALUES (???)`,
-					body,
-				);
-				for (const class_id of body.teacherClasses) {
-					const priority = body.priorities.shift();
-					const registration_number = body.registrations_number.shift() || null;
-					await T.executeQuery(`INSERT INTO teacher_classes (teacher_id, class_id, priority, registration_number) VALUES (???)`, [
-						insertId,
-						class_id,
-						priority,
-						registration_number,
-					]);
-				}
-				for (const location_id of body.teacherLocations) {
-					await T.executeQuery(`INSERT INTO teacher_locations (teacher_id, location_id) VALUES (?, ?)`, [insertId, location_id]);
-				}
-				for (const instrument_id of body.teacherInstruments) {
-					await T.executeQuery(`INSERT INTO teacher_instruments (teacher_id, instrument_id) VALUES (?, ?)`, [insertId, instrument_id]);
-				}
-				return { insertId };
+			handlerResult(async () => {
+				const [teacher] = await executeBatch([
+					[`INSERT INTO teachers (fullname, amka, email, telephone, linktree, bio, gender, title, visible, online, former) VALUES (???)`, body],
+					...insertJoins(null, body),
+				]);
+				return { insertId: teacher.insertId };
 			}, "Σφάλμα κατά την προσθήκη του δασκάλου"),
 	),
 	update: new APIServer({ method: "PUT", path: "/teachers", schema: updateReq }, [authenticateMiddleware], ({ body }) =>
-		handlerResult(async (T) => {
-			await T.executeQuery(
-				`UPDATE teachers SET fullname=?, amka=?, email=?, telephone=?, linktree=?, bio=?, gender=?, title=?, visible=?, online=?, former=? WHERE id=?`,
-				body,
-			);
-
-			await T.executeQuery("DELETE FROM teacher_classes WHERE teacher_id=?", [body.id]);
-			for (const class_id of body.teacherClasses) {
-				const priority = body.priorities.shift();
-				const registration_number = body.registrations_number.shift() || null;
-				await T.executeQuery(`INSERT INTO teacher_classes (teacher_id, class_id, priority, registration_number) VALUES (???)`, [
-					body.id,
-					class_id,
-					priority,
-					registration_number,
-				]);
-			}
-
-			await T.executeQuery("DELETE FROM teacher_locations WHERE teacher_id=?", [body.id]);
-			for (const location_id of body.teacherLocations) {
-				await T.executeQuery(`INSERT INTO teacher_locations (teacher_id, location_id) VALUES (?, ?)`, [body.id, location_id]);
-			}
-
-			await T.executeQuery("DELETE FROM teacher_instruments WHERE teacher_id=?", [body.id]);
-			for (const instrument_id of body.teacherInstruments) {
-				await T.executeQuery(`INSERT INTO teacher_instruments (teacher_id, instrument_id) VALUES (?, ?)`, [body.id, instrument_id]);
-			}
+		handlerResult(async () => {
+			const [existing] = await executeQuery<{ id: number }>("SELECT id FROM teachers WHERE id = ?", [body.id]);
+			if (!existing) throw APIError.notFound("Ο καθηγητής δεν βρέθηκε");
+			await executeBatch([
+				[
+					`UPDATE teachers SET fullname=?, amka=?, email=?, telephone=?, linktree=?, bio=?, gender=?, title=?, visible=?, online=?, former=? WHERE id=?`,
+					body,
+				],
+				...deleteJoins([body.id]),
+				...insertJoins(body.id, body),
+			]);
 			return "Teacher added successfully";
 		}, "Σφάλμα κατά την ανανέωση του δασκάλου"),
 	),
@@ -244,35 +242,40 @@ export const teachersRoutes = {
 		handlerResult(async (T) => {
 			const [teacher] = await T.executeQuery<Teachers>("SELECT * FROM teachers WHERE id = ?", [body.id]);
 			if (!teacher) throw APIError.notFound("Ο καθηγητής δεν βρέθηκε");
+			// The row first, the file after: a failure never leaves the teacher on a missing file (at worst an orphaned one).
 			if (body.type === "cv") {
-				if (teacher.cv) await Bucket.delete(bucketCVPrefix + teacher.cv);
 				await T.executeQuery(`UPDATE teachers SET cv = NULL WHERE id = ?`, [body.id]);
+				await Bucket.deleteUnreferenced([teacher.cv && bucketCVPrefix + teacher.cv]);
 				return "Pdf deleted successfully" as string;
 			} else if (body.type === "picture") {
-				if (teacher.picture) await Bucket.delete(bucketPicturePrefix + teacher.picture);
 				await T.executeQuery(`UPDATE teachers SET picture = NULL WHERE id = ?`, [body.id]);
+				await Bucket.deleteUnreferenced([teacher.picture && bucketPicturePrefix + teacher.picture]);
 				await deletePictureThumbs(teacher.picture);
 				return "Image deleted successfully";
 			}
 			throw APIError.badRequest("Μη υποστηριζόμενος τύπος αρχείου");
 		}, "Σφάλμα κατά τη διαγραφή του αρχείου"),
 	),
+	/**
+	 * Deletes teachers with their classes, study centres and instruments in one batch, then their files (CV, picture
+	 * and its thumbnails, signature): a failure never leaves a teacher row without its classes or on a missing file.
+	 */
 	delete: new APIServer({ method: "DELETE", path: "/teachers", schema: z_IdArray }, [authenticateMiddleware], ({ body }) =>
-		handlerResult(async (T) => {
+		handlerResult(async () => {
 			const ids = body;
-
-			await T.executeQuery(`DELETE FROM teacher_classes WHERE teacher_id IN (???)`, ids);
-			await T.executeQuery(`DELETE FROM teacher_locations WHERE teacher_id IN (???)`, ids);
-			await T.executeQuery(`DELETE FROM teacher_instruments WHERE teacher_id IN (???)`, ids);
-
-			const files = await T.executeQuery<Teachers>(`SELECT cv, picture, signature FROM teachers WHERE id IN (???)`, ids);
-			for (const file of files) {
-				if (file.signature) await Bucket.delete(SIGNATURE_PREFIX + file.signature);
-				if (file.cv) await Bucket.delete(bucketCVPrefix + file.cv);
-				if (file.picture) await Bucket.delete(bucketPicturePrefix + file.picture);
-				await deletePictureThumbs(file.picture);
-			}
-			await T.executeQuery(`DELETE FROM teachers WHERE id IN (???)`, ids);
+			const files = await executeQuery<Pick<Teachers, "cv" | "picture" | "signature">>(
+				`SELECT cv, picture, signature FROM teachers WHERE id IN (???)`,
+				ids,
+			);
+			await executeBatch([...deleteJoins(ids), [`DELETE FROM teachers WHERE id IN (???)`, ids]]);
+			await Bucket.deleteUnreferenced(
+				files.flatMap((file) => [
+					file.signature && SIGNATURE_PREFIX + file.signature,
+					file.cv && bucketCVPrefix + file.cv,
+					file.picture && bucketPicturePrefix + file.picture,
+				]),
+			);
+			for (const file of files) await deletePictureThumbs(file.picture);
 			return "Teacher/s deleted successfully";
 		}, "Σφάλμα κατά τη διαγραφή του δασκάλου/δασκάλων"),
 	),
@@ -299,11 +302,8 @@ export const teachersRoutes = {
 	 * re-add the classes).
 	 */
 	markFormer: new APIServer({ method: "PUT", path: "/teachers/former", schema: z_IdArray }, [authenticateMiddleware], ({ body }) =>
-		handlerResult(async (T) => {
-			await T.executeQuery(`UPDATE teachers SET former = 1, visible = 0 WHERE id IN (???)`, body);
-			await T.executeQuery(`DELETE FROM teacher_classes WHERE teacher_id IN (???)`, body);
-			await T.executeQuery(`DELETE FROM teacher_locations WHERE teacher_id IN (???)`, body);
-			await T.executeQuery(`DELETE FROM teacher_instruments WHERE teacher_id IN (???)`, body);
+		handlerResult(async () => {
+			await executeBatch([[`UPDATE teachers SET former = 1, visible = 0 WHERE id IN (???)`, body], ...deleteJoins(body)]);
 			return "Teacher/s marked as former";
 		}, "Σφάλμα κατά τον ορισμό ως πρώην"),
 	),

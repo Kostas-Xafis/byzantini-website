@@ -1,6 +1,6 @@
 import { z } from "astro/zod";
-import type { Books, Payments, Wholesalers } from "@_types/entities";
-import { executeQuery, questionMarks } from "@lib/utils.server";
+import type { Wholesalers } from "@_types/entities";
+import { executeBatch, executeQuery } from "@lib/utils.server";
 import { z_IdArray, z_Wholesalers } from "@lib/api/schemas";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult } from "./APIServer";
@@ -33,45 +33,30 @@ export const wholesalersRoutes = {
 		{ method: "POST", path: "/wholesalers", schema: postReq, responseSchema: z.object({ insertId: z.number() }) },
 		[authenticateMiddleware],
 		({ body }) =>
-			handlerResult(async (T) => {
-				const args = Object.values(body);
-				const result = await T.executeQuery(`INSERT INTO wholesalers (name) VALUES (?)`, args);
-				await T.executeQuery("INSERT INTO school_payoffs (wholesaler_id, amount) VALUES (?, 0)", [result.insertId]);
-				return result;
+			handlerResult(async () => {
+				// The wholesaler and its (empty) debt row in one batch; inside it the newest wholesaler is the one just inserted.
+				const [wholesaler] = await executeBatch([
+					["INSERT INTO wholesalers (name) VALUES (?)", [body.name]],
+					["INSERT INTO school_payoffs (wholesaler_id, amount) SELECT MAX(id), 0 FROM wholesalers", []],
+				]);
+				return { insertId: wholesaler.insertId };
 			}, "Σφάλμα κατά την προσθήκη του χονδρεμπόρου"),
 	),
+	/** Deletes a wholesaler with its debt, its books and their payments, in one batch. */
 	delete: new APIServer(
 		{ method: "DELETE", path: "/wholesalers", schema: z_IdArray.max(1, "Διαγράφεται ένας χονδρέμπορος κάθε φορά") },
 		[authenticateMiddleware],
 		({ body }) =>
-			handlerResult(async (T) => {
-				const wholesaler_id = body;
-				const wholesaler = (await T.executeQuery<Wholesalers>(`SELECT * FROM wholesalers WHERE id=?`, wholesaler_id))[0] || null;
+			handlerResult(async () => {
+				const [wholesaler_id] = body;
+				const [wholesaler] = await executeQuery<Wholesalers>(`SELECT * FROM wholesalers WHERE id = ?`, [wholesaler_id]);
 				if (!wholesaler) throw APIError.notFound("Ο χονδρέμπορος δεν βρέθηκε");
-				await T.executeQuery(
-					`UPDATE total_school_payoffs SET amount = amount - (SELECT SUM(amount) FROM school_payoffs WHERE wholesaler_id=?)`,
-					wholesaler_id,
-				);
-				await T.executeQuery("DELETE FROM school_payoffs WHERE wholesaler_id=?", wholesaler_id);
-				const bookList = await T.executeQuery<Books>("SELECT * FROM books WHERE wholesaler_id=?", wholesaler_id);
-
-				await T.executeQuery("DELETE FROM books WHERE wholesaler_id=?", wholesaler_id);
-				if (bookList.length) {
-					const bookIds = bookList.map((book) => book.id);
-					const payments = await T.executeQuery<Payments>(
-						`SELECT * FROM payments WHERE book_id IN (${questionMarks(bookList)}) AND payment_date = 0`,
-						bookIds,
-					);
-					if (payments.length > 0) {
-						let sum = 0;
-						for (const payment of payments) {
-							sum += (bookList.find((book) => book.id === payment.book_id)?.price || 0) * payment.book_amount;
-						}
-						await T.executeQuery(`UPDATE total_payments SET amount = amount - ?`, [sum]);
-						await T.executeQuery(`DELETE FROM payments WHERE book_id IN (${questionMarks(bookList)})`, bookIds);
-					}
-				}
-				await T.executeQuery(`DELETE FROM wholesalers WHERE id=?`, wholesaler_id);
+				await executeBatch([
+					["DELETE FROM school_payoffs WHERE wholesaler_id = ?", [wholesaler_id]],
+					["DELETE FROM payments WHERE book_id IN (SELECT id FROM books WHERE wholesaler_id = ?)", [wholesaler_id]],
+					["DELETE FROM books WHERE wholesaler_id = ?", [wholesaler_id]],
+					["DELETE FROM wholesalers WHERE id = ?", [wholesaler_id]],
+				]);
 				return "Deleted wholesalers successfully";
 			}, "Σφάλμα κατά τη διαγραφή του χονδρεμπόρου"),
 	),

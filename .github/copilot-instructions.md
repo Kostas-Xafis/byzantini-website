@@ -80,13 +80,15 @@
   public paths (`/registrations/email-*`) — they are inside sent emails.
 
 ## Database + transactions
-- Access DB through `executeQuery(...)` / `executeTransaction(...)`
-  (`lib/utils.server.ts`) and `getDb`/`dbExec` (`lib/db.ts`); the D1 binding
-  comes from `cloudflare:workers` env.
+- Access DB through `executeQuery(...)` / `executeTransaction(...)` /
+  `executeBatch(...)` (`lib/utils.server.ts`) and `getDb`/`dbExec`
+  (`lib/db.ts`); the D1 binding comes from `cloudflare:workers` env.
 - SQL supports `???` placeholder expansion (`questionMarks` in `lib/db.ts`).
 - **D1 has no interactive transactions** — `executeTransaction` runs
-  statements immediately (no rollback); refactor rollback-sensitive flows to
-  `db.batch(...)`.
+  statements immediately (no rollback); writes that belong together go into one
+  `executeBatch` (a `db.batch`, all or nothing), with stock/limit changes as one
+  guarded statement (check `changes`). Files: stored before the row points at
+  them, deleted only after the row is gone (`Bucket.deleteUnreferenced`).
 - Schema changes go through `migrations/` (`wrangler d1 migrations apply
   DB --local`), never ad-hoc DDL.
 - Query logging is built-in (`query_logs` writes from `lib/db.ts`); avoid

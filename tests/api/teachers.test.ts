@@ -179,6 +179,22 @@ function teachersTest() {
 
 		const json = await getJson<APIResponse["Teachers.update"]>(res);
 		expectBody(json, "Teacher added successfully");
+
+		// The classes, study centres and instruments were replaced together with the teacher's details.
+		const classes = await getJson<APIResponse["Teachers.getClassesById"]>(
+			await useTestAPI("Teachers.getClassesById", { RequestObject: [newTeacherId as number] }),
+		);
+		expect(classes.data.map((row) => row.class_id).sort()).toEqual([...teacher.teacherClasses].sort());
+		const locations = await getJson<APIResponse["Teachers.getLocationsById"]>(
+			await useTestAPI("Teachers.getLocationsById", { RequestObject: [newTeacherId as number] }),
+		);
+		expect(locations.data).toHaveLength(teacher.teacherLocations.length);
+	});
+	test("--teachers-- #6a updating a teacher who does not exist is a 404 (no orphan classes)", async () => {
+		const res = await useTestAPI("Teachers.update", { RequestObject: { ...teacher, id: 999999 } });
+		expect(res.status).toBe(404);
+		const classes = await getJson<APIResponse["Teachers.getClassesById"]>(await useTestAPI("Teachers.getClassesById", { RequestObject: [999999] }));
+		expect(classes.data).toHaveLength(0);
 	});
 	test("--teachers-- #6b «Πρώην διδάσκων» is off by default and saved by an update", async () => {
 		const formerOf = async () => {
