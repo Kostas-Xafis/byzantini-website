@@ -6,19 +6,24 @@ import {
 	minutesHeading,
 	openingRuns,
 	pageRows,
+	placementCommitteeLines,
+	placementHeading,
+	placementOpeningRuns,
+	placementSectionLine,
+	placementVerdict,
 	representativeRuns,
 	rowsThatFit,
 	type MinutesDoc,
 	type MinutesEntry,
 	type Run,
 } from "@lib/documents/minutes";
-import { MINUTES_COLUMNS, MINUTES_SIGNATURES } from "@lib/documents/minutesText";
+import { MINUTES_COLUMNS, MINUTES_SIGNATURES, PLACEMENT_COLUMNS, PLACEMENT_SIGNATURES } from "@lib/documents/minutesText";
 import { For, Index, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { DocumentPaper, orBlank } from "../documents/paperKit.solid";
 import "./minutes.css";
 
 /**
- * «Πρακτικό απολυτηρίων εξετάσεων» on paper: as many A4 pages as the candidates need. The letterhead is on the first
+ * A «Πρακτικό» on paper (απολυτήριες or κατατακτήριες, by `doc.kind`): as many A4 pages as the candidates need. The letterhead is on the first
  * page only, the footer on every page and the number on the later ones (as in the principal's files); the table's
  * header repeats on every page that has rows, and the signatures follow the last row.
  *
@@ -132,11 +137,61 @@ export default function MinutesPaper(props: Props) {
 		document.fonts?.removeEventListener("loadingdone", schedule);
 	});
 
-	const heading = () => minutesHeading(props.doc);
+	const placement = () => props.doc.kind === "placement";
+	const heading = () => (placement() ? placementHeading(props.doc) : minutesHeading(props.doc));
 	const president = () => props.doc.committee[0];
 	const members = () => props.doc.committee.slice(1);
 
-	const Table = (p: { rows: { entry: MinutesEntry; index: number }[]; continued: boolean }) => (
+	type Rows = { rows: { entry: MinutesEntry; index: number }[]; continued: boolean };
+
+	/** «α.α. | ΕΠΙΘΕΤΟ | ΟΝΟΜΑ | ΠΑΤΡΩΝΥΜΟ | (ΟΡΓΑΝΟ) | ΕΤΟΣ ΚΑΤΑΤΑΞΗΣ»: the κατατακτήριες. */
+	const PlacementTable = (p: Rows) => (
+		<table classList={{ "minutes__table placement": true, continued: p.continued, "with-instrument": !!props.doc.instrument.trim() }}>
+			<colgroup>
+				<col class="n" />
+				<col class="surname" />
+				<col class="first" />
+				<col class="father" />
+				<Show when={props.doc.instrument.trim()}>
+					<col class="instrument" />
+				</Show>
+				<col />
+			</colgroup>
+			<thead>
+				<tr>
+					<th>{PLACEMENT_COLUMNS.n}</th>
+					<th>{PLACEMENT_COLUMNS.surname}</th>
+					<th>{PLACEMENT_COLUMNS.name}</th>
+					<th>{PLACEMENT_COLUMNS.father}</th>
+					<Show when={props.doc.instrument.trim()}>
+						<th>{PLACEMENT_COLUMNS.instrument}</th>
+					</Show>
+					<th>{PLACEMENT_COLUMNS.year}</th>
+				</tr>
+			</thead>
+			<tbody>
+				<For each={p.rows}>
+					{(row) => (
+						<tr data-row>
+							<td>{row.index + 1}</td>
+							<td>{orBlank(row.entry.last_name)}</td>
+							<td>{row.entry.first_name}</td>
+							<td>{row.entry.father}</td>
+							<Show when={props.doc.instrument.trim()}>
+								<td>{props.doc.instrument.trim()}</td>
+							</Show>
+							<td>{row.entry.title}</td>
+						</tr>
+					)}
+				</For>
+			</tbody>
+		</table>
+	);
+
+	const Table = (p: Rows) => (placement() ? <PlacementTable {...p} /> : <FinalTable {...p} />);
+
+	/** «Α/Α | ΟΝΟΜΑΤΕΠΩΝΥΜΟ | ΟΝΟΜΑ ΠΑΤΡΟΣ | ΤΙΤΛΟΣ | ΒΑΘΜΟΣ»: the απολυτήριες. */
+	const FinalTable = (p: Rows) => (
 		<table class={p.continued ? "minutes__table continued" : "minutes__table"}>
 			<colgroup>
 				<col class="n" />
@@ -189,7 +244,8 @@ export default function MinutesPaper(props: Props) {
 						class="minutes"
 						fit={false}
 						letterhead={k === 0}
-						pageNumber={k > 0 ? k + 1 : undefined}
+						// The κατατακτήριες files have no page numbers; the απολυτήριες number the later pages.
+						pageNumber={k > 0 && !placement() ? k + 1 : undefined}
 						ref={(el) => (papers[k] = el)}>
 						<Show when={k === 0}>
 							<div class="minutes__heading">
@@ -199,56 +255,110 @@ export default function MinutesPaper(props: Props) {
 									<span>{heading().month}</span>
 								</div>
 							</div>
-							<p class="minutes__opening">
-								<Runs runs={openingRuns(props.doc)} />
-							</p>
-							<div class="minutes__committee">
-								<For each={committeeLines(props.doc.committee)}>
-									{(line) => (
-										<div>
-											<Runs runs={line} />
+							<Show
+								when={placement()}
+								fallback={
+									<>
+										<p class="minutes__opening">
+											<Runs runs={openingRuns(props.doc)} />
+										</p>
+										<div class="minutes__committee">
+											<For each={committeeLines(props.doc.committee)}>
+												{(line) => (
+													<div>
+														<Runs runs={line} />
+													</div>
+												)}
+											</For>
 										</div>
-									)}
-								</For>
-							</div>
-							<p class="minutes__representative">
-								<Runs runs={representativeRuns(props.doc.representative)} />
-							</p>
-							<p class="minutes__legal">
-								<Runs runs={legalRuns(props.doc.department)} />
-							</p>
+										<p class="minutes__representative">
+											<Runs runs={representativeRuns(props.doc.representative)} />
+										</p>
+										<p class="minutes__legal">
+											<Runs runs={legalRuns(props.doc.department)} />
+										</p>
+									</>
+								}>
+								<p class="minutes__opening">
+									<Runs runs={placementOpeningRuns(props.doc)} />
+								</p>
+								<p class="minutes__section">{placementSectionLine(props.doc)}</p>
+								<div class="minutes__committee placement">
+									<For each={placementCommitteeLines(props.doc.committee)}>
+										{(line) => (
+											<div>
+												<Runs runs={line} />
+											</div>
+										)}
+									</For>
+								</div>
+								<p class="minutes__verdict">{placementVerdict(props.doc.department)}</p>
+							</Show>
 						</Show>
 
 						<Show when={rows().length > 0}>
 							<Table rows={rows()} continued={k > 0} />
 						</Show>
 						<Show when={k === pages().length - 1}>
-							<div class="minutes__signatures" data-tail>
-								<div class="side">
-									<div>{MINUTES_SIGNATURES.president}</div>
-									<div class="space" />
-									<div>
-										<b>{orBlank(president()?.name ?? "")}</b>
-									</div>
-									<div class="gap" />
-									<div>{MINUTES_SIGNATURES.representative[props.doc.representative.gender]}</div>
-									<div class="space" />
-									<div>{orBlank(props.doc.representative.name)}</div>
-								</div>
-								<div class="side">
-									<div class="members-title">{MINUTES_SIGNATURES.members}</div>
-									<For each={members()}>
-										{(member, i) => (
-											<div class="member">
-												<span>
-													{i() + 1}. {orBlank(member.name)}
-												</span>
-												<span class="line" />
+							<Show
+								when={placement()}
+								fallback={
+									<div class="minutes__signatures" data-tail>
+										<div class="side">
+											<div>{MINUTES_SIGNATURES.president}</div>
+											<div class="space" />
+											<div>
+												<b>{orBlank(president()?.name ?? "")}</b>
 											</div>
-										)}
-									</For>
+											<div class="gap" />
+											<div>{MINUTES_SIGNATURES.representative[props.doc.representative.gender]}</div>
+											<div class="space" />
+											<div>{orBlank(props.doc.representative.name)}</div>
+										</div>
+										<div class="side">
+											<div class="members-title">{MINUTES_SIGNATURES.members}</div>
+											<For each={members()}>
+												{(member, i) => (
+													<div class="member">
+														<span>
+															{i() + 1}. {orBlank(member.name)}
+														</span>
+														<span class="line" />
+													</div>
+												)}
+											</For>
+										</div>
+									</div>
+								}>
+								{/* The κατατακτήριες: a line to sign above each bold name; the president and the representative left, the members right. */}
+								<div class="minutes__signatures placement" data-tail>
+									<div class="side">
+										<div class="signer">
+											<div>{PLACEMENT_SIGNATURES.president}</div>
+											<div class="line" />
+											<b>{orBlank(president()?.name ?? "")}</b>
+										</div>
+										<div class="signer">
+											<div>{PLACEMENT_SIGNATURES.representative[props.doc.representative.gender]}</div>
+											<div class="line" />
+											<b>{orBlank(props.doc.representative.name)}</b>
+										</div>
+									</div>
+									<div class="side members">
+										<div class="members-title">{PLACEMENT_SIGNATURES.members}</div>
+										<For each={members()}>
+											{(member, i) => (
+												<div class="signer">
+													<div class="line" />
+													<b>
+														{i() + 1}. {orBlank(member.name)}
+													</b>
+												</div>
+											)}
+										</For>
+									</div>
 								</div>
-							</div>
+							</Show>
 						</Show>
 					</DocumentPaper>
 				</Page>

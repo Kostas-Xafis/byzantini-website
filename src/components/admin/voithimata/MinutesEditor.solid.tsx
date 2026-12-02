@@ -12,6 +12,9 @@ import {
 	entryKey,
 	entryName,
 	memberRole,
+	placementMemberRole,
+	sectionLetter,
+	signedName,
 	sortEntries,
 	type CommitteeMember,
 	type MinutesCandidate,
@@ -20,7 +23,7 @@ import {
 } from "@lib/documents/minutes";
 import type { APIResponse } from "@routes/index.client";
 import { parseDayMonthYear } from "@utilities/forms";
-import { For, Index, Show, createSignal, type JSX } from "solid-js";
+import { For, Index, Show, createEffect, createSignal, on, type JSX } from "solid-js";
 import { hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import MinutesPaper from "./MinutesPaper.solid";
@@ -140,14 +143,44 @@ function EditorBody(props: {
 			d().entries.map((e, j) => (j === i ? { ...e, ...patch } : e)),
 		);
 
+	/** The κατατακτήριες differ in a few fields (minutes.ts): names «Όνομα Επώνυμο», roles without «ως μέλος», ΕΤΟΣ ΚΑΤΑΤΑΞΗΣ. */
+	const placement = () => props.initial.kind === "placement";
+	/**
+	 * The committee letter follows the group and the exam day (`sectionLetter`) until the secretariat types one: a new
+	 * date or school text then picks the letter of that day's group, or the next free one.
+	 */
+	const autoSection = () =>
+		sectionLetter(
+			props.data.minutes.filter((m) => m.id !== props.id),
+			d().department_title,
+			d().exam_date,
+		);
+	const [sectionTyped, setSectionTyped] = createSignal(props.initial.section !== autoSection());
+	createEffect(
+		on(
+			() => [d().exam_date, d().department_title],
+			() => {
+				if (!placement() || sectionTyped()) return;
+				const letter = autoSection();
+				if (letter !== d().section) set("section", letter);
+			},
+			{ defer: true },
+		),
+	);
+	const defaultRole = (gender: "M" | "F") =>
+		placement() ? placementMemberRole(d().department, gender, props.departmentLabel) : memberRole(d().department_title.trim(), gender);
+	const nameHint = () => (placement() ? "Όνομα Επώνυμο" : "Επώνυμο Όνομα");
+	const rowName = (e: Pick<MinutesEntry, "first_name" | "last_name">) =>
+		placement() ? `${e.last_name} ${e.first_name}`.trim() : entryName(e, d().name_order);
+
 	const teacherById = (id: number) => props.data.teachers.find((t) => t.id === id);
 	const pickTeacher = (i: number, teacher: Teacher | undefined) => {
 		if (!teacher) return setMember(i, { teacher_id: null });
 		setMember(i, {
 			teacher_id: teacher.id,
-			name: committeeName(teacher.fullname),
+			name: placement() ? signedName(teacher.fullname) : committeeName(teacher.fullname),
 			name_acc: "",
-			role: i === 0 ? PRESIDENT_ROLE : memberRole(d().department_title.trim(), teacher.gender),
+			role: i === 0 ? PRESIDENT_ROLE : defaultRole(teacher.gender),
 		});
 	};
 
@@ -158,6 +191,8 @@ function EditorBody(props: {
 		const here = new Set(d().entries.map(entryKey));
 		return props.data.candidates.filter((c) => c.department === d().department && !here.has(entryKey(c)));
 	};
+	/** «Όλοι οι ελεύθεροι»: the marked ones in no other Πρακτικό (an unmarked placement is added one by one, after a check). */
+	const free = () => available().filter((c) => c.flagged && !takenBy(c));
 	const addCandidates = (candidates: MinutesCandidate[]) => set("entries", [...d().entries, ...candidates.map(candidateEntry)]);
 
 	const formatDay = (iso: string) => (iso ? iso.split("-").reverse().join("/") : "");
@@ -189,7 +224,7 @@ function EditorBody(props: {
 						{props.id === null ? "Νέο πρακτικό" : "Πρακτικό"}: {props.departmentLabel}
 					</h2>
 					<p class={hintClass}>
-						Απολυτήριες εξετάσεις {d().school_year}
+						{placement() ? "Κατατακτήριες" : "Απολυτήριες"} εξετάσεις {d().school_year}
 						{d().exam_date ? `, ${formatDay(d().exam_date)}` : ""}
 					</p>
 				</div>
@@ -242,17 +277,35 @@ function EditorBody(props: {
 								/>
 							</label>
 							<label class={labelClass}>
-								Τμήμα στο κείμενο (γενική πτώση)
+								{placement() ? "Σχολή και τμήμα στο κείμενο" : "Τμήμα στο κείμενο (γενική πτώση)"}
 								<input class={field} value={d().department_title} onInput={(e) => set("department_title", e.currentTarget.value)} />
 							</label>
+							<Show when={placement()}>
+								<label class={labelClass}>
+									Γράμμα ενότητας («Α.» πριν από την επιτροπή, κοινό για όργανα της ίδιας ομάδας)
+									<input
+										class={field}
+										maxLength={4}
+										value={d().section}
+										onInput={(e) => {
+											setSectionTyped(true);
+											set("section", e.currentTarget.value.trim());
+										}}
+									/>
+								</label>
+								<label class={labelClass}>
+									Στήλη «ΟΡΓΑΝΟ» του πίνακα (κενό: χωρίς στήλη)
+									<input class={field} value={d().instrument} onInput={(e) => set("instrument", e.currentTarget.value)} />
+								</label>
+							</Show>
 						</div>
 					</fieldset>
 
 					<fieldset class="grid gap-3">
 						<legend class={legendClass}>Επιτροπή</legend>
 						<p class={hintClass}>
-							Το όνομα γράφεται «Επώνυμο Όνομα» στην ονομαστική (για τις υπογραφές). Η αιτιατική της λίστας («Αλεβιζάκη Σωτήριο») συμπληρώνεται
-							μόνη της: διορθώστε τη όπου χρειάζεται.
+							Το όνομα γράφεται «{nameHint()}» στην ονομαστική (για τις υπογραφές). Η αιτιατική της λίστας (
+							{placement() ? "«π. Σωτήριο Αλεβιζάκη»" : "«Αλεβιζάκη Σωτήριο»"}) συμπληρώνεται μόνη της: διορθώστε τη όπου χρειάζεται.
 						</p>
 						<Index each={d().committee}>
 							{(member, i) => (
@@ -315,7 +368,7 @@ function EditorBody(props: {
 											Ονοματεπώνυμο (ονομαστική)
 											<input
 												class={field}
-												placeholder="Επώνυμο Όνομα"
+												placeholder={nameHint()}
 												value={member().name}
 												onInput={(e) => setMember(i, { name: e.currentTarget.value })}
 											/>
@@ -324,7 +377,7 @@ function EditorBody(props: {
 											Στην αιτιατική
 											<input
 												class={field}
-												placeholder={accusativeName(member().name) || "Επώνυμο Όνομα"}
+												placeholder={accusativeName(member().name) || nameHint()}
 												value={member().name_acc}
 												onInput={(e) => setMember(i, { name_acc: e.currentTarget.value })}
 											/>
@@ -341,12 +394,7 @@ function EditorBody(props: {
 							type="button"
 							class={secondaryButtonClass}
 							disabled={d().committee.length >= 15}
-							onClick={() =>
-								set("committee", [
-									...d().committee,
-									{ teacher_id: null, name: "", name_acc: "", role: memberRole(d().department_title.trim(), "M") },
-								])
-							}>
+							onClick={() => set("committee", [...d().committee, { teacher_id: null, name: "", name_acc: "", role: defaultRole("M") }])}>
 							<Icon name="plus" />
 							Μέλος επιτροπής
 						</button>
@@ -356,7 +404,7 @@ function EditorBody(props: {
 						<legend class={legendClass}>Εκπρόσωπος του ΥΠ.ΠΟ.</legend>
 						<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
 							<label class={labelClass}>
-								Ονοματεπώνυμο (Επώνυμο Όνομα)
+								Ονοματεπώνυμο ({nameHint()})
 								<input
 									class={field}
 									value={d().representative.name}
@@ -379,7 +427,11 @@ function EditorBody(props: {
 					<fieldset class="grid gap-3">
 						<legend class={legendClass}>Υποψήφιοι ({d().entries.length})</legend>
 						<div class="flex flex-wrap items-center gap-3">
-							<div class="flex rounded-lg border border-line p-0.5 text-sm" role="radiogroup" aria-label="Σειρά ονόματος">
+							<div
+								class="flex rounded-lg border border-line p-0.5 text-sm"
+								classList={{ hidden: placement() }}
+								role="radiogroup"
+								aria-label="Σειρά ονόματος">
 								<For each={NAME_ORDERS}>
 									{(order) => (
 										<button
@@ -403,7 +455,7 @@ function EditorBody(props: {
 								disabled={d().entries.length < 2}
 								onClick={() => set("entries", sortEntries(d().entries))}>
 								<Icon name="sort-numeric" />
-								Ταξινόμηση (πτυχία, διπλώματα, αλφαβητικά)
+								{placement() ? "Ταξινόμηση (αλφαβητικά)" : "Ταξινόμηση (πτυχία, διπλώματα, αλφαβητικά)"}
 							</button>
 						</div>
 
@@ -414,7 +466,7 @@ function EditorBody(props: {
 										<li class="grid gap-2 rounded-xl border border-line p-3">
 											<div class="flex flex-wrap items-center gap-2">
 												<strong class="mr-auto text-sm">
-													{i + 1}. {entryName(entry(), d().name_order) || "(χωρίς όνομα)"} · {entry().title}
+													{i + 1}. {rowName(entry()) || "(χωρίς όνομα)"} · {entry().title || "-"}
 												</strong>
 												<button
 													type="button"
@@ -437,7 +489,7 @@ function EditorBody(props: {
 												<button
 													type="button"
 													class={iconButton}
-													aria-label={`Αφαίρεση: ${entryName(entry(), d().name_order)}`}
+													aria-label={`Αφαίρεση: ${rowName(entry())}`}
 													title="Αφαίρεση από το πρακτικό"
 													onClick={() =>
 														set(
@@ -470,13 +522,25 @@ function EditorBody(props: {
 													value={entry().father}
 													onInput={(e) => setEntry(i, { father: e.currentTarget.value })}
 												/>
-												<input
-													class={field}
-													aria-label="Βαθμός"
-													placeholder="Βαθμός (κενό)"
-													value={entry().grade}
-													onInput={(e) => setEntry(i, { grade: e.currentTarget.value })}
-												/>
+												<Show
+													when={placement()}
+													fallback={
+														<input
+															class={field}
+															aria-label="Βαθμός"
+															placeholder="Βαθμός (κενό)"
+															value={entry().grade}
+															onInput={(e) => setEntry(i, { grade: e.currentTarget.value })}
+														/>
+													}>
+													<input
+														class={field}
+														aria-label="Έτος κατάταξης"
+														placeholder="Έτος κατάταξης"
+														value={entry().title}
+														onInput={(e) => setEntry(i, { title: e.currentTarget.value })}
+													/>
+												</Show>
 											</div>
 										</li>
 									)}
@@ -486,28 +550,39 @@ function EditorBody(props: {
 
 						<div class="grid gap-2 rounded-xl bg-surface-muted p-3">
 							<div class="flex flex-wrap items-center gap-2">
-								<strong class="mr-auto text-sm">Επιλεγμένοι στα «Δελτία Υποψηφίων» που δεν είναι στο πρακτικό</strong>
+								<strong class="mr-auto text-sm">
+									{placement()
+										? "Κατατάχθηκαν στο τμήμα και δεν είναι στο πρακτικό"
+										: "Επιλεγμένοι στα «Δελτία Υποψηφίων» που δεν είναι στο πρακτικό"}
+								</strong>
 								<button
 									type="button"
 									class={secondaryButtonClass}
-									disabled={available().filter((c) => !takenBy(c)).length === 0}
-									onClick={() => addCandidates(sortEntries(available().filter((c) => !takenBy(c))))}>
+									disabled={free().length === 0}
+									onClick={() => addCandidates(sortEntries(free()))}>
 									<Icon name="plus" />
 									Όλοι οι ελεύθεροι
 								</button>
 							</div>
 							<Show
 								when={available().length > 0}
-								fallback={<p class={hintClass}>Όλοι οι επιλεγμένοι υποψήφιοι του τμήματος είναι στο πρακτικό.</p>}>
+								fallback={
+									<p class={hintClass}>
+										{placement()
+											? "Όλοι όσοι κατατάχθηκαν στο τμήμα είναι στο πρακτικό."
+											: "Όλοι οι επιλεγμένοι υποψήφιοι του τμήματος είναι στο πρακτικό."}
+									</p>
+								}>
 								<ul class="grid divide-y divide-line">
 									<For each={sortEntries(available())}>
 										{(c) => (
 											<li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
 												<span class="min-w-0 flex-1">
-													<span class="font-semibold">{entryName(c, d().name_order)}</span>
+													<span class="font-semibold">{rowName(c)}</span>
 													<span class={hintClass}>
 														{" "}
 														· {c.title}
+														{c.flagged ? "" : " · χωρίς σήμανση «Κατάταξη» στο Μαθητολόγιο: ελέγξτε το"}
 														<Show when={takenBy(c)}>
 															{(other) => (
 																<>

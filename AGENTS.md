@@ -547,9 +547,19 @@ The person data that used to live on `registrations` is split into two tables
   - Printing: `/admin/voithimata/praktiko?id=…`. `MinutesPaper` splits rows across A4 pages by measuring
     (`rowsThatFit`): letterhead on page 1 only, page number from page 2, table header on every page, the last 2 rows go
     with the signatures. `DocumentPaper` has optional `letterhead` / `pageNumber` / `fit` props for multi-page documents.
-- **«Πρακτικό κατατακτηρίων»** (`kind = 'placement'` in `exam_minutes`): storage and routes are ready (candidates are the
-  year's enrollments with `evaluation = 1` and a class); the tab waits for the principal's sample.
-- Release: apply migration 0018 remotely before deploying the site.
+- **«Πρακτικό κατατακτηρίων εξετάσεων»** (tab `praktiko-katataktirion`, same model, routes, editor and print page as the
+  απολυτήριες, `kind = 'placement'`; migration 0019 adds `exam_minutes.section` and `instrument`; one `MinutesTab` serves
+  both kinds): one Πρακτικό per department examined: «Σχολή Βυζαντινής Μουσικής», «… – Τμήμα Τραγουδιού», or an
+  instrument «… – Τμήμα Οργάνων πανελληνίου και ευρύτερου ανατολικού ρεπερτορίου (Χορδόφωνα: Βιολί)» (`placementSchool`).
+  Πρακτικά of one exam day and group share the committee letter (`section`, «Γ.») and print together
+  (`/admin/voithimata/praktiko?id=15,16`). Candidates follow the certificates' rule (`pupilPlacements`): pupils marked
+  «Κατάταξη» are listed, first enrollments above the starting class without the mark are only offered. ΕΤΟΣ ΚΑΤΑΤΑΞΗΣ
+  comes from the placed class (`placedClassLabel`); the day and decision default to the year's `placement_date:` /
+  `decision:`. The table: α.α. / ΕΠΙΘΕΤΟ / ΟΝΟΜΑ / ΠΑΤΡΩΝΥΜΟ / (ΟΡΓΑΝΟ, instruments only) / ΕΤΟΣ ΚΑΤΑΤΑΞΗΣ; the committee
+  is written «π. Όνομα Επώνυμο» (accusative guessed), the ministry's representative appears only at the signatures, and
+  the pages carry no page numbers (as the samples).
+- Release: apply migrations 0018 and 0019 remotely BEFORE deploying the site (the minutes routes read their columns;
+  without them every `ExamMinutes.*` route answers 500).
 
 ## Admin authentication (sign-in, sessions, providers)
 

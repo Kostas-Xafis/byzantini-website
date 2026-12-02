@@ -23,8 +23,23 @@ import {
 	rowsThatFit,
 	sortEntries,
 	toMonotonic,
+	headingYear,
+	instrumentColumn,
+	placedClassLabel,
+	placementCommitteeLines,
+	placementGroupHeading,
+	placementHeading,
+	placementMemberRole,
+	placementOpeningRuns,
+	placementSchool,
+	placementSectionLine,
+	placementVerdict,
+	sectionLetter,
+	signedName,
 	type MinutesCandidate,
 } from "@lib/documents/minutes";
+import { z_MinutesSave } from "@lib/api/schemas";
+import { DEPARTMENT_GENITIVE } from "@lib/examSheets/text";
 import { describe, expect, test } from "bun:test";
 
 describe("names", () => {
@@ -147,6 +162,7 @@ describe("a new Πρακτικό", () => {
 		last_name,
 		father: "Πατέρας",
 		title: exam === "ptyxio" ? "ΠΤΥΧΙΟ" : "ΔΙΠΛΩΜΑ",
+		flagged: true,
 	});
 	const candidates = [
 		candidate(1, "byz", "diploma", "Αλφάκης"),
@@ -217,4 +233,159 @@ describe("pages", () => {
 		]);
 		expect(pageRows(rows, [0, 6])).toEqual([[1, 2, 3, 4, 5, 6], []]);
 	});
+});
+
+describe("«Πρακτικό κατατακτηρίων εξετάσεων»", () => {
+	const VIOLI = "Σχολή Παραδοσιακής Μουσικής – Τμήμα Οργάνων πανελληνίου και ευρύτερου ανατολικού ρεπερτορίου (Χορδόφωνα: Βιολί)";
+
+	test("the school examined for, per department", () => {
+		expect(placementSchool("byz")).toBe("Σχολή Βυζαντινής Μουσικής");
+		expect(placementSchool("par-44", "Παραδοσιακό Τραγούδι")).toBe("Σχολή Παραδοσιακής Μουσικής – Τμήμα Τραγουδιού");
+		expect(placementSchool("par-12", "Βιολί")).toBe(VIOLI);
+		expect(placementSchool("par-5", "Πανδουρίδα - Ταμπουράς")).toContain("(Χορδόφωνα: Ταμπουράς)");
+		expect(placementSchool("par-14", "Κλαρίνο")).toContain("(Αερόφωνα: Κλαρίνο)");
+		expect(placementSchool("par-20", "Παραδοσιακά μεμβρανόφωνα κρουστά")).toContain("(Μεμβρανόφωνα: Κρουστά)");
+		expect(instrumentColumn("byz")).toBe("");
+		expect(instrumentColumn("par-44", "Παραδοσιακό Τραγούδι")).toBe("");
+		expect(instrumentColumn("par-1", "Ούτι")).toBe("Ούτι");
+	});
+
+	test("the heading: the group in capitals, the year of the exam day", () => {
+		expect(placementGroupHeading("Σχολή Βυζαντινής Μουσικής")).toBe("ΒΥΖΑΝΤΙΝΗΣ ΜΟΥΣΙΚΗΣ");
+		expect(placementGroupHeading("Σχολή Παραδοσιακής Μουσικής – Τμήμα Τραγουδιού")).toBe("ΠΑΡΑΔΟΣΙΑΚΗΣ ΜΟΥΣΙΚΗΣ – ΤΜΗΜΑ ΤΡΑΓΟΥΔΙΟΥ");
+		expect(placementGroupHeading(VIOLI)).toBe("ΠΑΡΑΔΟΣΙΑΚΗΣ ΜΟΥΣΙΚΗΣ – ΤΜΗΜΑ ΟΡΓΑΝΩΝ ΠΑΝΕΛΛΗΝΙΟΥ ΚΑΙ ΕΥΡΥΤΕΡΟΥ ΑΝΑΤΟΛΙΚΟΥ ΡΕΠΕΡΤΟΡΙΟΥ");
+		const heading = placementHeading({ department_title: VIOLI, school_year: "2026-2027", exam_date: "2026-10-16" });
+		expect(heading.lines[0]).toBe("ΠΡΑΚΤΙΚΟ ΚΑΤΑΤΑΚΤΗΡΙΩΝ ΕΞΕΤΑΣΕΩΝ");
+		expect([heading.schoolYear, heading.month]).toEqual(["ΣΧΟΛΙΚΟΥ ΕΤΟΥΣ: 2026", "ΜΗΝΟΣ: ΟΚΤΩΒΡΙΟΥ"]);
+		// Without a date: October of the school year's first year; the June exams, its second.
+		expect(headingYear("2026-2027", "", "placement")).toBe("2026");
+		expect(headingYear("2025-2026")).toBe("2026");
+		expect(headingYear("2025-2026", "2026-06-18")).toBe("2026");
+	});
+
+	test("the opening paragraph, the committee block and the verdict", () => {
+		const opening = plainText(
+			placementOpeningRuns({ department_title: "Σχολή Βυζαντινής Μουσικής", exam_date: "2026-10-15", exam_time: "16:00", decision: "100/07.10.2026" }),
+		);
+		expect(opening).toBe(
+			"Στην Μεταμόρφωση σήμερα 15η Οκτωβρίου 2026 και ώρα 16:00 στην αίθουσα της “Σχολής Βυζαντινής και Παραδοσιακής Μουσικής του Ιερού Ναού Μεταμορφώσεως του Σωτήρος” Δήμου Μεταμορφώσεως Αττικής που βρίσκεται επί των οδών Χλόης 28 και Οδυσσέως, συγκεντρώθηκε η Επιτροπή των Κατατακτηρίων Εξετάσεων για την Σχολή Βυζαντινής Μουσικής που ορίστηκε με την υπ’ αριθμ. πρωτ. 100/07.10.2026 απόφαση του Υπουργείου Πολιτισμού από τους:",
+		);
+		expect(placementSectionLine({ section: "Α", department_title: "Σχολή Βυζαντινής Μουσικής" })).toBe("Α. Σχολή Βυζαντινής Μουσικής");
+		expect(placementSectionLine({ section: "Γ", department_title: VIOLI })).toBe(`Γ. ${VIOLI}.`);
+		expect(placementSectionLine({ section: "", department_title: "Σχολή Βυζαντινής Μουσικής" })).toBe("Σχολή Βυζαντινής Μουσικής");
+		const lines = placementCommitteeLines([
+			{ teacher_id: 1, name: "π. Ανδρέας Μιχαηλίδης", name_acc: "", role: "Διευθυντή της Σχολής, ως Πρόεδρο" },
+			{ teacher_id: null, name: "Ευτυχία Λαμπράκη", name_acc: "", role: "Καθηγήτρια Παραδοσιακού Βιολιού," },
+			{ teacher_id: null, name: "Ορέστης Βλαχάκης", name_acc: "", role: "Καθηγητή Σύνθεσης" },
+		]).map(plainText);
+		expect(lines).toEqual([
+			"α) π. Ανδρέα Μιχαηλίδη, Διευθυντή της Σχολής, ως Πρόεδρο,",
+			"β) Ευτυχία Λαμπράκη, Καθηγήτρια Παραδοσιακού Βιολιού,",
+			"γ) Ορέστη Βλαχάκη, Καθηγητή Σύνθεσης.",
+		]);
+		expect(placementVerdict("byz")).toContain("στο Πρακτικό και Θεωρητικό μέρος της Βυζαντινής Μουσικής έκρινε");
+		expect(placementVerdict("par-12")).toBe("Η ανωτέρω επιτροπή, αφού εξέτασε τους υποψηφίους σπουδαστές έκρινε την κατάταξή τους ως ακολούθως:");
+	});
+
+	test("names, roles, classes and the committee letter", () => {
+		expect(signedName("π.  Ανδρέας   Μιχαηλίδης")).toBe("π. Ανδρέας Μιχαηλίδης");
+		expect(placementMemberRole("byz", "M")).toBe("Καθηγητή Βυζαντινής Μουσικής");
+		expect(placementMemberRole("par-12", "F", "Βιολί")).toBe("Καθηγήτρια Παραδοσιακού Βιολιού");
+		// As the October 2026 files write the roles.
+		expect(placementMemberRole("par-44", "M", "Παραδοσιακό Τραγούδι")).toBe("Καθηγητή Παραδοσιακού Τραγουδιού");
+		expect(placementMemberRole("par-1", "M", "Ούτι")).toBe("Καθηγητή Ουτίου");
+		expect(placementMemberRole("par-5", "M", "Πανδουρίδα - Ταμπουράς")).toBe("Καθηγητή Ταμπουρά");
+		expect(placementMemberRole("par-6", "M", "Μαντολίνο")).toBe("Καθηγητή Μαντολίνου");
+		expect(placedClassLabel(0, "Ε' Έτος")).toBe("Ε έτος");
+		expect(placedClassLabel(0, "Α' Έτος Διπλώματος")).toBe("Α έτος Διπλώματος");
+		expect(placedClassLabel(1, "Α' Ανωτέρα")).toBe("Α΄ Ανωτέρα");
+		const others = [
+			{ section: "Α", department_title: "Σχολή Βυζαντινής Μουσικής", exam_date: "2026-10-15" },
+			{ section: "Β", department_title: "Σχολή Παραδοσιακής Μουσικής – Τμήμα Τραγουδιού", exam_date: "2026-10-15" },
+			{ section: "Γ", department_title: VIOLI, exam_date: "2026-10-16" },
+		];
+		expect(sectionLetter([], "Σχολή Βυζαντινής Μουσικής", "2026-10-15")).toBe("Α");
+		// Ούτι on Βιολί's day joins its «Γ»; Ταμπουράς, same group on another day, takes the next free letter.
+		expect(sectionLetter(others, VIOLI.replace("Βιολί", "Ούτι"), "2026-10-16")).toBe("Γ");
+		expect(sectionLetter(others, VIOLI.replace("Βιολί", "Ταμπουράς"), "2026-10-15")).toBe("Δ");
+		expect(sectionLetter(others, VIOLI.replace("Βιολί", "Ταμπουράς"), "")).toBe("Δ");
+	});
+
+	test("a new Πρακτικό: the marked placements of the department, the year's day and decision", () => {
+		const placed = (pupil_id: number, last_name: string, flagged: boolean, department = "par-12"): MinutesCandidate => ({
+			pupil_id,
+			department,
+			exam: "",
+			first_name: "Όνομα",
+			last_name,
+			father: "Πατέρας",
+			title: "Α΄ Ανωτέρα",
+			flagged,
+		});
+		const doc = newMinutes({
+			kind: "placement",
+			schoolYear: "2026-2027",
+			department: "par-12",
+			instrumentName: "Βιολί",
+			director: { id: 7, fullname: "π. Ανδρέας Μιχαηλίδης" },
+			examDate: "2026-10-16",
+			decision: "100/07.10.2026",
+			previous: { decision: "999/01.06.2026", exam_time: "18:00", representative: { name: "Μαρία Ζαχαρίου", gender: "F" } },
+			others: [{ section: "Α", department_title: "Σχολή Βυζαντινής Μουσικής", exam_date: "2026-10-15" }],
+			candidates: [placed(1, "Ζητάκης", true), placed(2, "Αλφάκης", true), placed(3, "Βητάκης", false), placed(4, "Γαμμάκης", true, "byz")],
+		});
+		expect(doc.committee[0]).toEqual({ teacher_id: 7, name: "π. Ανδρέας Μιχαηλίδης", name_acc: "", role: "Διευθυντή της Σχολής, ως Πρόεδρο" });
+		expect(doc.entries.map((e) => e.pupil_id)).toEqual([2, 1]);
+		expect(doc.entries[0]).toMatchObject({ title: "Α΄ Ανωτέρα", exam: "", grade: "" });
+		expect([doc.exam_date, doc.decision, doc.exam_time]).toEqual(["2026-10-16", "100/07.10.2026", "18:00"]);
+		expect([doc.department_title, doc.section, doc.instrument]).toEqual([VIOLI, "Β", "Βιολί"]);
+	});
+});
+
+describe("every department's default Πρακτικό can be saved", () => {
+	/** The register's traditional instruments (instruments.id → name), plus a long made-up one. */
+	const INSTRUMENTS: Record<number, string> = {
+		1: "Ούτι",
+		2: "Λαούτο",
+		3: "Πολίτικο Λαούτο",
+		4: "Πανδουρίδα - Ταμπούρ",
+		5: "Πανδουρίδα - Ταμπουράς",
+		6: "Μαντολίνο",
+		7: "Σαντούρι",
+		8: "Τσίμπαλο",
+		9: "Κανονάκι",
+		10: "Πολίτικη Λύρα",
+		11: "Βιολοντσέλο",
+		12: "Βιολί",
+		13: "Νέι",
+		14: "Κλαρίνο",
+		15: "Φλογέρα - Σουραύλι",
+		16: "Σύριγγα Πανός (μουσκάλι)",
+		17: "Τρομπέτα",
+		18: "Σαξόφωνο",
+		19: "Τρομπόνι",
+		20: "Παραδοσιακά μεμβρανόφωνα κρουστά",
+		21: "Κρητική λύρα",
+		22: "Ποντιακή λύρα",
+		23: "Λύρα Ανατολικού Αιγαίου",
+		24: "Λύρα Θράκης και Μακεδονίας",
+		26: "Ζουρνάς",
+		27: "Μπουζούκι",
+		28: "Λαϊκή κιθάρα",
+		44: "Παραδοσιακό Τραγούδι",
+		49: "Ακκορντεόν",
+		50: "Άσκαυλος",
+		999: "Ένα πολύ μεγάλο όνομα οργάνου που δεν υπάρχει στο Μητρώο",
+	};
+	const departments = ["byz", ...new Set([...Object.keys(INSTRUMENTS), ...Object.keys(DEPARTMENT_GENITIVE)].map((id) => `par-${id}`))];
+
+	for (const kind of ["final", "placement"] as const)
+		test(kind, () => {
+			for (const department of departments) {
+				const name = INSTRUMENTS[Number(department.slice(4))] ?? "";
+				const doc = newMinutes({ kind, schoolYear: "2026-2027", department, instrumentName: name, candidates: [] });
+				const parsed = z_MinutesSave.safeParse({ id: null, ...doc });
+				expect(parsed.success ? "" : `${department}: ${JSON.stringify(parsed.error.issues)}`).toBe("");
+			}
+		});
 });

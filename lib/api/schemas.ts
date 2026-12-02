@@ -774,7 +774,7 @@ export const z_MinutesSave = z.object({
 		.regex(/^\d{4}-\d{4}$/, "Μη έγκυρο σχολικό έτος")
 		.refine((y) => Number(y.slice(5)) === Number(y.slice(0, 4)) + 1, "Μη έγκυρο σχολικό έτος"),
 	department: z.string().regex(/^(byz|par-\d+)$/, "Μη έγκυρο τμήμα"),
-	department_title: minutesText(120),
+	department_title: minutesText(240),
 	exam_date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Μη έγκυρη ημερομηνία")]),
 	exam_time: z.union([z.literal(""), z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/, "Μη έγκυρη ώρα (π.χ. 18:00)")]),
 	decision: minutesText(80),
@@ -782,6 +782,10 @@ export const z_MinutesSave = z.object({
 	committee: z.array(z_MinutesMember).min(1, "Η επιτροπή χρειάζεται τουλάχιστον τον Πρόεδρο").max(15, "Έως 15 μέλη επιτροπής"),
 	representative: z.object({ name: minutesText(120), gender: z_Gender }),
 	entries: z.array(z_MinutesEntry).max(200, "Έως 200 υποψήφιοι"),
+	/** Placement: the committee block's letter («Α»), '' = none. */
+	section: minutesText(4),
+	/** Placement: the ΟΡΓΑΝΟ column («Βιολί»), '' = no such column. */
+	instrument: minutesText(60),
 });
 
 export const z_Minutes = z_MinutesSave.extend({
@@ -798,6 +802,8 @@ export const z_MinutesCandidate = z.object({
 	last_name: z.string(),
 	father: z.string(),
 	title: z.string(),
+	/** Placement: marked «Κατάταξη» in the register (false: a first enrollment above the starting class, offered only). */
+	flagged: z.boolean(),
 });
 
 export const z_MinutesList = z.object({
@@ -809,4 +815,7 @@ export const z_MinutesList = z.object({
 	teachers: z.array(z.object({ id: z.number().int(), fullname: z.string(), gender: z_Gender, former: z.boolean() })),
 	/** The principal («Δελτία Υποψηφίων» → «Διευθυντής και αποφάσεις»), who presides. */
 	director_id: z.number().int().nullable(),
+	/** Placement: the year's exam day (yyyy-mm-dd) and ministry decision, as stored for the certificates; '' otherwise. */
+	exam_date: z.string(),
+	decision: z.string(),
 });

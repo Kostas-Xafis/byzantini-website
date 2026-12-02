@@ -13,6 +13,17 @@ import {
 	REPRESENTATIVE_LINE,
 	TEACHER_ACCUSATIVE,
 	TRADITIONAL_PREFIX,
+	DRUM_INSTRUMENTS,
+	INSTRUMENT_FAMILIES,
+	INSTRUMENT_SHORT_NAMES,
+	PLACEMENT_HEADING,
+	PLACEMENT_OPENING,
+	PLACEMENT_ROLE_SUBJECTS,
+	PLACEMENT_SCHOOLS,
+	PLACEMENT_VERDICT,
+	SECTION_LETTERS,
+	SINGING_INSTRUMENT,
+	WIND_INSTRUMENTS,
 } from "./minutesText";
 
 /**
@@ -22,12 +33,14 @@ import {
  * - `final`: «Πρακτικό απολυτηρίων εξετάσεων», one per exam day and department (Βυζαντινή, or one traditional
  *   instrument): the committee, the ministry's representative and the candidates, picked from the ones ticked in
  *   «Δελτία Υποψηφίων» (Πτυχιακές and Διπλωματικές alike: ΤΙΤΛΟΣ ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ).
- * - `placement`: «Πρακτικό κατατακτηρίων εξετάσεων». Same model (candidates: the pupils placed by that year's
- *   κατατακτήριες); its text waits for the principal's sample, so nothing here prints it yet.
+ * - `placement`: «Πρακτικό κατατακτηρίων εξετάσεων», one per department examined (Βυζαντινή, Τραγούδι, or one traditional
+ *   instrument; the instruments of one group examined on the same day share the committee block's letter, «Γ.»): the pupils placed by that
+ *   year's κατατακτήριες, each with the class they were placed in (ΕΤΟΣ ΚΑΤΑΤΑΞΗΣ).
  *
  * Names are stored as typed (the signed minutes must not change with the register). The committee is listed in the
- * accusative at the top («Αλεβιζάκη Σωτήριο») and in the nominative at the signatures («Αλεβιζάκης Σωτήριος»):
- * `accusativeName` guesses the first, the secretariat may correct it (`name_acc`).
+ * accusative at the top and in the nominative at the signatures: the απολυτήριες write «Επώνυμο Όνομα» («Αλεβιζάκη
+ * Σωτήριο»), the κατατακτήριες «Όνομα Επώνυμο» with the title («π. Σωτήριο Αλεβιζάκη»). `accusativeName` guesses the
+ * accusative, the secretariat may correct it (`name_acc`).
  */
 
 export const MINUTES_KINDS = ["final", "placement"] as const;
@@ -40,10 +53,13 @@ export const NAME_ORDER_LABELS: Record<NameOrder, string> = { first_last: "Όν�
 export type Gender = "M" | "F";
 export type EntryExam = "ptyxio" | "diploma" | "";
 
-/** A member of the committee; the first one presides. `name` is «Επώνυμο Όνομα» in the nominative; `name_acc` '' = guessed. */
+/** A member of the committee; the first one presides. `name` is the nominative as signed; `name_acc` '' = guessed. */
 export type CommitteeMember = { teacher_id: number | null; name: string; name_acc: string; role: string };
 export type Representative = { name: string; gender: Gender };
-/** One candidate's row. `exam` says which title (ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ) and so the heading; '' for the κατατακτήριες. */
+/**
+ * One candidate's row. `exam` says which title (ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ) and so the heading; '' for the κατατακτήριες, whose
+ * `title` is the class the pupil was placed in (ΕΤΟΣ ΚΑΤΑΤΑΞΗΣ) and whose `grade` stays ''.
+ */
 export type MinutesEntry = {
 	pupil_id: number | null;
 	exam: EntryExam;
@@ -60,7 +76,10 @@ export type MinutesDoc = {
 	school_year: string;
 	/** 'byz' | 'par-<instrument id>' (lib/examSheets/build.ts `departmentKey`). */
 	department: string;
-	/** The department in the genitive as the text names it («Βυζαντινής Μουσικής», «Παραδοσιακού Κλαρίνου»). */
+	/**
+	 * The department as the text names it: final, in the genitive («Βυζαντινής Μουσικής», «Παραδοσιακού Κλαρίνου»);
+	 * placement, the school examined for («Σχολή Παραδοσιακής Μουσικής – Τμήμα Τραγουδιού»).
+	 */
 	department_title: string;
 	/** yyyy-mm-dd, or '' */
 	exam_date: string;
@@ -72,6 +91,10 @@ export type MinutesDoc = {
 	committee: CommitteeMember[];
 	representative: Representative;
 	entries: MinutesEntry[];
+	/** Placement: the committee block's letter («Α»), '' = none. */
+	section: string;
+	/** Placement: the ΟΡΓΑΝΟ column («Βιολί»), '' = no such column. */
+	instrument: string;
 };
 
 /** A pupil who can be listed: a ticked «Δελτίο Υποψηφίου» (final) or a placed enrollment (placement). */
@@ -84,6 +107,11 @@ export type MinutesCandidate = {
 	father: string;
 	/** ΤΙΤΛΟΣ: ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ, or the class a placed pupil went into. */
 	title: string;
+	/**
+	 * Placement: marked «Κατάταξη» in the register; false = a first enrollment above the starting class without the mark
+	 * (offered, not listed by default). Always true for the απολυτήριες.
+	 */
+	flagged: boolean;
 };
 
 /** A value nobody gave yet: printed as a blank to fill in by hand. */
@@ -164,8 +192,12 @@ export { AS_MEMBER, PRESIDENT_ROLE };
 
 /* ---- Dates ---- */
 
-/** «2025-2026» → «2026»: the year the minutes' heading names (the exams are in June). */
-export const headingYear = (schoolYear: string) => schoolYear.slice(5) || schoolYear;
+/**
+ * The year «ΣΧΟΛΙΚΟΥ ΕΤΟΥΣ:» names: the exam day's year; without a date, the year the exams fall in (the απολυτήριες in
+ * June: «2025-2026» → «2026»; the κατατακτήριες in October: → «2025»).
+ */
+export const headingYear = (schoolYear: string, examDate = "", kind: MinutesKind = "final") =>
+	/^\d{4}-/.test(examDate) ? examDate.slice(0, 4) : kind === "placement" ? schoolYear.slice(0, 4) : schoolYear.slice(5) || schoolYear;
 
 /** Day, month (genitive) and year of an ISO date (yyyy-mm-dd), or null. */
 export function examDateParts(iso: string): { day: number; month: string; year: number } | null {
@@ -198,7 +230,7 @@ export function minutesHeading(doc: Pick<MinutesDoc, "entries" | "department_tit
 	const date = examDateParts(doc.exam_date);
 	return {
 		lines: [minutesTitle(doc.entries), MINUTES_HEADING.exams, capitals(doc.department_title.trim())],
-		schoolYear: `${MINUTES_HEADING.schoolYear} ${headingYear(doc.school_year)}`,
+		schoolYear: `${MINUTES_HEADING.schoolYear} ${headingYear(doc.school_year, doc.exam_date)}`,
 		month: `${MINUTES_HEADING.month} ${date ? capitals(date.month) : BLANK}`,
 	};
 }
@@ -288,6 +320,11 @@ export const entryKey = (e: Pick<MinutesEntry, "pupil_id" | "exam">) => `${e.pup
  * another Πρακτικό of the year is listed (Βυζαντινή has two exam days: the secretariat removes the other day's ones).
  */
 export function newMinutes(input: {
+	/** Placement: the year's exam day and decision (the certificates' `placement_date:` / `decision:` settings). */
+	examDate?: string;
+	decision?: string;
+	/** Placement: the year's other Πρακτικά (their committee letters). */
+	others?: Pick<MinutesDoc, "section" | "department_title" | "exam_date">[];
 	kind: MinutesKind;
 	schoolYear: string;
 	department: string;
@@ -298,32 +335,163 @@ export function newMinutes(input: {
 	/** Rows already in the year's other Πρακτικά (`entryKey`). */
 	taken?: Set<string>;
 }): MinutesDoc {
+	const placement = input.kind === "placement";
 	const president: CommitteeMember = {
 		teacher_id: input.director?.id ?? null,
-		name: input.director ? committeeName(input.director.fullname) : "",
+		name: input.director ? (placement ? signedName(input.director.fullname) : committeeName(input.director.fullname)) : "",
 		name_acc: "",
 		role: PRESIDENT_ROLE,
 	};
 	const entries = sortEntries(
 		input.candidates
-			.filter((c) => c.department === input.department)
+			.filter((c) => c.department === input.department && c.flagged)
 			.map(candidateEntry)
 			.filter((e) => !input.taken?.has(entryKey(e))),
 	);
+	const title = placement ? placementSchool(input.department, input.instrumentName) : departmentTitle(input.department, input.instrumentName);
 	return {
 		kind: input.kind,
 		school_year: input.schoolYear,
 		department: input.department,
-		department_title: departmentTitle(input.department, input.instrumentName),
-		exam_date: "",
+		department_title: title,
+		exam_date: (placement && input.examDate) || "",
 		exam_time: input.previous?.exam_time ?? "",
-		decision: input.previous?.decision ?? "",
-		name_order: defaultNameOrder(input.department),
+		decision: (placement && input.decision) || input.previous?.decision || "",
+		name_order: placement ? "last_first" : defaultNameOrder(input.department),
 		committee: [president],
 		representative: input.previous?.representative ? { ...input.previous.representative } : { name: "", gender: "F" },
 		entries,
+		section: placement ? sectionLetter(input.others ?? [], title, (placement && input.examDate) || "") : "",
+		instrument: placement ? instrumentColumn(input.department, input.instrumentName) : "",
 	};
 }
+
+/* ---- «Πρακτικό κατατακτηρίων εξετάσεων» ---- */
+
+/** A teacher's register name as the κατατακτήριες sign it: «π. Χρίστος Κυριακόπουλος» (spaces tidied). */
+export const signedName = (fullname: string) => fullname.replace(/\s+/g, " ").trim();
+
+/** How the files name an instrument («Πανδουρίδα - Ταμπουράς» → «Ταμπουράς»). */
+export const instrumentShortName = (instrumentId: number, name: string) => INSTRUMENT_SHORT_NAMES[instrumentId] ?? name.trim();
+
+const isSinging = (department: string, instrumentName = "") => instrumentOfDepartment(department) === SINGING_INSTRUMENT || /τραγούδ/i.test(instrumentName);
+
+/**
+ * The school examined for, as the opening and the committee block name it: «Σχολή Βυζαντινής Μουσικής», «Σχολή
+ * Παραδοσιακής Μουσικής – Τμήμα Τραγουδιού», «Σχολή Παραδοσιακής Μουσικής – Τμήμα Οργάνων πανελληνίου και ευρύτερου
+ * ανατολικού ρεπερτορίου (Χορδόφωνα: Βιολί)».
+ */
+export function placementSchool(department: string, instrumentName = ""): string {
+	if (department === "byz") return PLACEMENT_SCHOOLS.byzantine;
+	const school = `${PLACEMENT_SCHOOLS.traditional}${PLACEMENT_SCHOOLS.dash}`;
+	if (isSinging(department, instrumentName)) return `${school}${PLACEMENT_SCHOOLS.singing}`;
+	const id = instrumentOfDepartment(department);
+	const family = WIND_INSTRUMENTS.includes(id)
+		? INSTRUMENT_FAMILIES.winds
+		: DRUM_INSTRUMENTS.includes(id)
+			? INSTRUMENT_FAMILIES.drums
+			: INSTRUMENT_FAMILIES.strings;
+	return `${school}${PLACEMENT_SCHOOLS.instruments} (${family}: ${instrumentShortName(id, instrumentName)})`;
+}
+
+/** The ΟΡΓΑΝΟ column: the instrument for an instrument's Πρακτικό, none for Βυζαντινή and Τραγούδι. */
+export const instrumentColumn = (department: string, instrumentName = "") =>
+	department === "byz" || isSinging(department, instrumentName) ? "" : instrumentShortName(instrumentOfDepartment(department), instrumentName);
+
+/** The group a Πρακτικό belongs to: the school without the instrument («… ρεπερτορίου (Χορδόφωνα: Βιολί)» → «… ρεπερτορίου»). */
+export const placementGroup = (school: string) =>
+	school
+		.trim()
+		.replace(/\s*\([^)]*\)\s*\.?$/, "")
+		.trim();
+
+/** The heading's second line: the group without «Σχολή», in capitals («ΠΑΡΑΔΟΣΙΑΚΗΣ ΜΟΥΣΙΚΗΣ – ΤΜΗΜΑ ΤΡΑΓΟΥΔΙΟΥ»). */
+export const placementGroupHeading = (school: string) => capitals(placementGroup(school).replace(/^Σχολή\s+/i, ""));
+
+/**
+ * The committee block's letter: the one of the year's Πρακτικό of the same group examined on the same day (Ούτι and
+ * Βιολί on the 16th share «Γ», Ταμπουράς and Μαντολίνο on the 15th «Δ», though all four are «Τμήμα Οργάνων»), else the
+ * first letter the year does not use yet. Without a date, only Πρακτικά without one count as the same day.
+ */
+export function sectionLetter(others: Pick<MinutesDoc, "section" | "department_title" | "exam_date">[], school: string, examDate: string): string {
+	const group = placementGroup(school);
+	const same = others.find((o) => o.section && o.exam_date === examDate && placementGroup(o.department_title) === group);
+	if (same) return same.section;
+	const used = new Set(others.map((o) => o.section));
+	return SECTION_LETTERS.find((letter) => !used.has(letter)) ?? "";
+}
+
+/** «Α. Σχολή Βυζαντινής Μουσικής»; an instrument's ends with a full stop after its parenthesis, as in the files. */
+export function placementSectionLine(doc: Pick<MinutesDoc, "section" | "department_title">): string {
+	const school = doc.department_title.trim();
+	const line = doc.section.trim() ? `${doc.section.trim()}. ${school}` : school;
+	return line.endsWith(")") ? `${line}.` : line;
+}
+
+/** ΕΤΟΣ ΚΑΤΑΤΑΞΗΣ of a placed class: Βυζαντινή «Ε' Έτος» → «Ε έτος»; Παραδοσιακή «Α' Ανωτέρα» → «Α΄ Ανωτέρα». */
+export function placedClassLabel(classId: number, classYear: string): string {
+	const year = classYear.trim();
+	if (classId === 0) return year.replace(/^(\S+?)['΄]?\s+Έτος/u, "$1 έτος");
+	return year.replace(/'/g, "΄");
+}
+
+/**
+ * A member's role line here (no «ως μέλος»), as the files write it: «Καθηγητή Βυζαντινής Μουσικής», «Καθηγητή Ουτίου»,
+ * «Καθηγήτρια Παραδοσιακού Βιολιού», «Καθηγητή Παραδοσιακού Τραγουδιού», «Καθηγητή Ταμπουρά», «Καθηγητή Μαντολίνου».
+ */
+export function placementMemberRole(department: string, gender: Gender, instrumentName = ""): string {
+	const id = instrumentOfDepartment(department);
+	const genitive = DEPARTMENT_GENITIVE[id];
+	const subject =
+		department === "byz"
+			? BYZANTINE_TITLE
+			: (PLACEMENT_ROLE_SUBJECTS[isSinging(department, instrumentName) ? SINGING_INSTRUMENT : id] ??
+				(genitive ? toMonotonic(genitive) : departmentTitle(department, instrumentName)));
+	return `${TEACHER_ACCUSATIVE[gender]} ${subject}`;
+}
+
+/** The framed heading: «ΠΡΑΚΤΙΚΟ ΚΑΤΑΤΑΚΤΗΡΙΩΝ ΕΞΕΤΑΣΕΩΝ», the group, then the year and the month. */
+export function placementHeading(doc: Pick<MinutesDoc, "department_title" | "school_year" | "exam_date">) {
+	const date = examDateParts(doc.exam_date);
+	return {
+		lines: [PLACEMENT_HEADING, placementGroupHeading(doc.department_title)],
+		schoolYear: `${MINUTES_HEADING.schoolYear} ${headingYear(doc.school_year, doc.exam_date, "placement")}`,
+		month: `${MINUTES_HEADING.month} ${date ? capitals(date.month) : BLANK}`,
+	};
+}
+
+/** «Στην Μεταμόρφωση σήμερα 15η Οκτωβρίου 2026 και ώρα 16:00 στην αίθουσα … για την Σχολή … από τους:» */
+export function placementOpeningRuns(doc: Pick<MinutesDoc, "department_title" | "exam_date" | "exam_time" | "decision">): Run[] {
+	const date = examDateParts(doc.exam_date);
+	return [
+		{ text: `${PLACEMENT_OPENING.today} ` },
+		date ? { text: `${date.day}η ${date.month} ${date.year}`, bold: true } : valueRun(""),
+		{ text: ` ${PLACEMENT_OPENING.time} ` },
+		valueRun(doc.exam_time, false),
+		{ text: ` ${PLACEMENT_OPENING.venue} ` },
+		valueRun(doc.department_title, false),
+		{ text: ` ${PLACEMENT_OPENING.appointed} ` },
+		valueRun(doc.decision),
+		{ text: ` ${PLACEMENT_OPENING.decisionOf}` },
+	];
+}
+
+/** «α) π. Χρίστο Κυριακόπουλο, Διευθυντή της Σχολής, ως Πρόεδρο,» … the last line ends with a full stop. */
+export function placementCommitteeLines(committee: CommitteeMember[]): Run[][] {
+	return committee.map((member, i) => {
+		const name = memberAccusative(member);
+		const role = member.role.trim().replace(/[,.]$/, "");
+		const end = i === committee.length - 1 ? "." : ",";
+		return [
+			{ text: `${LIST_LETTERS[i] ?? String(i + 1)}) ` },
+			name ? { text: name } : { text: BLANK, blank: true },
+			{ text: role ? `, ${role}${end}` : end },
+		];
+	});
+}
+
+/** «Η ανωτέρω επιτροπή, αφού εξέτασε …» of the department's music type. */
+export const placementVerdict = (department: string) => PLACEMENT_VERDICT[classIdOfDepartment(department)];
 
 /* ---- Pages ---- */
 

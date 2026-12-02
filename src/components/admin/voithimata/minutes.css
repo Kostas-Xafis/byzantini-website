@@ -143,3 +143,96 @@
 	border-bottom: 0.6pt solid #000;
 	height: 1em;
 }
+
+/*
+ * «Πρακτικό κατατακτηρίων εξετάσεων» (kind 'placement'): the committee block under its letter, the table with
+ * surname / name / father's name (and the instrument) in their own columns, and the signatures: a line above each
+ * bold name, the president and the representative on the left, the members on the right of a rule.
+ */
+.minutes__section {
+	margin-top: 3mm;
+	font-weight: 700;
+	text-align: justify;
+	line-height: 1.4;
+}
+
+.minutes__committee.placement {
+	margin-top: 1.5mm;
+	font-size: 1em;
+}
+
+.minutes__verdict {
+	margin-top: 3mm;
+	text-align: justify;
+	text-indent: 12mm;
+	line-height: 1.5;
+}
+
+.minutes__table.placement th {
+	font-weight: 700;
+}
+
+.minutes__table.placement td:first-child {
+	font-weight: 400;
+}
+
+.minutes__table.placement col.n {
+	width: 7%;
+}
+.minutes__table.placement col.surname {
+	width: 27%;
+}
+.minutes__table.placement col.first {
+	width: 24%;
+}
+.minutes__table.placement col.father {
+	width: 22%;
+}
+.minutes__table.placement.with-instrument col.surname {
+	width: 23%;
+}
+.minutes__table.placement.with-instrument col.first {
+	width: 20%;
+}
+.minutes__table.placement.with-instrument col.father {
+	width: 18%;
+}
+.minutes__table.placement col.instrument {
+	width: 14%;
+}
+
+.minutes__signatures.placement {
+	gap: 0;
+	margin-top: 7mm;
+}
+
+.minutes__signatures.placement .side {
+	gap: 6mm;
+	padding: 0 4mm;
+}
+
+.minutes__signatures.placement .side.members {
+	border-left: 0.6pt solid #000;
+	gap: 0;
+}
+
+.minutes__signatures.placement .signer {
+	display: grid;
+	justify-items: center;
+	text-align: center;
+}
+
+.minutes__signatures.placement .signer .line {
+	width: 48mm;
+	height: 11mm;
+	border-bottom: 0.6pt solid #000;
+	margin-bottom: 1mm;
+}
+
+.minutes__signatures.placement .members .signer .line {
+	height: 9mm;
+}
+
+.minutes__signatures.placement .members-title {
+	text-align: left;
+}

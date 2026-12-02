@@ -90,3 +90,73 @@ export const MONTHS_GENITIVE_MONOTONIC = [
 
 /** α) β) γ) … of the committee list. */
 export const LIST_LETTERS = ["α", "β", "γ", "δ", "ε", "στ", "ζ", "η", "θ", "ι", "ια", "ιβ", "ιγ", "ιδ", "ιε", "ιστ", "ιζ", "ιη", "ιθ", "κ"];
+
+/*
+ * ---- «Πρακτικό κατατακτηρίων εξετάσεων» (kind 'placement'), from the principal's October 2026 files ----
+ */
+
+export const PLACEMENT_HEADING = "ΠΡΑΚΤΙΚΟ ΚΑΤΑΤΑΚΤΗΡΙΩΝ ΕΞΕΤΑΣΕΩΝ";
+
+/** The opening paragraph (the date in bold, the time not; the decision in bold). */
+export const PLACEMENT_OPENING = {
+	today: "Στην Μεταμόρφωση σήμερα",
+	time: "και ώρα",
+	venue: "στην αίθουσα της “Σχολής Βυζαντινής και Παραδοσιακής Μουσικής του Ιερού Ναού Μεταμορφώσεως του Σωτήρος” Δήμου Μεταμορφώσεως Αττικής που βρίσκεται επί των οδών Χλόης 28 και Οδυσσέως, συγκεντρώθηκε η Επιτροπή των Κατατακτηρίων Εξετάσεων για την",
+	appointed: "που ορίστηκε με την υπ’ αριθμ. πρωτ.",
+	decisionOf: "απόφαση του Υπουργείου Πολιτισμού από τους:",
+} as const;
+
+/** The school (and department) the committee examines for, as the opening and the committee block name it. */
+export const PLACEMENT_SCHOOLS = {
+	byzantine: "Σχολή Βυζαντινής Μουσικής",
+	traditional: "Σχολή Παραδοσιακής Μουσικής",
+	singing: "Τμήμα Τραγουδιού",
+	instruments: "Τμήμα Οργάνων πανελληνίου και ευρύτερου ανατολικού ρεπερτορίου",
+	/** «– Τμήμα …» */
+	dash: " – ",
+} as const;
+
+/** «(Χορδόφωνα: Βιολί)»: the instrument's family (instruments.id → family; the rest are strings). */
+export const INSTRUMENT_FAMILIES = { strings: "Χορδόφωνα", winds: "Αερόφωνα", drums: "Μεμβρανόφωνα" } as const;
+export const WIND_INSTRUMENTS = [13, 14, 15, 16, 17, 18, 19, 26, 49, 50];
+export const DRUM_INSTRUMENTS = [20];
+/**
+ * A member's subject in the committee list where it is not the department's genitive («Καθηγητή Ουτίου», «Καθηγητή
+ * Παραδοσιακού Βιολιού», «Καθηγητή Παραδοσιακού Τραγουδιού»), as the October 2026 files write it (instruments.id → text).
+ */
+export const PLACEMENT_ROLE_SUBJECTS: Record<number, string> = {
+	1: "Ουτίου",
+	12: "Παραδοσιακού Βιολιού",
+	44: "Παραδοσιακού Τραγουδιού",
+};
+
+/** The traditional singing (Τμήμα Τραγουδιού: no ΟΡΓΑΝΟ column). */
+export const SINGING_INSTRUMENT = 44;
+
+/** How the files name an instrument where the register's name is longer (instruments.id → name). */
+export const INSTRUMENT_SHORT_NAMES: Record<number, string> = {
+	4: "Ταμπούρ",
+	5: "Ταμπουράς",
+	15: "Φλογέρα",
+	16: "Σύριγγα Πανός",
+	20: "Κρουστά",
+};
+
+/** «Η ανωτέρω επιτροπή …»: Βυζαντινή names the two parts of the exam, Παραδοσιακή does not. */
+export const PLACEMENT_VERDICT: Record<0 | 1, string> = {
+	0: "Η ανωτέρω επιτροπή, αφού εξέτασε τους υποψηφίους σπουδαστές στο Πρακτικό και Θεωρητικό μέρος της Βυζαντινής Μουσικής έκρινε την κατάταξή τους ως ακολούθως:",
+	1: "Η ανωτέρω επιτροπή, αφού εξέτασε τους υποψηφίους σπουδαστές έκρινε την κατάταξή τους ως ακολούθως:",
+};
+
+/** The table: «ΟΡΓΑΝΟ» only for the instruments' Πρακτικά. */
+export const PLACEMENT_COLUMNS = { n: "α.α.", surname: "ΕΠΙΘΕΤΟ", name: "ΟΝΟΜΑ", father: "ΠΑΤΡΩΝΥΜΟ", instrument: "ΟΡΓΑΝΟ", year: "ΕΤΟΣ ΚΑΤΑΤΑΞΗΣ" } as const;
+
+/** The letters of the committee blocks («Α. Σχολή Βυζαντινής Μουσικής»), one per group of the year's Πρακτικά. */
+export const SECTION_LETTERS = ["Α", "Β", "Γ", "Δ", "Ε", "ΣΤ", "Ζ", "Η", "Θ", "Ι", "ΙΑ", "ΙΒ", "ΙΓ", "ΙΔ", "ΙΕ"];
+
+/** The members' role lines have no «ως μέλος» here; the signatures' titles end with a full stop. */
+export const PLACEMENT_SIGNATURES = {
+	president: "Ο Πρόεδρος της Επιτροπής",
+	members: "Τα μέλη:",
+	representative: { M: "Ο Εκπρόσωπος του ΥΠ.ΠΟ.", F: "Η Εκπρόσωπος του ΥΠ.ΠΟ." },
+} as const;

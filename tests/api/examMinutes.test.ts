@@ -36,6 +36,8 @@ const doc = (patch: Partial<MinutesDoc> = {}): MinutesDoc => ({
 		{ pupil_id: null, exam: "ptyxio", first_name: "Ορέστης", last_name: "Δοκιμαστικός", father: "Πέτρος", title: "ΠΤΥΧΙΟ", grade: "" },
 		{ pupil_id: null, exam: "diploma", first_name: "Αλκμήνη", last_name: "Δοκιμαστική", father: "Νίκος", title: "ΔΙΠΛΩΜΑ", grade: "Άριστα" },
 	],
+	section: "",
+	instrument: "",
 	...patch,
 });
 
@@ -65,11 +67,18 @@ test("--exam-minutes-- the candidates are the ticked sheets (final) or the place
 		expect(c.title).toBe(c.exam === "ptyxio" ? "ΠΤΥΧΙΟ" : "ΔΙΠΛΩΜΑ");
 		expect(final.departments.some((d) => d.key === c.department)).toBe(true);
 	}
+	for (const c of final.candidates) expect(c.flagged).toBe(true);
+	expect([final.exam_date, final.decision]).toEqual(["", ""]);
 	const placement = await list("placement");
 	for (const c of placement.candidates) {
+		expect(c.department).toMatch(/^(byz|par-\d+)$/);
 		expect(c.exam).toBe("");
 		expect(c.title).not.toBe("");
+		expect(typeof c.flagged).toBe("boolean");
+		// Βυζαντινή writes the class as «Ε έτος», Παραδοσιακή with the keraia («Α΄ Ανωτέρα»).
+		expect(c.title).not.toContain("'");
 	}
+	expect(new Set(placement.candidates.map((c) => `${c.pupil_id}:${c.department}`)).size).toBe(placement.candidates.length);
 	expect(final.teachers.length).toBeGreaterThan(0);
 });
 
@@ -101,6 +110,29 @@ test("--exam-minutes-- create, read, replace and delete a Πρακτικό", asy
 	expect((await save(id, doc())).status).toBe(404);
 });
 
+test("--exam-minutes-- a placement Πρακτικό keeps its committee letter and ΟΡΓΑΝΟ column, and lists only as placement", async () => {
+	const placement = doc({
+		kind: "placement",
+		department: "par-12",
+		department_title: "Σχολή Παραδοσιακής Μουσικής – Τμήμα Οργάνων πανελληνίου και ευρύτερου ανατολικού ρεπερτορίου (Χορδόφωνα: Βιολί)",
+		exam_date: "2025-10-16",
+		name_order: "last_first",
+		section: "Γ",
+		instrument: "Βιολί",
+		entries: [{ pupil_id: null, exam: "", first_name: "Ορέστης", last_name: "Δοκιμαστικός", father: "Πέτρος", title: "Α΄ Ανωτέρα", grade: "" }],
+	});
+	const id: number = (await getJson(await save(null, placement))).data.id;
+	try {
+		const got = await getJson(await useTestAPI("ExamMinutes.get", { UrlArgs: { id } }));
+		expectBody(got, z_Minutes);
+		expect(got.data).toMatchObject({ kind: "placement", section: "Γ", instrument: "Βιολί", entries: placement.entries });
+		expect((await list("placement")).minutes.some((m) => m.id === id)).toBe(true);
+		expect((await list()).minutes.some((m) => m.id === id)).toBe(false);
+	} finally {
+		expectBody(await getJson(await remove(id)), "Το πρακτικό διαγράφηκε");
+	}
+});
+
 test("--exam-minutes-- invalid input is a 400 and stores nothing", async () => {
 	const before = (await list()).minutes.length;
 	const cookie = await adminCookie();
@@ -115,5 +147,6 @@ test("--exam-minutes-- invalid input is a 400 and stores nothing", async () => {
 	expect(await put(doc({ department: "eur-1" }))).toBe(400);
 	expect(await put(doc({ committee: [] }))).toBe(400);
 	expect(await put(doc({ school_year: "2025-2027" }))).toBe(400);
+	expect(await put(doc({ kind: "placement", section: "ΑΒΓΔΕ" }))).toBe(400);
 	expect((await list()).minutes.length).toBe(before);
 });
