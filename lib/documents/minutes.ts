@@ -316,8 +316,9 @@ export const entryKey = (e: Pick<MinutesEntry, "pupil_id" | "exam">) => `${e.pup
 
 /**
  * A new Πρακτικό of a department: the principal presides, the decision, the time and the representative come from the
- * year's last Πρακτικό (the same day's other department, usually), and every candidate of the department who is not in
- * another Πρακτικό of the year is listed (Βυζαντινή has two exam days: the secretariat removes the other day's ones).
+ * year's last Πρακτικό (the same day's other department, usually). It lists nobody yet: the secretariat adds the
+ * candidates in the editor (one by one or «Όλοι οι ελεύθεροι»), since Βυζαντινή has two exam days and nothing is
+ * chosen for them.
  */
 export function newMinutes(input: {
 	/** Placement: the year's exam day and decision (the certificates' `placement_date:` / `decision:` settings). */
@@ -331,9 +332,6 @@ export function newMinutes(input: {
 	instrumentName?: string;
 	director?: { id: number; fullname: string } | null;
 	previous?: Pick<MinutesDoc, "decision" | "exam_time" | "representative"> | null;
-	candidates: MinutesCandidate[];
-	/** Rows already in the year's other Πρακτικά (`entryKey`). */
-	taken?: Set<string>;
 }): MinutesDoc {
 	const placement = input.kind === "placement";
 	const president: CommitteeMember = {
@@ -342,12 +340,6 @@ export function newMinutes(input: {
 		name_acc: "",
 		role: PRESIDENT_ROLE,
 	};
-	const entries = sortEntries(
-		input.candidates
-			.filter((c) => c.department === input.department && c.flagged)
-			.map(candidateEntry)
-			.filter((e) => !input.taken?.has(entryKey(e))),
-	);
 	const title = placement ? placementSchool(input.department, input.instrumentName) : departmentTitle(input.department, input.instrumentName);
 	return {
 		kind: input.kind,
@@ -360,7 +352,7 @@ export function newMinutes(input: {
 		name_order: placement ? "last_first" : defaultNameOrder(input.department),
 		committee: [president],
 		representative: input.previous?.representative ? { ...input.previous.representative } : { name: "", gender: "F" },
-		entries,
+		entries: [],
 		section: placement ? sectionLetter(input.others ?? [], title, (placement && input.examDate) || "") : "",
 		instrument: placement ? instrumentColumn(input.department, input.instrumentName) : "",
 	};

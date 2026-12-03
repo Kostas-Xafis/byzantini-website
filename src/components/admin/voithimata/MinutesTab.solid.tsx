@@ -5,7 +5,7 @@ import { currentSchoolYear, schoolYearOf } from "@lib/pupils/years";
 import type { APIResponse } from "@routes/index.client";
 import type { IconName } from "@lib/icons";
 import { For, Show, createMemo, createSignal, onMount, type JSX } from "solid-js";
-import { Badge, PanelCard, hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
+import { PanelCard, hintClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import MinutesEditor from "./MinutesEditor.solid";
 
@@ -33,15 +33,16 @@ const minutesPrintUrl = (...ids: number[]) => `/admin/voithimata/praktiko?id=${i
 
 const formatDay = (iso: string) => (iso ? iso.split("-").reverse().join("/") : "");
 
-const TEXT: Record<MinutesKind, { icon: IconName; title: string; description: string; empty: (year: string) => JSX.Element }> = {
+const TEXT: Record<MinutesKind, { icon: IconName; title: string; description: string; legend: string; empty: (year: string) => JSX.Element }> = {
 	final: {
 		icon: "clipboard-check",
 		title: "Πρακτικό απολυτηρίων εξετάσεων",
 		description: "Ένα πρακτικό για κάθε ημέρα εξετάσεων και τμήμα, με τους υποψηφίους που επιλέχθηκαν στα «Δελτία Υποψηφίων».",
+		legend: "Υποψήφιοι: όσοι επιλέχθηκαν στα «Δελτία Υποψηφίων» του έτους. Σε πρακτικό: πόσοι από αυτούς είναι ήδη σε πρακτικό.",
 		empty: (year) => (
 			<>
 				Δεν υπάρχουν υποψήφιοι του {year}. Επιλέξτε πρώτα όσους εξετάζονται στα{" "}
-				<a class="font-semibold text-accent-ink underline" href="/admin/exam-sheets">
+				<a class="font-semibold text-accent-ink underline" href="/admin/documents?tab=deltia">
 					«Δελτία Υποψηφίων»
 				</a>
 				.
@@ -52,6 +53,7 @@ const TEXT: Record<MinutesKind, { icon: IconName; title: string; description: st
 		icon: "clipboard-list",
 		title: "Πρακτικό κατατακτηρίων εξετάσεων",
 		description: "Ένα πρακτικό για κάθε τμήμα που εξετάστηκε, με τους μαθητές που κατατάχθηκαν το σχολικό έτος και την τάξη κατάταξης.",
+		legend: "Κατατάχθηκαν: οι εγγραφές του έτους με σημείωση «Κατάταξη» στο Μαθητολόγιο. Σε πρακτικό: πόσες από αυτές είναι ήδη σε πρακτικό. Χωρίς «Κατάταξη»: μαθητές που ξεκίνησαν το τμήμα σε μεγαλύτερη τάξη χωρίς τη σημείωση. Ελέγξτε τους πριν τους προσθέσετε σε πρακτικό.",
 		empty: (year) => (
 			<>
 				Δεν βρέθηκαν μαθητές που κατατάχθηκαν το {year}. Η κατάταξη φαίνεται στο Μαθητολόγιο: εγγραφή του έτους με «Κατάταξη» ή πρώτη εγγραφή τμήματος
@@ -66,7 +68,6 @@ export default function MinutesTab(props: { kind: MinutesKind }) {
 	const [year, setYear] = createSignal(currentSchoolYear());
 	const [data, setData] = createSignal<ListData | null>(null);
 	const [loading, setLoading] = createSignal(true);
-	const [department, setDepartment] = createSignal("");
 	const [editing, setEditing] = createSignal<{ id: number | null; doc: MinutesDoc } | null>(null);
 
 	// Only the latest load may touch the page (a slow answer for another year never lands under the one selected).
@@ -78,7 +79,6 @@ export default function MinutesTab(props: { kind: MinutesKind }) {
 			const res = await apiCall("ExamMinutes.list", { UrlArgs: { year: year(), kind: props.kind } });
 			if (id !== request || !("data" in res)) return;
 			setData(res.data);
-			if (!res.data.departments.some((d) => d.key === department())) setDepartment(res.data.departments[0]?.key ?? "");
 		} catch (error) {
 			if (id === request) toast.error(error, { title: "Αποτυχία φόρτωσης των πρακτικών" });
 		} finally {
@@ -113,12 +113,12 @@ export default function MinutesTab(props: { kind: MinutesKind }) {
 		return [...bySection.entries()].filter(([, ids]) => ids.length > 1).map(([section, ids]) => ({ section, ids }));
 	});
 
-	const create = () => {
+	/** A new Πρακτικό of one department, nobody listed yet (the editor adds the candidates). */
+	const create = (department: string) => {
 		const list = data();
-		if (!list || !department()) return;
+		if (!list) return;
 		const director = list.teachers.find((t) => t.id === list.director_id) ?? null;
 		const previous = [...list.minutes].sort((a, b) => b.updated_at - a.updated_at)[0] ?? null;
-		const taken = new Set(list.minutes.filter((m) => m.department === department()).flatMap((m) => m.entries.map((e) => `${e.pupil_id ?? "-"}:${e.exam}`)));
 		setEditing({
 			id: null,
 			doc: newMinutes({
@@ -127,12 +127,10 @@ export default function MinutesTab(props: { kind: MinutesKind }) {
 				examDate: list.exam_date,
 				decision: list.decision,
 				others: list.minutes,
-				department: department(),
-				instrumentName: departmentLabel(department()),
+				department,
+				instrumentName: departmentLabel(department),
 				director,
 				previous,
-				candidates: list.candidates,
-				taken,
 			}),
 		});
 	};
@@ -153,111 +151,168 @@ export default function MinutesTab(props: { kind: MinutesKind }) {
 		}
 	};
 
+	const placement = props.kind === "placement";
+
 	return (
 		<PanelCard icon={text.icon} title={text.title} description={text.description}>
-			<div class="flex flex-wrap items-end gap-4">
-				<label class="grid gap-1 text-sm font-semibold">
-					Σχολικό έτος
-					<select
-						class={field}
-						value={year()}
-						onChange={(e) => {
-							setYear(e.currentTarget.value);
-							setData(null);
-							void load();
-						}}>
-						<For each={yearOptions()}>{(y) => <option value={y}>{y}</option>}</For>
-					</select>
-				</label>
-				<Show when={(data()?.departments.length ?? 0) > 0}>
-					<label class="grid gap-1 text-sm font-semibold">
-						Τμήμα
-						<select class={field} value={department()} onChange={(e) => setDepartment(e.currentTarget.value)}>
-							<For each={data()!.departments}>{(d) => <option value={d.key}>{d.label}</option>}</For>
-						</select>
-					</label>
-					<button type="button" class={primaryButtonClass} disabled={loading() || !department()} onClick={create}>
-						<Icon name="plus" />
-						Νέο πρακτικό
-					</button>
-				</Show>
-			</div>
+			<label class="grid w-fit gap-1 text-sm font-semibold">
+				Σχολικό έτος
+				<select
+					class={field}
+					value={year()}
+					onChange={(e) => {
+						setYear(e.currentTarget.value);
+						setData(null);
+						void load();
+					}}>
+					<For each={yearOptions()}>{(y) => <option value={y}>{y}</option>}</For>
+				</select>
+			</label>
 
 			<Show when={data()} fallback={<p class={hintClass}>{loading() ? "Φόρτωση…" : "Τα πρακτικά δεν φορτώθηκαν."}</p>}>
-				<Show when={summary().length > 0} fallback={<p class={hintClass}>{text.empty(year())}</p>}>
-					<ul class="flex flex-wrap gap-2" aria-label="Υποψήφιοι ανά τμήμα">
-						<For each={summary()}>
-							{(s) => (
-								<li>
-									<Badge tone={s.candidates > 0 && s.listed === s.candidates ? "success" : "neutral"}>
-										{s.label}: {s.listed} / {s.candidates} σε πρακτικό
-										{s.unflagged > 0 ? ` · ${s.unflagged} χωρίς σήμανση «Κατάταξη»` : ""}
-									</Badge>
-								</li>
-							)}
-						</For>
-					</ul>
-				</Show>
-
-				<Show when={groups().length > 0}>
-					<div class="flex flex-wrap items-center gap-2">
-						<span class={hintClass}>Μαζί, όπως στα αρχεία του Διευθυντή:</span>
-						<For each={groups()}>
-							{(g) => (
-								<a class={secondaryButtonClass} href={minutesPrintUrl(...g.ids)} target="_blank" rel="noopener">
-									<Icon name="printer" />
-									Ενότητα «{g.section}» ({g.ids.length} πρακτικά)
-								</a>
-							)}
-						</For>
-					</div>
-				</Show>
-
-				<Show when={data()!.minutes.length > 0} fallback={<p class={hintClass}>Δεν υπάρχει ακόμη πρακτικό για το {year()}.</p>}>
-					<ul class="grid divide-y divide-line">
-						<For each={data()!.minutes}>
-							{(m) => (
-								<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-									<span class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-ink" aria-hidden="true">
-										<Icon name={m.department === "byz" ? "church" : "music"} class="text-lg" />
-									</span>
-									<div class="grid min-w-0 flex-1">
-										<span class="font-bold">
-											{m.section ? `${m.section}. ` : ""}
-											{departmentLabel(m.department)}
-											{m.exam_date ? `, ${formatDay(m.exam_date)}` : ""}
-											{m.exam_time ? ` ${m.exam_time}` : ""}
+				<section class="grid gap-2" aria-labelledby="minutes-list-title">
+					<h3 id="minutes-list-title" class="font-semibold">
+						Πρακτικά του {year()}
+					</h3>
+					<Show
+						when={data()!.minutes.length > 0}
+						fallback={
+							<p class={hintClass}>Δεν υπάρχει ακόμη πρακτικό. Ξεκινήστε με «Νέο πρακτικό» στο τμήμα που εξετάστηκε, στον πίνακα παρακάτω.</p>
+						}>
+						<Show when={groups().length > 0}>
+							<div class="flex flex-wrap items-center gap-2">
+								<span class={hintClass}>Μαζί, όπως στα αρχεία του Διευθυντή:</span>
+								<For each={groups()}>
+									{(g) => (
+										<a class={secondaryButtonClass} href={minutesPrintUrl(...g.ids)} target="_blank" rel="noopener">
+											<Icon name="printer" />
+											Ενότητα «{g.section}» ({g.ids.length} πρακτικά)
+										</a>
+									)}
+								</For>
+							</div>
+						</Show>
+						<ul class="grid divide-y divide-line rounded-xl border border-line px-3">
+							<For each={data()!.minutes}>
+								{(m) => (
+									<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+										<span class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-ink" aria-hidden="true">
+											<Icon name={m.department === "byz" ? "church" : "music"} class="text-lg" />
 										</span>
-										<span class={hintClass}>
-											{m.entries.length} {m.entries.length === 1 ? "υποψήφιος" : "υποψήφιοι"} · επιτροπή {m.committee.length}
-											{m.decision ? ` · απόφαση ${m.decision}` : " · χωρίς απόφαση"}
-										</span>
-									</div>
-									<button type="button" class={secondaryButtonClass} onClick={() => edit(m)}>
-										<Icon name="edit" />
-										Επεξεργασία
-									</button>
-									<a
-										class={secondaryButtonClass}
-										href={minutesPrintUrl(m.id)}
-										target="_blank"
-										rel="noopener"
-										aria-label={`Εκτύπωση: ${departmentLabel(m.department)}`}>
-										<Icon name="printer" />
-										Εκτύπωση
-									</a>
-									<button
-										type="button"
-										class={secondaryButtonClass}
-										aria-label={`Διαγραφή: ${departmentLabel(m.department)}`}
-										onClick={() => void remove(m)}>
-										<Icon name="trash" />
-									</button>
-								</li>
-							)}
-						</For>
-					</ul>
-				</Show>
+										<div class="grid min-w-0 flex-1">
+											<span class="font-bold">
+												{m.section ? `${m.section}. ` : ""}
+												{departmentLabel(m.department)}
+												{m.exam_date ? `, ${formatDay(m.exam_date)}` : ""}
+												{m.exam_time ? ` ${m.exam_time}` : ""}
+											</span>
+											<span class={hintClass}>
+												{m.entries.length} {m.entries.length === 1 ? "υποψήφιος" : "υποψήφιοι"} · επιτροπή {m.committee.length}
+												{m.decision ? ` · απόφαση ${m.decision}` : " · χωρίς απόφαση"}
+											</span>
+										</div>
+										<button type="button" class={secondaryButtonClass} onClick={() => edit(m)}>
+											<Icon name="edit" />
+											Επεξεργασία
+										</button>
+										<a
+											class={secondaryButtonClass}
+											href={minutesPrintUrl(m.id)}
+											target="_blank"
+											rel="noopener"
+											aria-label={`Εκτύπωση: ${departmentLabel(m.department)}`}>
+											<Icon name="printer" />
+											Εκτύπωση
+										</a>
+										<button
+											type="button"
+											class={secondaryButtonClass}
+											aria-label={`Διαγραφή: ${departmentLabel(m.department)}`}
+											title="Διαγραφή"
+											onClick={() => void remove(m)}>
+											<Icon name="trash" />
+										</button>
+									</li>
+								)}
+							</For>
+						</ul>
+					</Show>
+				</section>
+
+				<section class="grid gap-2" aria-labelledby="minutes-departments-title">
+					<h3 id="minutes-departments-title" class="font-semibold">
+						{placement ? "Κατατάξεις ανά τμήμα" : "Υποψήφιοι ανά τμήμα"}
+					</h3>
+					<Show when={summary().length > 0} fallback={<p class={hintClass}>{text.empty(year())}</p>}>
+						<p class={hintClass}>{text.legend}</p>
+						<div class="overflow-x-auto rounded-xl border border-line">
+							<table class="w-full text-sm">
+								<thead class="bg-surface-muted text-left text-xs font-bold tracking-wide text-ink-muted uppercase">
+									<tr>
+										<th scope="col" class="px-3 py-2">
+											Τμήμα
+										</th>
+										<th scope="col" class="px-3 py-2 text-right">
+											{placement ? "Κατατάχθηκαν" : "Υποψήφιοι"}
+										</th>
+										<th scope="col" class="px-3 py-2 text-right">
+											Σε πρακτικό
+										</th>
+										<Show when={placement}>
+											<th scope="col" class="px-3 py-2 text-right">
+												Χωρίς «Κατάταξη»
+											</th>
+										</Show>
+										<th scope="col" class="px-3 py-2">
+											<span class="sr-only">Ενέργειες</span>
+										</th>
+									</tr>
+								</thead>
+								<tbody class="divide-y divide-line">
+									<For each={summary()}>
+										{(s) => {
+											const done = () => s.candidates > 0 && s.listed === s.candidates;
+											return (
+												<tr>
+													<th scope="row" class="px-3 py-2 text-left font-semibold">
+														{s.label}
+													</th>
+													<td class="px-3 py-2 text-right tabular-nums">{s.candidates}</td>
+													<td class="px-3 py-2 text-right tabular-nums whitespace-nowrap">
+														<Show when={done()} fallback={`${s.listed} / ${s.candidates}`}>
+															<span class="inline-flex items-center gap-1 font-semibold text-green-700 dark:text-green-300">
+																<Icon name="check" />
+																όλοι
+															</span>
+														</Show>
+													</td>
+													<Show when={placement}>
+														<td class="px-3 py-2 text-right tabular-nums">
+															<Show when={s.unflagged > 0} fallback={<span class="text-ink-muted">-</span>}>
+																<span class="font-semibold text-amber-700 dark:text-amber-300">{s.unflagged}</span>
+															</Show>
+														</td>
+													</Show>
+													<td class="px-3 py-1.5 text-right">
+														<button
+															type="button"
+															class={`${secondaryButtonClass} whitespace-nowrap`}
+															disabled={loading()}
+															aria-label={`Νέο πρακτικό: ${s.label}`}
+															onClick={() => create(s.key)}>
+															<Icon name="plus" />
+															Νέο πρακτικό
+														</button>
+													</td>
+												</tr>
+											);
+										}}
+									</For>
+								</tbody>
+							</table>
+						</div>
+					</Show>
+				</section>
 			</Show>
 
 			<Show when={data()}>

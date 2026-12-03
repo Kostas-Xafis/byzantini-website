@@ -459,8 +459,8 @@ The person data that used to live on `registrations` is split into two tables
 ## Δελτία Υποψηφίων (exam candidate sheets)
 
 - The «Δελτίον Υποψηφίου» the principal signs for every candidate of the June Πτυχιακές / Διπλωματικές exams (one A4
-  page each), replacing the Word files he wrote by hand. Admin page «Δελτία Υποψηφίων» (`/admin/exam-sheets`, every
-  admin, `src/components/admin/examSheets/`); migration 0015; routes `ExamSheets.*` (`lib/api/routes/examSheets.ts`).
+  page each), replacing the Word files he wrote by hand. The «Δελτία Υποψηφίων» tab of «Έγγραφα Σχολής»
+  (`/admin/documents?tab=deltia`, every admin, `src/components/admin/examSheets/`); migration 0015; routes `ExamSheets.*` (`lib/api/routes/examSheets.ts`).
 - **Candidates** are the pupils in the exam year's final class (`FINAL_CLASS`: Ε' Έτος / Β' Ανωτέρα for Πτυχιακές,
   Β' Έτος Διπλώματος / Β' Διπλώματος for Διπλωματικές); one sheet per pupil and department: Βυζαντινή (instrument 0)
   or each traditional instrument (and the singing), so a pupil with two instruments has two sheets.
@@ -483,8 +483,8 @@ The person data that used to live on `registrations` is split into two tables
   new on every upload); the file lives in R2 under `signatures/` (`SIGNATURE_PREFIX` in `teachers.ts` adds it), which is
   **not** a public prefix: only `Teachers.signature` streams it, to signed-in admins; `teachers.signature_name` is the
   printed name (polytonic, with the title); both come with `Teachers.get` but are written only through `Teachers.signature`
-  / `signatureUpload` / `signatureDelete` / `signatureName`. The principal who signs every sheet is set in «Δελτία Υποψηφίων» →
-  «Διευθυντής και αποφάσεις» (`ExamSheets.saveDirector`). Bulk load from a folder of PNGs + `signatures.json`:
+  / `signatureUpload` / `signatureDelete` / `signatureName`. The principal who signs every document is set in «Έγγραφα Σχολής» →
+  «Υπογραφές και αποφάσεις» (`ExamSheets.saveDirector`). Bulk load from a folder of PNGs + `signatures.json`:
   `bun scripts/examSignatures.ts <folder>` (dry run; `--apply`; `--remote` for production). The scans are personal
   data: never in the repository (the repo is public; `deltia-mathiton/` is gitignored).
 - **The school's stamp** (principal's request) is printed between the teacher's and the principal's signature (left of
@@ -494,7 +494,7 @@ The person data that used to live on `registrations` is split into two tables
   signatures and the stamp print in pen blue whatever the scan's colour (SVG filter `InkFilter` in
   `ExamSheetPaper.solid.tsx`; the stored files are untouched). One image
   for every sheet: R2 `signatures/stamp-<id>.<ext>` (private, like the signatures), its file name in
-  `exam_sheet_settings` key `stamp`; uploaded, replaced or removed in «Διευθυντής και αποφάσεις» → «Σφραγίδα της Σχολής»
+  `exam_sheet_settings` key `stamp`; uploaded, replaced or removed in «Υπογραφές και αποφάσεις» → «Σφραγίδα της Σχολής»
   (`ExamSheets.stamp` / `stampUpload` / `stampDelete`; `list` answers `stamp`). The original is in the principal's Word
   files (`deltia-mathiton/stamp.jpeg`).
 - **Header font**: the school's name (the three red lines of the letterhead only, principal's wish) is in the
@@ -509,19 +509,24 @@ The person data that used to live on `registrations` is split into two tables
   skips the dialog. `fitToPage` lowers the body text (11.5 → 9 pt) until a page fits; the editor warns when even that
   is not enough.
 
-## Βοηθήματα (certificates and exam minutes)
+## Έγγραφα Σχολής (certificates, candidate sheets, exam minutes)
 
-- Admin page «Βοηθήματα» (`/admin/voithimata`, every admin, `src/components/admin/voithimata/`): the documents the
-  principal signs besides the «Δελτία Υποψηφίων», one tab each (`?tab=`): «Βεβαίωση σπουδών» (`spoudon`), «Βεβαίωση
-  κατάταξης» (`kataxis`), «Πρακτικό κατατακτηρίων» (`praktiko-katataktirion`), «Πρακτικό απολυτηρίων»
-  (`praktiko-apolytirion`). The principal's samples are in the gitignored `deltia-mathiton/voithimata/`.
+- Admin page «Έγγραφα Σχολής» (`/admin/documents`, every admin, `src/components/admin/documents/DocumentsPage.solid.tsx`;
+  the tabs in `voithimata/` and `examSheets/`): every document the principal signs, one tab each (`?tab=`), listed on the
+  left by group (a select below `xl`), never pill buttons: «Βεβαιώσεις»: «Βεβαίωση σπουδών» (`spoudon`, the default),
+  «Βεβαίωση κατάταξης» (`kataxis`); «Εξετάσεις»: «Δελτία Υποψηφίων» (`deltia`), «Πρακτικό απολυτηρίων»
+  (`praktiko-apolytirion`), «Πρακτικό κατατακτηρίων» (`praktiko-katataktirion`); «Ρυθμίσεις»: «Υπογραφές και
+  αποφάσεις» (`rythmiseis`: principal, stamp, ministry decisions; `ExamSheetsSettings`). The old `/admin/voithimata`
+  and `/admin/exam-sheets` addresses redirect there (AdminRouter); the print pages keep their paths. **Nothing is
+  ticked by default** in any of its lists (owner's rule): the secretariat picks what to print or list. The principal's
+  samples are in the gitignored `deltia-mathiton/voithimata/`.
 - **Shared page kit** (`src/components/admin/documents/`): `paperKit.solid.tsx` (`DocumentPaper`: one A4 page with the
   letterhead, the department's footer, the pen-blue ink filter and the fit-to-page text; `SignatureImage`, `StampImage`,
   `signerName`, `orBlank`, …) and `PrintShell.solid.tsx` (the print page's toolbar, waits for fonts and signatures,
   then the print dialog; `?preview=1` skips it), inside `src/layouts/PrintLayout.astro` (the page does the session gate).
   The «Δελτία Υποψηφίων» use the same kit. Styles: `examSheet.css` (`.exam-sheet*`).
 - Routes: `Certificates.*` (`lib/api/routes/certificates.ts`) and `ExamMinutes.*` (`lib/api/routes/examMinutes.ts`);
-  activity-log category «Βοηθήματα».
+  activity-log category «Έγγραφα Σχολής» (with `ExamSheets.*`).
 - **«Βεβαίωση σπουδών» / «Βεβαίωση κατάταξης»** (tabs `spoudon` / `kataxis`, `?pupil=<id>`; also two buttons on the
   pupil's card in the Μαθητολόγιο): computed from the register by `lib/documents/certificates.ts` (client-safe,
   unit-tested; reuses `entryOf` / `departmentEnrollments` / `levelLabel` of `lib/examSheets/build.ts`), corrected in an
@@ -539,7 +544,9 @@ The person data that used to live on `registrations` is split into two tables
     changed for one print. The father's name in the genitive by `fatherGenitive` (best effort, editable).
 - **«Πρακτικό απολυτηρίων εξετάσεων»** (tab `praktiko-apolytirion`; migration 0018 `exam_minutes`; routes
   `ExamMinutes.*`; logic in `lib/documents/minutes.ts`, fixed text in `minutesText.ts`, monotonic, copied from the
-  principal's files): one Πρακτικό per exam day and department (Βυζαντινή or one traditional instrument). Its
+  principal's files): one Πρακτικό per exam day and department (Βυζαντινή or one traditional instrument). A
+  new Πρακτικό lists nobody (`newMinutes`): the editor adds candidates one by one or «Όλοι οι ελεύθεροι»; the tab's
+  table «… ανά τμήμα» counts per department how many are already in a Πρακτικό and starts a new one. Its
   candidates are the ones ticked in «Δελτία Υποψηφίων» of that year, both kinds (ΤΙΤΛΟΣ ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ, ΒΑΘΜΟΣ blank
   by default). The committee is stored «Επώνυμο Όνομα» in the nominative (for the signatures); the list at the top
   prints the accusative, guessed by `accusativeName` unless typed in (`name_acc`). The principal presides. Names are

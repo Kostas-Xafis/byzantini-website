@@ -2,7 +2,7 @@ import Icon from "@components/other/Icon.solid";
 import { apiCall } from "@hooks/apiCall";
 import type { APIResponse } from "@routes/index.client";
 import { For, Show, createSignal, createUniqueId, onCleanup } from "solid-js";
-import { hintClass } from "../Panel.solid";
+import { SearchClearButton, hintClass } from "../Panel.solid";
 import { toast } from "../toast";
 import { fieldClass } from "./CertificateEditor.solid";
 
@@ -51,6 +51,8 @@ export default function PupilPicker(props: { onPick: (id: number) => void; label
 		props.onPick(row.id);
 	};
 
+	let input!: HTMLInputElement;
+
 	return (
 		<div class="grid gap-2">
 			<label class="grid gap-1 text-sm font-semibold">
@@ -58,8 +60,9 @@ export default function PupilPicker(props: { onPick: (id: number) => void; label
 				<span class="relative">
 					<Icon name="search" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted" />
 					<input
+						ref={input}
 						type="search"
-						class={`${fieldClass} pl-9`}
+						class={`${fieldClass} pr-11 pl-9`}
 						placeholder="Αριθμός Μητρώου ή ονοματεπώνυμο"
 						value={query()}
 						aria-controls={listId}
@@ -69,8 +72,21 @@ export default function PupilPicker(props: { onPick: (id: number) => void; label
 								e.preventDefault();
 								pick(rows()[0]!);
 							}
+							if (e.key === "Escape" && query()) {
+								e.preventDefault();
+								search("");
+							}
 						}}
 					/>
+					<Show when={query()}>
+						<SearchClearButton
+							class="absolute top-1/2 right-2 -translate-y-1/2"
+							onClick={() => {
+								search("");
+								input.focus();
+							}}
+						/>
+					</Show>
 				</span>
 			</label>
 			<Show when={searched() && rows().length === 0}>

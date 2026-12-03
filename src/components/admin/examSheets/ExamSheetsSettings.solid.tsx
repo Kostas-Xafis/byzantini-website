@@ -158,7 +158,7 @@ function Principal(props: Props) {
 		<section class="grid gap-3">
 			<h3 class="font-bold">Διευθυντής και υπογραφές</h3>
 			<label class="grid max-w-md gap-1 text-sm font-semibold">
-				Διευθυντής της Σχολής (υπογράφει όλα τα δελτία)
+				Διευθυντής της Σχολής (υπογράφει όλα τα έγγραφα)
 				<select
 					class={field}
 					disabled={busy()}

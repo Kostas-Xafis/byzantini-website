@@ -99,6 +99,11 @@
 		vertical-align: -0.125em;
 		flex-shrink: 0;
 	}
+	/* The browser's own «x» in a search field ignores the theme (a pale blue cross on the dark dashboard, no hover):
+	   search fields draw their own clear button (e.g. PupilPicker, «Βρείτε μαθητή»). */
+	input[type="search"]::-webkit-search-cancel-button {
+		appearance: none;
+	}
 }
 
 @layer components {

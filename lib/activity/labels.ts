@@ -102,9 +102,9 @@ export const ACTIVITY_GROUPS: Record<string, string> = {
 	Errors: "Σφάλματα",
 	GoogleContacts: "Επαφές Google",
 	InterestDeclarations: "Δηλώσεις ενδιαφέροντος",
-	Certificates: "Βοηθήματα",
-	ExamMinutes: "Βοηθήματα",
-	ExamSheets: "Δελτία υποψηφίων",
+	Certificates: "Έγγραφα Σχολής",
+	ExamMinutes: "Έγγραφα Σχολής",
+	ExamSheets: "Έγγραφα Σχολής",
 };
 
 /** Endpoint groups behind one category name (e.g. «Βιβλία» → Books, Wholesalers). */

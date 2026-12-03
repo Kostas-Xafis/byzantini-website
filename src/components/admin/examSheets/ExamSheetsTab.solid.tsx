@@ -6,19 +6,19 @@ import { currentSchoolYear, schoolYearOf } from "@lib/pupils/years";
 import { parseDayMonthYear } from "@utilities/forms";
 import type { APIResponse } from "@routes/index.client";
 import { For, Show, createEffect, createMemo, createSignal, onMount } from "solid-js";
-import { Badge, PanelCollapsible, cardClass, hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
+import { Badge, PanelCard, cardClass, hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import ExamSheetEditor, { type SheetEntry } from "./ExamSheetEditor.solid";
 import { signerName } from "./ExamSheetPaper.solid";
-import ExamSheetsSettings from "./ExamSheetsSettings.solid";
 
 /**
- * «Δελτία Υποψηφίων» (every admin): the candidate sheets of the June Πτυχιακές / Διπλωματικές exams.
+ * «Δελτία Υποψηφίων» tab of «Έγγραφα Σχολής» (every admin): the candidate sheets of the June Πτυχιακές / Διπλωματικές exams.
  *
  * Every pupil in the exam year's final class has a sheet, filled in from the register (lib/examSheets/build.ts),
  * one list per department (Βυζαντινή, each traditional instrument). Nobody is ticked at first: the secretariat ticks
  * the candidates (one by one or «Όλοι» per department), gives each department its protocol number and date, fixes what the register cannot know in
  * «Επεξεργασία», and prints (the print page opens in a new tab: «Εκτύπωση» → «Αποθήκευση ως PDF» or the printer).
+ * The principal, the stamp and the decisions are set in the page's «Υπογραφές και αποφάσεις» tab.
  */
 
 type ListData = APIResponse["ExamSheets.list"];
@@ -33,7 +33,7 @@ const yearOptions = () => {
 	return [start, start - 1, start - 2].map(schoolYearOf);
 };
 
-export default function ExamSheetsPage() {
+export default function ExamSheetsTab() {
 	const [year, setYear] = createSignal(currentSchoolYear());
 	const [kind, setKind] = createSignal<ExamKind>("ptyxio");
 	const [data, setData] = createSignal<ListData | null>(null);
@@ -134,48 +134,45 @@ export default function ExamSheetsPage() {
 	};
 
 	return (
-		<div class="h-full min-h-0 w-full overflow-y-auto bg-page text-ink">
-			<div class="mx-auto grid w-full max-w-5xl gap-5 px-4 py-6 sm:px-8 sm:py-10">
-				<header class="grid gap-1">
-					<h1 class="font-anaktoria text-4xl">Δελτία Υποψηφίων</h1>
-					<p class="text-sm text-ink-muted sm:text-base">
-						Τα δελτία των Πτυχιακών και Διπλωματικών εξετάσεων, συμπληρωμένα από το Μαθητολόγιο. Επιλέξτε όσους εξετάζονται (ένας ένας ή όλο το
-						τμήμα), ελέγξτε τις σημειώσεις και τυπώστε.
-					</p>
-				</header>
-
-				<div class={`${cardClass} flex flex-wrap items-end gap-4 p-4`}>
-					<label class="grid gap-1 text-sm font-semibold">
-						Σχολικό έτος
-						<select class={field} value={year()} onChange={(e) => select({ year: e.currentTarget.value })}>
-							<For each={yearOptions()}>{(y) => <option value={y}>{y}</option>}</For>
-						</select>
-					</label>
-					<div class="grid gap-1 text-sm font-semibold">
-						Εξετάσεις
-						<div class="flex rounded-lg border border-line p-0.5" role="radiogroup" aria-label="Εξετάσεις">
-							<For each={["ptyxio", "diploma"] as ExamKind[]}>
-								{(k) => (
-									<button
-										type="button"
-										role="radio"
-										aria-checked={kind() === k}
-										class="rounded-md px-3 py-1.5 font-bold transition-colors"
-										classList={{ "bg-brand text-brand-ink": kind() === k, "text-ink-muted hover:text-ink": kind() !== k }}
-										onClick={() => {
-											if (kind() !== k) select({ kind: k });
-										}}>
-										{EXAM_KIND_LABELS[k].label}
-									</button>
-								)}
-							</For>
+		<>
+			<div class="grid gap-5">
+				<PanelCard
+					icon="certificate"
+					title="Δελτία Υποψηφίων"
+					description="Τα δελτία των Πτυχιακών και Διπλωματικών εξετάσεων, συμπληρωμένα από το Μαθητολόγιο. Επιλέξτε όσους εξετάζονται (ένας ένας ή όλο το τμήμα), ελέγξτε τις σημειώσεις και τυπώστε.">
+					<div class="flex flex-wrap items-end gap-4">
+						<label class="grid gap-1 text-sm font-semibold">
+							Σχολικό έτος
+							<select class={field} value={year()} onChange={(e) => select({ year: e.currentTarget.value })}>
+								<For each={yearOptions()}>{(y) => <option value={y}>{y}</option>}</For>
+							</select>
+						</label>
+						<div class="grid gap-1 text-sm font-semibold">
+							Εξετάσεις
+							<div class="flex rounded-lg border border-line p-0.5" role="radiogroup" aria-label="Εξετάσεις">
+								<For each={["ptyxio", "diploma"] as ExamKind[]}>
+									{(k) => (
+										<button
+											type="button"
+											role="radio"
+											aria-checked={kind() === k}
+											class="rounded-md px-3 py-1.5 font-bold transition-colors"
+											classList={{ "bg-brand text-brand-ink": kind() === k, "text-ink-muted hover:text-ink": kind() !== k }}
+											onClick={() => {
+												if (kind() !== k) select({ kind: k });
+											}}>
+											{EXAM_KIND_LABELS[k].label}
+										</button>
+									)}
+								</For>
+							</div>
 						</div>
+						<button type="button" class={`${primaryButtonClass} ml-auto`} disabled={loading()} onClick={() => openPrint(data()?.sheets ?? [])}>
+							<Icon name="printer" />
+							Εκτύπωση όλων ({included(data()?.sheets ?? []).length})
+						</button>
 					</div>
-					<button type="button" class={`${primaryButtonClass} ml-auto`} disabled={loading()} onClick={() => openPrint(data()?.sheets ?? [])}>
-						<Icon name="printer" />
-						Εκτύπωση όλων ({included(data()?.sheets ?? []).length})
-					</button>
-				</div>
+				</PanelCard>
 
 				<Show when={data()} fallback={<p class={hintClass}>{loading() ? "Φόρτωση…" : "Τα δελτία δεν φορτώθηκαν."}</p>}>
 					<Show
@@ -276,19 +273,6 @@ export default function ExamSheetsPage() {
 						</For>
 					</Show>
 				</Show>
-
-				<PanelCollapsible
-					id="exam-sheets-settings"
-					icon="feather"
-					title="Διευθυντής και αποφάσεις"
-					description="Ο Διευθυντής που υπογράφει τα δελτία και οι υπουργικές αποφάσεις των κατατακτηρίων.">
-					<ExamSheetsSettings
-						signers={data()?.signers ?? []}
-						directorId={data()?.director_id ?? null}
-						stamp={data()?.stamp ?? ""}
-						onChanged={() => void load()}
-					/>
-				</PanelCollapsible>
 			</div>
 
 			<ExamSheetEditor
@@ -302,7 +286,7 @@ export default function ExamSheetsPage() {
 				onClose={() => setEditing(null)}
 				onSaved={updateEntry}
 			/>
-		</div>
+		</>
 	);
 }
 

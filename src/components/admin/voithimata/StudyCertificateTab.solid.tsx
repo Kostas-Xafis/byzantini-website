@@ -198,7 +198,7 @@ export default function StudyCertificateTab() {
 
 									<Show when={!pupil().director}>
 										<p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-											Δεν έχει οριστεί ο Διευθυντής που υπογράφει: «Δελτία Υποψηφίων» → «Διευθυντής και αποφάσεις».
+											Δεν έχει οριστεί ο Διευθυντής που υπογράφει: ορίστε τον στις «Υπογραφές και αποφάσεις».
 										</p>
 									</Show>
 									<Show when={(built()?.warnings.length ?? 0) > 0}>

@@ -3,7 +3,7 @@ import { API, type APIResponse } from "@routes/index.client";
 import { useNavigate } from "@solidjs/router";
 import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import Spinner from "../other/Spinner.solid";
-import { cardClass, primaryButtonClass } from "./Panel.solid";
+import { SearchClearButton, cardClass, primaryButtonClass } from "./Panel.solid";
 import Icon from "@components/other/Icon.solid";
 import type { IconName } from "@lib/icons";
 
@@ -203,6 +203,9 @@ function PupilSearchCard(props: { schoolYear: string }) {
 						value={query()}
 						onInput={(e) => setQuery(e.currentTarget.value)}
 					/>
+					<Show when={query()}>
+						<SearchClearButton onClick={() => setQuery("")} />
+					</Show>
 				</label>
 				<button type="submit" class={`${primaryButtonClass} shrink-0 max-sm:px-3`} aria-label="Αναζήτηση">
 					<Icon name="arrow-right" class="sm:hidden" />

@@ -171,18 +171,15 @@ describe("a new Πρακτικό", () => {
 		candidate(4, "par-14", "ptyxio", "Γαμμάκης"),
 	];
 
-	test("the principal presides, the department's free candidates are listed (πτυχία first, by surname)", () => {
+	test("the principal presides; nobody is listed until the secretariat adds them", () => {
 		const doc = newMinutes({
 			kind: "final",
 			schoolYear: "2025-2026",
 			department: "byz",
 			director: { id: 7, fullname: "π. Ανδρέας Μιχαηλίδης" },
-			candidates,
-			taken: new Set(["3:ptyxio"]),
 		});
 		expect(doc.committee).toEqual([{ teacher_id: 7, name: "Μιχαηλίδης Ανδρέας", name_acc: "", role: "Διευθυντή της Σχολής, ως Πρόεδρο" }]);
-		expect(doc.entries.map((e) => e.pupil_id)).toEqual([2, 1]);
-		expect(doc.entries[0]).toMatchObject({ title: "ΠΤΥΧΙΟ", grade: "" });
+		expect(doc.entries).toEqual([]);
 		expect(doc.name_order).toBe("first_last");
 		expect(doc.department_title).toBe("Βυζαντινής Μουσικής");
 		expect(doc.representative).toEqual({ name: "", gender: "F" });
@@ -195,10 +192,9 @@ describe("a new Πρακτικό", () => {
 			department: "par-14",
 			instrumentName: "Κλαρίνο",
 			previous: { decision: "100/01.06.2026", exam_time: "18:00", representative: { name: "Ζαχαρίου Μαρία", gender: "F" } },
-			candidates,
 		});
 		expect(doc.committee[0]).toMatchObject({ teacher_id: null, name: "" });
-		expect(doc.entries.map((e) => e.pupil_id)).toEqual([4]);
+		expect(doc.entries).toEqual([]);
 		expect(doc.name_order).toBe("last_first");
 		expect(doc.department_title).toBe("Παραδοσιακού Κλαρίνου");
 		expect([doc.decision, doc.exam_time, doc.representative.name]).toEqual(["100/01.06.2026", "18:00", "Ζαχαρίου Μαρία"]);
@@ -311,17 +307,7 @@ describe("«Πρακτικό κατατακτηρίων εξετάσεων»", (
 		expect(sectionLetter(others, VIOLI.replace("Βιολί", "Ταμπουράς"), "")).toBe("Δ");
 	});
 
-	test("a new Πρακτικό: the marked placements of the department, the year's day and decision", () => {
-		const placed = (pupil_id: number, last_name: string, flagged: boolean, department = "par-12"): MinutesCandidate => ({
-			pupil_id,
-			department,
-			exam: "",
-			first_name: "Όνομα",
-			last_name,
-			father: "Πατέρας",
-			title: "Α΄ Ανωτέρα",
-			flagged,
-		});
+	test("a new Πρακτικό of the κατατακτήριες: the year's day and decision, nobody listed yet", () => {
 		const doc = newMinutes({
 			kind: "placement",
 			schoolYear: "2026-2027",
@@ -332,11 +318,9 @@ describe("«Πρακτικό κατατακτηρίων εξετάσεων»", (
 			decision: "100/07.10.2026",
 			previous: { decision: "999/01.06.2026", exam_time: "18:00", representative: { name: "Μαρία Ζαχαρίου", gender: "F" } },
 			others: [{ section: "Α", department_title: "Σχολή Βυζαντινής Μουσικής", exam_date: "2026-10-15" }],
-			candidates: [placed(1, "Ζητάκης", true), placed(2, "Αλφάκης", true), placed(3, "Βητάκης", false), placed(4, "Γαμμάκης", true, "byz")],
 		});
 		expect(doc.committee[0]).toEqual({ teacher_id: 7, name: "π. Ανδρέας Μιχαηλίδης", name_acc: "", role: "Διευθυντή της Σχολής, ως Πρόεδρο" });
-		expect(doc.entries.map((e) => e.pupil_id)).toEqual([2, 1]);
-		expect(doc.entries[0]).toMatchObject({ title: "Α΄ Ανωτέρα", exam: "", grade: "" });
+		expect(doc.entries).toEqual([]);
 		expect([doc.exam_date, doc.decision, doc.exam_time]).toEqual(["2026-10-16", "100/07.10.2026", "18:00"]);
 		expect([doc.department_title, doc.section, doc.instrument]).toEqual([VIOLI, "Β", "Βιολί"]);
 	});
@@ -383,7 +367,7 @@ describe("every department's default Πρακτικό can be saved", () => {
 		test(kind, () => {
 			for (const department of departments) {
 				const name = INSTRUMENTS[Number(department.slice(4))] ?? "";
-				const doc = newMinutes({ kind, schoolYear: "2026-2027", department, instrumentName: name, candidates: [] });
+				const doc = newMinutes({ kind, schoolYear: "2026-2027", department, instrumentName: name });
 				const parsed = z_MinutesSave.safeParse({ id: null, ...doc });
 				expect(parsed.success ? "" : `${department}: ${JSON.stringify(parsed.error.issues)}`).toBe("");
 			}

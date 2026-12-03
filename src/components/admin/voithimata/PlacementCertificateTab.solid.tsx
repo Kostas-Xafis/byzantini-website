@@ -28,7 +28,7 @@ import PupilPicker from "./PupilPicker.solid";
  *
  * - The year's exam day is stored (`Certificates.savePlacementDate`); the ministry decision comes from the «Δελτία
  *   Υποψηφίων» settings and the issue date defaults to the exam day: both can be changed for this print only.
- * - The list holds the enrollments marked «Κατάταξη» (ticked for printing) and, on request, the first enrollments of a
+ * - The list holds the enrollments marked «Κατάταξη» (none ticked at first) and, on request, the first enrollments of a
  *   department above its starting class without that mark (the register's older years; not ticked).
  * - A pupil picked by name (or `?pupil=<id>` from the Μαθητολόγιο card) shows their placements, and any other of their
  *   enrollments can be used when the register lacks the mark.
@@ -87,7 +87,8 @@ export default function PlacementCertificateTab() {
 			const wanted = pending();
 			const extra = wanted && wanted.class_year && !loaded.rows.some((r) => rowKey(r) === rowKey(wanted)) ? [wanted] : [];
 			setExtras(extra);
-			setSelected(new Set([...loaded.rows.filter((r) => r.flagged), ...extra, ...(wanted ? [wanted] : [])].map(rowKey)));
+			// Nothing is ticked by itself: the secretariat picks whom to print (only a pupil asked for by name is ticked).
+			setSelected(new Set(wanted ? [rowKey(wanted)] : []));
 			if (wanted) {
 				if (!wanted.flagged && loaded.rows.some((r) => rowKey(r) === rowKey(wanted))) setShowInferred(true);
 				setEditingKey(rowKey(wanted));
@@ -261,13 +262,13 @@ export default function PlacementCertificateTab() {
 									label="Υπουργική απόφαση"
 									value={decision()}
 									onInput={setDecision}
-									hint="Από τα «Δελτία Υποψηφίων» → «Διευθυντής και αποφάσεις». Η αλλαγή εδώ ισχύει μόνο για αυτή την εκτύπωση."
+									hint="Από τις «Υπογραφές και αποφάσεις». Η αλλαγή εδώ ισχύει μόνο για αυτή την εκτύπωση."
 								/>
 								<DateField label="Ημερομηνία βεβαιώσεων (κενή: των εξετάσεων)" name="placement-issue-date" value="" onChange={setIssueDate} />
 							</div>
 							<Show when={!loaded.director}>
 								<p class="text-sm text-amber-800 dark:text-amber-200">
-									Δεν έχει οριστεί ο Διευθυντής που υπογράφει: «Δελτία Υποψηφίων» → «Διευθυντής και αποφάσεις».
+									Δεν έχει οριστεί ο Διευθυντής που υπογράφει: ορίστε τον στις «Υπογραφές και αποφάσεις».
 								</p>
 							</Show>
 						</div>

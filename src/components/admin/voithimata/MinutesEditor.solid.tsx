@@ -459,7 +459,9 @@ function EditorBody(props: {
 							</button>
 						</div>
 
-						<Show when={d().entries.length > 0} fallback={<p class={hintClass}>Δεν έχουν προστεθεί υποψήφιοι.</p>}>
+						<Show
+							when={d().entries.length > 0}
+							fallback={<p class={hintClass}>Δεν έχουν προστεθεί υποψήφιοι: προσθέστε τους από τη λίστα παρακάτω.</p>}>
 							<ol class="grid gap-2">
 								<Index each={d().entries}>
 									{(entry, i) => (

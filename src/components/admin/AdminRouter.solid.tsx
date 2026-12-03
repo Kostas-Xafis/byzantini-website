@@ -1,13 +1,12 @@
 import type { Permission } from "@lib/auth/roles";
-import { Route, Router } from "@solidjs/router";
+import { Navigate, Route, Router } from "@solidjs/router";
 import { Show, type Component } from "solid-js";
 import { useCurrentUser } from "./currentUser";
 import AccountPage from "./AccountPage.solid.tsx";
 import ActivityPage from "./ActivityPage.solid.tsx";
 import ContactsPage from "./ContactsPage.solid.tsx";
 import ErrorsPage from "./ErrorsPage.solid.tsx";
-import ExamSheetsPage from "./examSheets/ExamSheetsPage.solid.tsx";
-import VoithimataPage from "./voithimata/VoithimataPage.solid.tsx";
+import DocumentsPage from "./documents/DocumentsPage.solid.tsx";
 import InterestPage from "./InterestPage.solid.tsx";
 import AdminPage from "./AdminPage.solid.tsx";
 import AnnouncementsTable from "./AnnouncementsTable.solid.tsx";
@@ -56,8 +55,10 @@ export default function AdminRouter() {
 				<Route path="/admin/registrations" component={RegistrationsTable} />
 				<Route path="/admin/pupils" component={PupilsPage} />
 				<Route path="/admin/interest" component={InterestPage} />
-				<Route path="/admin/exam-sheets" component={ExamSheetsPage} />
-				<Route path="/admin/voithimata" component={VoithimataPage} />
+				<Route path="/admin/documents" component={DocumentsPage} />
+				{/* The pages «Έγγραφα Σχολής» replaced (links in old bookmarks and notes). */}
+				<Route path="/admin/voithimata" component={() => <Navigate href={({ location }) => `/admin/documents${location.search}`} />} />
+				<Route path="/admin/exam-sheets" component={() => <Navigate href="/admin/documents?tab=deltia" />} />
 				<Route path="/admin/books" component={BooksTable} />
 				<Route path="/admin/payments" component={PaymentsTable} />
 				<Route path="/admin/payoffs" component={PayoffsTable} />

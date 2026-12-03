@@ -125,3 +125,17 @@ export function Badge(props: { children: JSX.Element; tone?: "neutral" | "succes
 		</span>
 	);
 }
+
+/** The «x» that empties a search field (the browser's own one is hidden in global.css: it ignored the theme). */
+export function SearchClearButton(props: { onClick: () => void; class?: string }) {
+	return (
+		<button
+			type="button"
+			aria-label="Καθαρισμός αναζήτησης"
+			title="Καθαρισμός"
+			class={`grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-ink-muted transition-colors hover:bg-accent-soft hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent-ink ${props.class ?? ""}`}
+			onClick={() => props.onClick()}>
+			<Icon name="close" class="text-sm" />
+		</button>
+	);
+}
