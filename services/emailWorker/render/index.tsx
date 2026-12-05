@@ -9,6 +9,7 @@ import { EpistrofiMathiton } from "./emails/EpistrofiMathiton";
 import { AgiasmosAponomi } from "./emails/AgiasmosAponomi";
 import { AgiasmosAponomiKathigites } from "./emails/AgiasmosAponomiKathigites";
 import { SeminarioVyzantinis } from "./emails/SeminarioVyzantinis";
+import { SeminarioVyzantinisVideo } from "./emails/SeminarioVyzantinisVideo";
 import { GoogleReview } from "./emails/GoogleReview";
 import { UpenthimisiEggrafisKathigites } from "./emails/UpenthimisiEggrafisKathigites";
 
@@ -115,5 +116,9 @@ export const templates: TemplateDef[] = [
 	{
 		name: "2026/seminario_vyzantinis.html",
 		build: () => <SeminarioVyzantinis token={"{{token}}"} />,
+	},
+	{
+		name: "2026/seminario_vyzantinis_video.html",
+		build: () => <SeminarioVyzantinisVideo token={"{{token}}"} />,
 	},
 ];

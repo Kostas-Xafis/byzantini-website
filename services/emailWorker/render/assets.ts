@@ -39,3 +39,6 @@ export const SEMINAR_POSTER_FILENAME = "Σεμινάριο Βυζαντινής 
 
 /** The announcement page (its URL is the title with spaces, ending in a slash). */
 export const SEMINAR_ANNOUNCEMENT_URL = siteHref("/sxoli/anakoinoseis/" + encodeURIComponent("Σεμινάριο βυζαντινής μουσικής") + "/");
+
+/** The secretariat's Google Form for requests for the seminar's video recording (and attendance certificates). */
+export const SEMINAR_VIDEO_FORM_URL = "https://forms.gle/TVtZuarufgJKKEjc9";
