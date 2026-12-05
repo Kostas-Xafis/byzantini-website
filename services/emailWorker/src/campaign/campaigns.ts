@@ -161,12 +161,13 @@ export const campaigns: Record<string, CampaignConfig> = {
 	},
 	"seminario-vyzantinis-2026-video": {
 		id: "seminario-vyzantinis-2026-video",
-		title: "Βιντεοσκόπηση – Σεμινάριο Βυζαντινής Μουσικής 2/12/2026, αιτήσεις μέσω φόρμας (ίδιο κοινό με την πρόσκληση)",
+		title: "Βιντεοσκόπηση – Σεμινάριο Βυζαντινής Μουσικής 2/12/2026, αιτήσεις μέσω φόρμας (όλοι οι σπουδαστές 2024-today)",
 		subject: "Διάθεση βιντεοσκόπησης του Σεμιναρίου Βυζαντινής Μουσικής",
 		htmlTemplateName: "2026/seminario_vyzantinis_video.html",
 		plainTextTemplateName: "2026/seminario_vyzantinis_video.txt",
-		// Same audience as the invitation.
-		getRecipients: (db) => getSeminarRecipients(db),
+		// Everyone registered in the last three school years: since the invitation the database holds the older
+		// records too, and the follow-up does not need to reach every Byzantine-music pupil ever enrolled.
+		getRecipients: (db) => getLastThreeYearsStudentRecipients(db),
 		// The principal asked for the poster again: embedded in the template AND attached.
 		getAttachments: async () => [await urlAttachment(SEMINAR_POSTER_URL, SEMINAR_POSTER_FILENAME)],
 		paceMs: 800,
