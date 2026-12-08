@@ -819,3 +819,110 @@ export const z_MinutesList = z.object({
 	exam_date: z.string(),
 	decision: z.string(),
 });
+
+/* ---- «Μαζικά email» (migration 0020, lib/campaigns) ---- */
+
+const z_OptionalSchoolYear = z.union([z.literal(""), z_SchoolYear]);
+const z_ClassId = z.number().int().min(0).max(2, "Μη έγκυρο τμήμα");
+const idList = (max: number) => z.array(z.number().int().positive()).max(max, `Έως ${max} επιλογές`);
+
+/** The limits keep a group's query under D1's 100 bound values. */
+export const z_AudienceGroup = z.discriminatedUnion("type", [
+	z.object({
+		type: z.literal("students"),
+		years: z.array(z_SchoolYear).max(15, "Έως 15 σχολικά έτη (ή κανένα, για όλα)"),
+		departments: z.array(z.object({ class_id: z_ClassId, class_years: z.array(z.string().max(40)).max(11) })).max(3),
+		teacher_ids: idList(30),
+		instrument_ids: idList(20),
+		not_enrolled_in: z_OptionalSchoolYear,
+	}),
+	z.object({ type: z.literal("teachers"), class_ids: z.array(z_ClassId).max(3), teacher_ids: idList(90) }),
+	z.object({ type: z.literal("newsletter"), not_enrolled_since: z_OptionalSchoolYear }),
+]);
+export const z_Audience = z.array(z_AudienceGroup).max(10, "Έως 10 ομάδες παραληπτών");
+
+export const z_CampaignFile = z.object({
+	key: z.string().regex(/^emails\/(files|attachments)\/[\w.-]+$/, "Μη έγκυρο αρχείο"),
+	name: z.string().min(1).max(200),
+	type: z.string().max(120),
+	size: z.number().int().min(0),
+	kind: z.enum(["image", "attachment"]),
+});
+
+const campaignFields = {
+	subject: z.string().trim().max(200, "Ο τίτλος είναι πολύ μεγάλος (έως 200 χαρακτήρες)"),
+	body: z.string().max(20000, "Το κείμενο είναι πολύ μεγάλο (έως 20.000 χαρακτήρες)"),
+	button_label: z.string().trim().max(80, "Το κείμενο του κουμπιού είναι πολύ μεγάλο (έως 80 χαρακτήρες)"),
+	button_url: z.union([
+		z.literal(""),
+		z
+			.string()
+			.trim()
+			.max(1000)
+			.regex(/^https?:\/\/[^\s"<>]+$/i, "Ο σύνδεσμος του κουμπιού πρέπει να ξεκινά με https://"),
+	]),
+	audience: z_Audience,
+	files: z.array(z_CampaignFile).max(12, "Έως 12 αρχεία"),
+};
+export const z_CampaignSave = z.object({ id: z.number().int().positive().optional(), ...campaignFields });
+
+export const CAMPAIGN_STATUSES = ["draft", "sending", "paused", "sent", "cancelled"] as const;
+export const z_CampaignSummary = z.object({
+	id: z.number().int(),
+	status: z.enum(CAMPAIGN_STATUSES),
+	subject: z.string(),
+	dry_run: z.number().int(),
+	pause_reason: z.string(),
+	not_before: z.number().int(),
+	created_by: z.string(),
+	sent_by: z.string(),
+	updated_at: z.number().int(),
+	started_at: z.number().int().nullable(),
+	finished_at: z.number().int().nullable(),
+	total: z.number().int(),
+	sent: z.number().int(),
+	failed: z.number().int(),
+	skipped: z.number().int(),
+});
+export const z_Campaign = z_CampaignSummary.extend({
+	body: z.string(),
+	button_label: z.string(),
+	button_url: z.string(),
+	audience: z_Audience,
+	files: z.array(z_CampaignFile),
+	/** The addresses that did not get it, with the reason. */
+	problems: z.array(z.object({ email: z.string(), status: z.string(), error: z.string() })),
+});
+export const z_CampaignOptions = z.object({
+	years: z.array(z.string()),
+	teachers: z.array(z.object({ id: z.number().int(), fullname: z.string(), former: z.boolean() })),
+	instruments: z.array(z.object({ id: z.number().int(), name: z.string(), type: z.string() })),
+});
+export const z_CampaignAudienceCount = z.object({
+	total: z.number().int(),
+	teachers: z.number().int(),
+	/** How many each group holds by itself (the total counts an address once). */
+	counts: z.array(z.number().int()),
+});
+/** `total`: the number the admin confirmed. If the audience has changed since, nothing is sent. */
+export const z_CampaignSend = z.object({ id: z.number().int().positive(), total: z.number().int().positive("Δεν υπάρχουν παραλήπτες") });
+export const z_CampaignAction = z.object({ id: z.number().int().positive(), action: z.enum(["pause", "resume", "cancel", "retry"]) });
+export const z_CampaignReviewInput = z.object({
+	subject: campaignFields.subject,
+	body: z.string().trim().min(1, "Γράψτε πρώτα το κείμενο").max(6000, "Η αυτόματη διόρθωση δέχεται έως 6.000 χαρακτήρες"),
+});
+export const z_CampaignReview = z.object({
+	subject: z.string(),
+	body: z.string(),
+	notes: z.array(z.string()),
+	/** Links, emails and numbers of the draft that the proposal lost or made up. */
+	lost: z.array(z.string()),
+	added: z.array(z.string()),
+});
+export const z_CampaignFileUpload = z.object({
+	name: z.string().min(1, "Μη έγκυρο όνομα αρχείου").max(200, "Μη έγκυρο όνομα αρχείου"),
+	kind: z.enum(["image", "attachment"]),
+	fileType: z.string().max(120),
+	fileData: z_BlobUpload,
+});
+export const z_EmailOptout = z.object({ email: z.string().trim().pipe(z.email("Μη έγκυρο email").max(254)) });

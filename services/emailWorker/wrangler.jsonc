@@ -17,16 +17,21 @@
 	// `--dev` writes them into this folder's local state (.wrangler/state), which `wrangler dev` reads.
 	"r2_buckets": [{ "binding": "BUCKET", "bucket_name": "byzantini-bucket" }],
 
-	// The website's production database — read/written only by the «Σφάλματα» digest cron
-	// (src/errorDigest.ts: sys_errors, sys_users). Same id as the site's top-level/production `DB`, so a
+	// Proofreading of a «Μαζικά email» draft (src/review.ts). Always Cloudflare's real models, also from `wrangler dev`.
+	"ai": { "binding": "AI" },
+
+	// The website's production database — read/written only by the crons: the «Σφάλματα» digest
+	// (src/errorDigest.ts: sys_errors, sys_users) and the «Μαζικά email» queue (src/campaignQueue.ts: email_campaigns). Same id as the site's top-level/production `DB`, so a
 	// local run with `--persist-to ../../.wrangler/state` sees the site's local dev database.
 	"d1_databases": [
 		{ "binding": "DB", "database_name": "byzantini-db", "database_id": "20e4783b-f1b4-4362-ba76-7694c91cacce" }
 	],
 
 	// Every 15 minutes: email the sysadmins any new server errors (nothing is sent when there are none).
-	// Test locally: `bunx wrangler dev --config wrangler.jsonc --test-scheduled` then GET /__scheduled.
-	"triggers": { "crons": ["*/15 * * * *"] },
+	// Every minute: the next emails of a «Μαζικά email» campaign (one small query when there is none).
+	// Test locally: `bunx wrangler dev --config wrangler.jsonc --persist-to ../../.wrangler/state --test-scheduled`, then
+	// GET /__scheduled?cron=*/15+*+*+*+* or /__scheduled?cron=*+*+*+*+*.
+	"triggers": { "crons": ["*/15 * * * *", "* * * * *"] },
 
 	// No `vars`. The worker sends real email only with the production switch, the Cloudflare secret DRY_RUN=false
 	// (`bunx wrangler secret put DRY_RUN --config wrangler.jsonc`; src/dryRun.ts). Secrets survive a deploy and are

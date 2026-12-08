@@ -7,6 +7,7 @@ import ActivityPage from "./ActivityPage.solid.tsx";
 import ContactsPage from "./ContactsPage.solid.tsx";
 import ErrorsPage from "./ErrorsPage.solid.tsx";
 import DocumentsPage from "./documents/DocumentsPage.solid.tsx";
+import EmailsPage from "./emails/EmailsPage.solid.tsx";
 import InterestPage from "./InterestPage.solid.tsx";
 import AdminPage from "./AdminPage.solid.tsx";
 import AnnouncementsTable from "./AnnouncementsTable.solid.tsx";
@@ -56,6 +57,7 @@ export default function AdminRouter() {
 				<Route path="/admin/pupils" component={PupilsPage} />
 				<Route path="/admin/interest" component={InterestPage} />
 				<Route path="/admin/documents" component={DocumentsPage} />
+				<Route path="/admin/emails" component={EmailsPage} />
 				{/* The pages «Έγγραφα Σχολής» replaced (links in old bookmarks and notes). */}
 				<Route path="/admin/voithimata" component={() => <Navigate href={({ location }) => `/admin/documents${location.search}`} />} />
 				<Route path="/admin/exam-sheets" component={() => <Navigate href="/admin/documents?tab=deltia" />} />

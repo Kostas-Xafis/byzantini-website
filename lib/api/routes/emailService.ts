@@ -58,6 +58,22 @@ export async function sendAutomatedEmail(env: Record<string, any> | undefined, p
 }
 
 /**
+ * The emails worker's calls for the «Μαζικά email» page: `/review` (proofread a draft) and `/campaign-test` (one copy to
+ * its author). On preview the copy is a dry run, like every other email.
+ */
+export async function callCampaignService(env: Record<string, any> | undefined, path: "/review" | "/campaign-test", payload: object): Promise<Response> {
+	const service = (env ?? {})["EMAIL_SERVICE"] as Fetcher | undefined;
+	const siteEnv = getEnv();
+	const authToken = siteEnv.AUTOMATED_EMAILS_SERVICE_AUTH_TOKEN;
+	if (!service || !authToken) throw new Error("Unauthorized access to the email service");
+	return service.fetch(`https://email-service.internal${path}`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ ...payload, authToken, ...(siteEnv.EMAIL_DRY_RUN === "1" ? { dryRun: true } : {}) }),
+	});
+}
+
+/**
  * Sends after the response, without holding it up: the send is handed to `waitUntil`
  * (`runInBackground`), and a failure, or a non-2xx answer of the emails worker, is
  * logged under `label`, never thrown.

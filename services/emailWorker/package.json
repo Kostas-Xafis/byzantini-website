@@ -13,6 +13,7 @@
 		"campaign": "bun src/cli.ts",
 		"remove-suppressed": "bun scripts/removeSuppressed.ts",
 		"templates:build": "bun scripts/buildTemplates.ts",
+		"campaign-shell": "bun scripts/buildCampaignShell.tsx",
 		"sms:check": "bun scripts/checkSms.ts",
 		"test": "bun test tests/",
 		"test:watch": "bun test --watch tests/"

@@ -1,6 +1,9 @@
+import { withAttachments } from "./attachmentBody";
+import { attachmentsJson, personalise, runCampaignQueue, type CampaignEmail, type SendResult } from "./campaignQueue";
 import { decideDryRun, type DryRunDecision } from "./dryRun";
 import { runErrorDigest } from "./errorDigest";
 import { logRequest, toErrorMessage, NONE, type RequestOutcome } from "./observability";
+import { reviewDraft, type ReviewAi } from "./review";
 
 export interface Env {
 	/**
@@ -25,10 +28,12 @@ export interface Env {
 	 */
 	ANALYTICS?: AnalyticsEngineDataset;
 	/**
-	 * The website's D1 database (byzantini-db) — read by the «Σφάλματα» digest cron only (`sys_errors`,
-	 * `sys_users`). Optional so `fetch` keeps working where the binding is absent.
+	 * The website's D1 database (byzantini-db), for the crons only: the «Σφάλματα» digest (`sys_errors`, `sys_users`) and
+	 * the «Μαζικά email» queue (`email_campaigns`). Optional so `fetch` keeps working where the binding is absent.
 	 */
 	DB?: D1Database;
+	/** Cloudflare's models, for proofreading a «Μαζικά email» draft (review.ts). */
+	AI?: ReviewAi;
 }
 
 interface MailRequest {
@@ -42,6 +47,27 @@ interface MailRequest {
 	/** `true`: render and log only (the preview site sends it, `EMAIL_DRY_RUN=1`). It can only turn sending off. */
 	dryRun?: boolean;
 }
+
+/** `POST /review`: proofread a draft. */
+interface ReviewRequest {
+	authToken?: string;
+	subject?: string;
+	body?: string;
+}
+
+/** `POST /campaign-test`: one copy of a campaign, as it would leave, to the admin who wrote it. */
+interface CampaignTestRequest {
+	authToken?: string;
+	to?: string;
+	subject?: string;
+	html?: string;
+	text?: string;
+	files?: { key: string; name: string; kind: string }[];
+	dryRun?: boolean;
+}
+
+/** The cron of the «Μαζικά email» queue (wrangler.jsonc `triggers`); the other one is the error digest's. */
+const QUEUE_CRON = "* * * * *";
 
 const SENDER_EMAIL = "no-reply@musicschool-metamorfosi.gr";
 const SENDER_NAME = "Σχολή Βυζαντινής & Παραδοσιακής Μουσικής";
@@ -106,10 +132,22 @@ export default {
 			headers,
 		});
 	},
-	/** Cron (wrangler.jsonc `triggers`): emails the sysadmins new server errors — see errorDigest.ts. */
-	async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+	/**
+	 * Crons (wrangler.jsonc `triggers`): every minute the next emails of a «Μαζικά email» campaign (campaignQueue.ts),
+	 * every 15 minutes the sysadmins' digest of new server errors (errorDigest.ts).
+	 */
+	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
 		if (!env.DB) {
-			console.warn("[errors] no DB binding — digest skipped");
+			console.warn("[cron] no DB binding — skipped");
+			return;
+		}
+		if (controller.cron === QUEUE_CRON) {
+			const queueDryRun = decideDryRun(env);
+			await runCampaignQueue(env.DB, {
+				dryRun: queueDryRun.on,
+				send: (email) => sendCampaignEmail(env, email, queueDryRun),
+				loadFile: (key) => campaignFile(env, key),
+			}).catch((error) => console.error("[campaign] queue failed", error));
 			return;
 		}
 		// Like a send: real emails only with the production switch (the secret DRY_RUN=false), so a local
@@ -134,9 +172,14 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 			error: "auth_token_not_configured",
 		};
 
-	// The one endpoint: the site's EMAIL_SERVICE binding posts to `/`. (`POST /html-templates` is gone: the templates
-	// are published with `wrangler r2 object put`, scripts/buildTemplates.ts.)
-	if (new URL(request.url).pathname !== "/")
+	// Only the site's EMAIL_SERVICE binding calls: `/` sends a template, the other two serve the «Μαζικά email» page.
+	// (`POST /html-templates` is gone: the templates are published with `wrangler r2 object put`, scripts/buildTemplates.ts.)
+	const { pathname } = new URL(request.url);
+	if (pathname === "/review" || pathname === "/campaign-test") {
+		meta.endpoint = pathname.slice(1);
+		return handleCampaignRequest(request, env, meta);
+	}
+	if (pathname !== "/")
 		return {
 			response: new Response("Not found", { status: 404 }),
 			outcome: "bad_request",
@@ -175,6 +218,69 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 			error: toErrorMessage(e),
 		};
 	}
+}
+
+/** The «Μαζικά email» page's two calls: proofread a draft, or send its author a copy. */
+async function handleCampaignRequest(request: Request, env: Env, meta: RequestMeta): Promise<HandledRequest> {
+	const body = (await request.json().catch(() => null)) as (ReviewRequest & CampaignTestRequest) | null;
+	if (!(await constantTimeEqual(body?.authToken ?? "", env.SERVICE_AUTH_TOKEN!)))
+		return { response: new Response("Invalid authentication token", { status: 401 }), outcome: "unauthorized", error: "invalid_token" };
+	const failed = (error: unknown): HandledRequest => {
+		console.error(`[${meta.endpoint}]`, toErrorMessage(error));
+		return { response: new Response("Failed request", { status: 502 }), outcome: "error", error: toErrorMessage(error) };
+	};
+
+	if (meta.endpoint === "review") {
+		if (!env.AI) return failed(new Error("no AI binding"));
+		try {
+			const review = await reviewDraft(env.AI, { subject: body?.subject ?? "", body: body?.body ?? "" });
+			return { response: Response.json(review), outcome: "ok" };
+		} catch (error) {
+			return failed(error);
+		}
+	}
+
+	const { to, subject, html, text, files = [], dryRun } = body!;
+	if (!to || !subject || !html || !text)
+		return { response: new Response("Malformed request", { status: 400 }), outcome: "bad_request", error: "malformed_body" };
+	try {
+		const decision = decideDryRun(env, { request, requested: dryRun === true });
+		const result = await sendCampaignEmail(
+			env,
+			// The admin's copy: the footer shows, its link leads nowhere.
+			{ to, subject, html: personalise(html, "test"), text: personalise(text, "test"), attachments: await attachmentsJson(files, (key) => campaignFile(env, key)) },
+			decision,
+		);
+		if (!result.ok) return failed(new Error(`MailerSend responded ${result.status}: ${result.detail}`));
+		meta.count = 1;
+		return { response: Response.json({ dryRun: decision.on }), outcome: "ok" };
+	} catch (error) {
+		return failed(error);
+	}
+}
+
+/** A stored attachment. Only the panel's own folder: a request must not be able to mail any other file of the bucket. */
+const campaignFile = async (env: Env, key: string): Promise<ArrayBuffer | null> =>
+	key.startsWith("emails/attachments/") ? ((await (await env.BUCKET.get(key))?.arrayBuffer()) ?? null) : null;
+
+/** One email of a campaign. Never throws on MailerSend's answer: the queue decides by its status. */
+async function sendCampaignEmail(env: Env, email: CampaignEmail, dryRun: DryRunDecision): Promise<SendResult> {
+	if (dryRun.on) {
+		console.log(`[dry-run:${dryRun.reason}] would send to=${maskEmail(email.to)} campaign html=${email.html.length}b attachments=${email.attachments.length}b`);
+		return { ok: true };
+	}
+	const sender = { email: SENDER_EMAIL, name: SENDER_NAME };
+	const message = JSON.stringify({ from: sender, to: [{ email: email.to }], reply_to: sender, subject: email.subject, html: email.html, text: email.text });
+	const res = await fetch("https://api.mailersend.com/v1/email", {
+		method: "POST",
+		headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.MAILERSEND_API_KEY}` },
+		body: email.attachments.length ? withAttachments(message, email.attachments) : message,
+	});
+	if (res.ok) {
+		await res.body?.cancel();
+		return { ok: true };
+	}
+	return { ok: false, status: res.status, detail: maskAddresses(await res.text().catch(() => "")).slice(0, 180), retryAfterMs: Number(res.headers.get("retry-after")) * 1000 || undefined };
 }
 
 /** Renders the template and sends the email (mirrors email/src/mailserend.ts mailService). */
@@ -236,7 +342,7 @@ export async function deliverEmail(
 	});
 	if (!res.ok) {
 		// The upstream detail can repeat the recipient: mask every address in it before it reaches a log.
-		const detail = (await res.text().catch(() => "")).replace(/[^\s"'<>,;:()]+@[^\s"'<>,;:()]+/g, (m) => maskEmail(m));
+		const detail = maskAddresses(await res.text().catch(() => ""));
 		throw new Error(`MailerSend responded ${res.status}: ${detail.slice(0, 200)}`);
 	}
 	console.log(`[mail] to=${maskEmail(to)} subject=${subject} template=${label}`);
@@ -254,6 +360,8 @@ export function maskEmail(value: string): string {
 	const shown = local.slice(0, Math.min(2, local.length));
 	return `${shown}***${domain}`;
 }
+
+const maskAddresses = (text: string) => text.replace(/[^\s"'<>,;:()]+@[^\s"'<>,;:()]+/g, (m) => maskEmail(m));
 
 const getHTMLTemplate = async (env: Env, name: string, data: Record<string, string | number | undefined>) => {
 	const template = await env.BUCKET.get(`html_templates/${name}`);

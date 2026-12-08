@@ -10,7 +10,15 @@ import Icon from "../other/Icon.solid";
  * the text exactly like the public page. Keyboard: Ctrl/⌘+B, Ctrl/⌘+I, Ctrl/⌘+K.
  */
 
-type Props = { name: string; label: string; value?: string };
+type Props = {
+	name: string;
+	label: string;
+	value?: string;
+	/** Called with every change (a page that keeps the text itself, e.g. «Μαζικά email»). */
+	onText?: (text: string) => void;
+	/** Hides the editor's own preview (the page has a better one). */
+	noPreview?: boolean;
+};
 
 type Tool = { icon: IconName; label: string; keys?: string; run: (value: string, start: number, end: number) => TextEdit };
 
@@ -32,7 +40,12 @@ let uidSeq = 0;
 export default function AnnouncementTextEditor(props: Props) {
 	let textarea!: HTMLTextAreaElement;
 	const uid = `announcement-text-${++uidSeq}`;
-	const [text, setText] = createSignal(props.value ?? "");
+	const [text, setTextSignal] = createSignal(props.value ?? "");
+	const setText = (value: string) => {
+		if (value === text()) return;
+		setTextSignal(value);
+		props.onText?.(value);
+	};
 	const [preview, setPreview] = createSignal(false);
 	const previewHtml = createMemo(() => (preview() ? announcementHtml(text()) : ""));
 
@@ -70,7 +83,7 @@ export default function AnnouncementTextEditor(props: Props) {
 				<span id={uid + "-label"} class="text-lg">
 					{props.label}
 				</span>
-				<div class="flex gap-1" role="tablist" aria-label="Προβολή">
+				<div class="flex gap-1" role="tablist" aria-label="Προβολή" hidden={props.noPreview}>
 					<button type="button" role="tab" aria-selected={!preview()} class={tabClass(!preview())} onClick={() => setPreview(false)}>
 						Επεξεργασία
 					</button>

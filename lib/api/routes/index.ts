@@ -5,6 +5,7 @@ import { announcementsRoutes } from "./announcements";
 import { authenticationRoutes } from "./authentication";
 import { booksRoutes } from "./books";
 import { certificatesRoutes } from "./certificates";
+import { emailCampaignsRoutes } from "./emailCampaigns";
 import { emailSubscriptionsRoutes } from "./emailSubscriptions";
 import { errorsRoutes, healthRoutes } from "./errors";
 import { examMinutesRoutes } from "./examMinutes";
@@ -50,6 +51,7 @@ export const routeGroups = {
 	QueryLogs: queryLogsRoutes,
 	Pupils: pupilsRoutes,
 	EmailSubscriptions: emailSubscriptionsRoutes,
+	EmailCampaigns: emailCampaignsRoutes,
 	FeeCatalog: feeCatalogRoutes,
 	PDF: pdfRoutes,
 	Announcements: announcementsRoutes,
