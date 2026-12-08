@@ -7,6 +7,7 @@
 import { z } from "astro/zod";
 import { ROLES } from "@lib/auth/roles";
 import { isSafeFileName, UPLOAD_IMAGE_TYPES } from "@lib/bucket/publicFiles";
+import { BUTTON_STYLES, IMAGE_SIZES, MAX_BLOCKS, TONES } from "@lib/campaigns/design";
 import { AMKA_PATTERN } from "@lib/pupils/normalize";
 
 const looseBoolean = (message = "Μη έγκυρο loose boolean") =>
@@ -849,6 +850,28 @@ export const z_CampaignFile = z.object({
 	kind: z.enum(["image", "attachment"]),
 });
 
+const z_Tone = z.enum(TONES);
+const designLine = z.string().max(1000);
+const designText = z.string().max(5000);
+const z_DesignBlock = z.discriminatedUnion("t", [
+	z.object({ t: z.literal("hero"), tone: z_Tone, kicker: designLine, title: designLine, subtitle: designLine }),
+	z.object({ t: z.literal("p"), text: designText }),
+	z.object({ t: z.literal("heading"), text: designText }),
+	z.object({ t: z.literal("center"), text: designText }),
+	z.object({ t: z.literal("event"), tone: z_Tone, date: z.string().max(10), time: designLine, place: designLine, extra: designLine }),
+	z.object({ t: z.literal("box"), tone: z_Tone, title: designLine, items: z.array(z.object({ icon: z.string().max(16), text: designText })).max(60) }),
+	z.object({ t: z.literal("steps"), title: designLine, items: z.array(designText).max(60) }),
+	z.object({ t: z.literal("schedule"), title: designLine, rows: z.array(z.object({ time: designLine, text: designText })).max(60) }),
+	z.object({ t: z.literal("quote"), text: designText, source: designLine }),
+	z.object({ t: z.literal("image"), key: z.string().max(200), size: z.enum(IMAGE_SIZES), caption: designLine }),
+	z.object({ t: z.literal("button"), label: designLine, url: designLine, style: z.enum(BUTTON_STYLES) }),
+	z.object({ t: z.literal("divider") }),
+	z.object({ t: z.literal("note"), text: designText }),
+	z.object({ t: z.literal("sign"), greeting: designLine, name: designLine }),
+]);
+/** A designed email (lib/campaigns/design.ts); the secretariat may save a block half filled in. */
+export const z_Design = z.object({ badge: designLine, blocks: z.array(z_DesignBlock).max(MAX_BLOCKS + 20, "Πολλά στοιχεία στο email") });
+
 const campaignFields = {
 	subject: z.string().trim().max(200, "Ο τίτλος είναι πολύ μεγάλος (έως 200 χαρακτήρες)"),
 	body: z.string().max(20000, "Το κείμενο είναι πολύ μεγάλο (έως 20.000 χαρακτήρες)"),
@@ -863,6 +886,7 @@ const campaignFields = {
 	]),
 	audience: z_Audience,
 	files: z.array(z_CampaignFile).max(12, "Έως 12 αρχεία"),
+	design: z_Design.nullable(),
 };
 export const z_CampaignSave = z.object({ id: z.number().int().positive().optional(), ...campaignFields });
 
@@ -890,6 +914,7 @@ export const z_Campaign = z_CampaignSummary.extend({
 	button_url: z.string(),
 	audience: z_Audience,
 	files: z.array(z_CampaignFile),
+	design: z_Design.nullable(),
 	/** The addresses that did not get it, with the reason. */
 	problems: z.array(z.object({ email: z.string(), status: z.string(), error: z.string() })),
 });
@@ -907,17 +932,27 @@ export const z_CampaignAudienceCount = z.object({
 /** `total`: the number the admin confirmed. If the audience has changed since, nothing is sent. */
 export const z_CampaignSend = z.object({ id: z.number().int().positive(), total: z.number().int().positive("Δεν υπάρχουν παραλήπτες") });
 export const z_CampaignAction = z.object({ id: z.number().int().positive(), action: z.enum(["pause", "resume", "cancel", "retry"]) });
-export const z_CampaignReviewInput = z.object({
-	subject: campaignFields.subject,
-	body: z.string().trim().min(1, "Γράψτε πρώτα το κείμενο").max(6000, "Η αυτόματη διόρθωση δέχεται έως 6.000 χαρακτήρες"),
+/** A draft for the assistant: `design` null = the first design, otherwise `message` says what to change in it. */
+export const z_CampaignDesignInput = z.object({
+	id: z.number().int().positive().optional(),
+	...campaignFields,
+	body: z.string().max(8000, "Ο βοηθός δέχεται έως 8.000 χαρακτήρες"),
+	message: z.string().trim().max(1500, "Το μήνυμα είναι πολύ μεγάλο (έως 1.500 χαρακτήρες)"),
+	/** What was said before, oldest first. */
+	chat: z.array(z.string().max(1500)).max(12),
+	/** Lay the present text out from the beginning. */
+	again: z.boolean(),
 });
-export const z_CampaignReview = z.object({
+export const z_CampaignDesign = z.object({
 	subject: z.string(),
-	body: z.string(),
+	/** Null: the assistant only answered. */
+	design: z_Design.nullable(),
+	reply: z.string(),
+	/** What the secretariat should look at. */
 	notes: z.array(z.string()),
-	/** Links, emails and numbers of the draft that the proposal lost or made up. */
-	lost: z.array(z.string()),
-	added: z.array(z.string()),
+	/** Links, emails, weekdays and numbers that were lost or made up. */
+	facts: z.object({ lost: z.array(z.string()), added: z.array(z.string()) }),
+	words: z.object({ fixed: z.array(z.tuple([z.string(), z.string()])), lost: z.array(z.string()), added: z.array(z.string()) }),
 });
 export const z_CampaignFileUpload = z.object({
 	name: z.string().min(1, "Μη έγκυρο όνομα αρχείου").max(200, "Μη έγκυρο όνομα αρχείου"),

@@ -3,15 +3,16 @@ import {
 	z_Campaign,
 	z_CampaignAction,
 	z_CampaignAudienceCount,
+	z_CampaignDesign,
+	z_CampaignDesignInput,
 	z_CampaignFile,
 	z_CampaignFileUpload,
 	z_CampaignOptions,
-	z_CampaignReview,
-	z_CampaignReviewInput,
 	z_CampaignSave,
 	z_CampaignSend,
 	z_CampaignSummary,
 	z_Audience,
+	z_Design,
 	z_EmailOptout,
 	z_Id,
 } from "@lib/api/schemas";
@@ -19,9 +20,10 @@ import { getEnv } from "@env/env";
 import { Bucket } from "@lib/bucket";
 import { isUploadImageType } from "@lib/bucket/publicFiles";
 import { resolveAudience } from "@lib/campaigns/audience.server";
+import { designText, type Design } from "@lib/campaigns/design";
+import { designCampaign } from "@lib/campaigns/design.server";
 import { ATTACHMENT_TYPES, MAX_ATTACHMENTS_BYTES, MAX_IMAGE_BYTES } from "@lib/campaigns/files";
 import { renderCampaignHtml, renderCampaignText, type CampaignFile } from "@lib/campaigns/render";
-import { reviewCampaign } from "@lib/campaigns/review.server";
 import { executeBatch, executeQuery } from "@lib/utils.server";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
@@ -29,28 +31,35 @@ import { callCampaignService } from "./emailService";
 import { authenticateMiddleware, currentSession } from "./middleware/authenticate";
 
 /**
- * «Μαζικά email» (migration 0020, every admin): write an email, pick who gets it, have it proofread, send it.
+ * «Μαζικά email» (migrations 0020 and 0021, every admin): write an email, pick who gets it, have it designed, send it.
  *
  * - `save` keeps the draft; only a draft can be edited or deleted. `audience` counts the recipients of the chosen groups.
- * - `review` proofreads the text (lib/campaigns/review.server.ts); the answer is a proposal, nothing is stored.
+ * - `design` is the assistant (lib/campaigns/design.server.ts): corrects and designs a draft, or changes the design as asked
+ *   in the chat. It stores nothing: the panel saves the design with the draft.
  * - `test` mails one copy to the signed-in admin.
  * - `send` freezes the email and its recipients in one batch. The emails worker's cron sends them
  *   (services/emailWorker/src/campaignQueue.ts); `action` pauses, resumes, cancels or retries the failed ones.
  * - `optouts*`: the addresses that never get a campaign, whatever group they are in.
  */
 
-type Row = Omit<z.infer<typeof z_Campaign>, "audience" | "files" | "problems"> & { audience: string; files: string };
+type Row = Omit<z.infer<typeof z_Campaign>, "audience" | "files" | "design" | "problems"> & { audience: string; files: string; design: string };
 
 const SUMMARY = `c.id, c.status, c.subject, c.dry_run, c.pause_reason, c.not_before, c.created_by, c.sent_by, c.updated_at, c.started_at, c.finished_at,
 	COUNT(r.email) AS total, COALESCE(SUM(r.status = 'sent'), 0) AS sent, COALESCE(SUM(r.status = 'failed'), 0) AS failed, COALESCE(SUM(r.status = 'skipped'), 0) AS skipped`;
 const FROM = "FROM email_campaigns c LEFT JOIN email_campaign_recipients r ON r.campaign_id = c.id";
 
 async function campaignOr404(id: number) {
-	const [row] = await executeQuery<Row>(`SELECT ${SUMMARY}, c.body, c.button_label, c.button_url, c.audience, c.files ${FROM} WHERE c.id = ? GROUP BY c.id`, [
-		id,
-	]);
+	const [row] = await executeQuery<Row>(
+		`SELECT ${SUMMARY}, c.body, c.button_label, c.button_url, c.audience, c.files, c.design ${FROM} WHERE c.id = ? GROUP BY c.id`,
+		[id],
+	);
 	if (!row) throw APIError.notFound("Το email δεν βρέθηκε");
-	return { ...row, audience: z_Audience.parse(JSON.parse(row.audience)), files: z.array(z_CampaignFile).parse(JSON.parse(row.files)) };
+	return {
+		...row,
+		audience: z_Audience.parse(JSON.parse(row.audience)),
+		files: z.array(z_CampaignFile).parse(JSON.parse(row.files)),
+		design: row.design ? z_Design.parse(JSON.parse(row.design)) : null,
+	};
 }
 
 const attachmentsSize = (files: readonly CampaignFile[]) => files.reduce((sum, file) => sum + (file.kind === "attachment" ? file.size : 0), 0);
@@ -65,9 +74,9 @@ async function deleteUnusedFiles(files: readonly CampaignFile[]) {
 	await Bucket.deleteUnreferenced(unused);
 }
 
-function assertComplete(campaign: { subject: string; body: string }) {
+function assertComplete(campaign: { subject: string; body: string; design: Design | null }) {
 	if (!campaign.subject.trim()) throw APIError.badRequest("Γράψτε τον τίτλο του email");
-	if (!campaign.body.trim()) throw APIError.badRequest("Γράψτε το κείμενο του email");
+	if (!(campaign.design ? designText(campaign.design) : campaign.body).trim()) throw APIError.badRequest("Γράψτε το κείμενο του email");
 }
 
 export const emailCampaignsRoutes = {
@@ -112,13 +121,13 @@ export const emailCampaignsRoutes = {
 				if (attachmentsSize(body.files) > MAX_ATTACHMENTS_BYTES)
 					throw APIError.badRequest(`Τα συνημμένα ξεπερνούν συνολικά τα ${MAX_ATTACHMENTS_BYTES / 1024 / 1024} MB`);
 				const { email } = await currentSession(cookies);
-				const { id, audience, files, ...fields } = body;
+				const { id, audience, files, design, ...fields } = body;
 				const now = Date.now();
-				const row = { ...fields, audience: JSON.stringify(audience), files: JSON.stringify(files), updated_at: now };
+				const row = { ...fields, audience: JSON.stringify(audience), files: JSON.stringify(files), design: design ? JSON.stringify(design) : "" };
 				if (!id) {
 					const { insertId } = await executeQuery(
-						"INSERT INTO email_campaigns (subject, body, button_label, button_url, audience, files, updated_at, created_by, created_at) VALUES (???)",
-						[row.subject, row.body, row.button_label, row.button_url, row.audience, row.files, now, email, now],
+						"INSERT INTO email_campaigns (subject, body, button_label, button_url, audience, files, design, updated_at, created_by, created_at) VALUES (???)",
+						[row.subject, row.body, row.button_label, row.button_url, row.audience, row.files, row.design, now, email, now],
 					);
 					return { id: insertId };
 				}
@@ -126,8 +135,8 @@ export const emailCampaignsRoutes = {
 				const [updated] = await executeBatch(
 					[
 						[
-							"UPDATE email_campaigns SET subject = ?, body = ?, button_label = ?, button_url = ?, audience = ?, files = ?, updated_at = ? WHERE id = ? AND status = 'draft'",
-							[row.subject, row.body, row.button_label, row.button_url, row.audience, row.files, now, id],
+							"UPDATE email_campaigns SET subject = ?, body = ?, button_label = ?, button_url = ?, audience = ?, files = ?, design = ?, updated_at = ? WHERE id = ? AND status = 'draft'",
+							[row.subject, row.body, row.button_label, row.button_url, row.audience, row.files, row.design, now, id],
 						],
 					],
 					{ log: false },
@@ -176,10 +185,10 @@ export const emailCampaignsRoutes = {
 				return { total: recipients.length, teachers: recipients.filter((r) => r.kind === "teacher").length, counts };
 			}, "Σφάλμα κατά τον υπολογισμό των παραληπτών"),
 	),
-	review: new APIServer(
-		{ method: "POST", path: "/email-campaigns/review", schema: z_CampaignReviewInput, responseSchema: z_CampaignReview },
+	design: new APIServer(
+		{ method: "POST", path: "/email-campaigns/design", schema: z_CampaignDesignInput, responseSchema: z_CampaignDesign },
 		[authenticateMiddleware],
-		({ body, env }) => handlerResult(() => reviewCampaign(env, body), "Σφάλμα κατά τον έλεγχο του κειμένου"),
+		({ body, env }) => handlerResult(() => designCampaign(env, body), "Σφάλμα κατά τη σχεδίαση του email"),
 	),
 	test: new APIServer({ method: "POST", path: "/email-campaigns/test", schema: z.object({ id: z_Id }) }, [authenticateMiddleware], ({ body, cookies, env }) =>
 		handlerResult(async () => {

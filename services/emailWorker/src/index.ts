@@ -1,9 +1,10 @@
 import { withAttachments } from "./attachmentBody";
 import { attachmentsJson, personalise, runCampaignQueue, type CampaignEmail, type SendResult } from "./campaignQueue";
+import { designEmail, type DesignAi } from "./design";
+import type { DesignRequest } from "./designPrompt";
 import { decideDryRun, type DryRunDecision } from "./dryRun";
 import { runErrorDigest } from "./errorDigest";
 import { logRequest, toErrorMessage, NONE, type RequestOutcome } from "./observability";
-import { reviewDraft, type ReviewAi } from "./review";
 
 export interface Env {
 	/**
@@ -32,8 +33,10 @@ export interface Env {
 	 * the «Μαζικά email» queue (`email_campaigns`). Optional so `fetch` keeps working where the binding is absent.
 	 */
 	DB?: D1Database;
-	/** Cloudflare's models, for proofreading a «Μαζικά email» draft (review.ts). */
-	AI?: ReviewAi;
+	/** The school's DeepSeek account, for designing a «Μαζικά email» draft (design.ts; secret via the dashboard or `wrangler secret put`). */
+	DEEPSEEK_API_KEY?: string;
+	/** Cloudflare's models: the same design without a DeepSeek key or when DeepSeek is down. */
+	AI?: DesignAi;
 }
 
 interface MailRequest {
@@ -48,11 +51,10 @@ interface MailRequest {
 	dryRun?: boolean;
 }
 
-/** `POST /review`: proofread a draft. */
-interface ReviewRequest {
+/** `POST /design`: lay a draft out as a designed email. */
+interface DesignBody {
 	authToken?: string;
-	subject?: string;
-	body?: string;
+	request?: DesignRequest;
 }
 
 /** `POST /campaign-test`: one copy of a campaign, as it would leave, to the admin who wrote it. */
@@ -175,7 +177,7 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 	// Only the site's EMAIL_SERVICE binding calls: `/` sends a template, the other two serve the «Μαζικά email» page.
 	// (`POST /html-templates` is gone: the templates are published with `wrangler r2 object put`, scripts/buildTemplates.ts.)
 	const { pathname } = new URL(request.url);
-	if (pathname === "/review" || pathname === "/campaign-test") {
+	if (pathname === "/design" || pathname === "/campaign-test") {
 		meta.endpoint = pathname.slice(1);
 		return handleCampaignRequest(request, env, meta);
 	}
@@ -220,9 +222,9 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 	}
 }
 
-/** The «Μαζικά email» page's two calls: proofread a draft, or send its author a copy. */
+/** The «Μαζικά email» page's two calls: design a draft, or send its author a copy. */
 async function handleCampaignRequest(request: Request, env: Env, meta: RequestMeta): Promise<HandledRequest> {
-	const body = (await request.json().catch(() => null)) as (ReviewRequest & CampaignTestRequest) | null;
+	const body = (await request.json().catch(() => null)) as (DesignBody & CampaignTestRequest) | null;
 	if (!(await constantTimeEqual(body?.authToken ?? "", env.SERVICE_AUTH_TOKEN!)))
 		return { response: new Response("Invalid authentication token", { status: 401 }), outcome: "unauthorized", error: "invalid_token" };
 	const failed = (error: unknown): HandledRequest => {
@@ -230,11 +232,13 @@ async function handleCampaignRequest(request: Request, env: Env, meta: RequestMe
 		return { response: new Response("Failed request", { status: 502 }), outcome: "error", error: toErrorMessage(error) };
 	};
 
-	if (meta.endpoint === "review") {
-		if (!env.AI) return failed(new Error("no AI binding"));
+	if (meta.endpoint === "design") {
+		if (!body?.request?.draft && !body?.request?.current)
+			return { response: new Response("Malformed request", { status: 400 }), outcome: "bad_request", error: "malformed_body" };
 		try {
-			const review = await reviewDraft(env.AI, { subject: body?.subject ?? "", body: body?.body ?? "" });
-			return { response: Response.json(review), outcome: "ok" };
+			const answer = await designEmail(env, body.request);
+			meta.template = answer.provider;
+			return { response: Response.json(answer), outcome: "ok" };
 		} catch (error) {
 			return failed(error);
 		}

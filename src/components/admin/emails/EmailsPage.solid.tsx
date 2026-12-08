@@ -19,7 +19,7 @@ type Summary = APIResponse["EmailCampaigns.list"][number];
 type Campaign = APIResponse["EmailCampaigns.get"];
 type Action = "pause" | "resume" | "cancel" | "retry";
 
-const NEW_DRAFT: Draft = { subject: "", body: "", button_label: "", button_url: "", files: [], audience: [] };
+const NEW_DRAFT: Draft = { subject: "", body: "", button_label: "", button_url: "", files: [], audience: [], design: null };
 const STATUS = { draft: "Πρόχειρο", sending: "Στέλνεται", paused: "Σε παύση", sent: "Στάλθηκε", cancelled: "Ακυρώθηκε" } as const;
 const PAUSE_REASONS: Record<string, string> = {
 	account: "Η υπηρεσία email αρνήθηκε την αποστολή (λογαριασμός ή όριο). Ενημερώστε τον διαχειριστή του συστήματος.",
@@ -122,8 +122,8 @@ export default function EmailsPage() {
 		),
 	);
 	const copy = (campaign: Campaign) => {
-		const { subject, body, button_label, button_url, files, audience } = campaign;
-		setDraft({ subject, body, button_label, button_url, files, audience });
+		const { subject, body, button_label, button_url, files, audience, design } = campaign;
+		setDraft({ subject, body, button_label, button_url, files, audience, design });
 		setParams({ id: "new" });
 	};
 	const act = async (id: number, action: Action) => {

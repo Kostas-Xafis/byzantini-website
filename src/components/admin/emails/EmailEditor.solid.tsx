@@ -3,43 +3,30 @@ import { apiCall } from "@hooks/apiCall";
 import type { AudienceGroup } from "@lib/campaigns/audience";
 import { describeGroup } from "@lib/campaigns/audience";
 import { checkCampaign } from "@lib/campaigns/checks";
-import { diffWords } from "@lib/campaigns/diff";
+import { designText, EMPTY_BLOCK, insertBeforeSign, plainDesign, type Design, type DesignBlock } from "@lib/campaigns/design";
 import { ATTACHMENT_TYPES, MAX_ATTACHMENTS_BYTES, MAX_IMAGE_BYTES } from "@lib/campaigns/files";
 import { renderCampaignHtml, type CampaignContent, type CampaignFile } from "@lib/campaigns/render";
 import { UPLOAD_IMAGE_TYPES } from "@lib/bucket/publicFiles";
 import type { APIResponse } from "@routes/index.client";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
-import { createStore, unwrap } from "solid-js/store";
+import { createStore, produce, unwrap } from "solid-js/store";
 import AnnouncementTextEditor from "../AnnouncementTextEditor.solid";
 import { PanelCard, cardClass, hintClass, inputClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import AudienceEditor, { type CampaignOptions } from "./AudienceEditor.solid";
+import EmailAssistant, { type ChatMessage } from "./EmailAssistant.solid";
+import EmailBlocks from "./EmailBlocks.solid";
+import EmailPreview from "./EmailPreview.solid";
 
 /**
- * One draft of «Μαζικά email»: recipients, text, proofreading, files, and the email as it will arrive. The draft saves
- * itself a moment after each change; «Αποστολή» confirms the exact number of recipients and the server checks it again.
+ * One draft of «Μαζικά email»: recipients, text, files, and the email as it will arrive. The text is plain until the
+ * assistant (or a person) lays it out as blocks; from then on the blocks are the email and the plain text only waits for
+ * «Επιστροφή στο απλό κείμενο». The draft saves itself a moment after each change; «Αποστολή» confirms the exact number of
+ * recipients and the server checks it again.
  */
 
 export type Draft = CampaignContent & { id?: number; audience: AudienceGroup[] };
-/** With the text it was asked about: the marks compare with that, whatever is typed meanwhile. */
-type Review = APIResponse["EmailCampaigns.review"] & { from: { subject: string; body: string } };
-
-function Changes(props: { before: string; after: string }) {
-	return (
-		<For each={diffWords(props.before, props.after)}>
-			{(part) =>
-				part.change === "same" ? (
-					part.text
-				) : part.change === "added" ? (
-					<ins class="rounded bg-green-200 text-green-950 no-underline dark:bg-green-900 dark:text-green-100">{part.text}</ins>
-				) : (
-					<del class="rounded bg-red-200 text-red-950 dark:bg-red-900 dark:text-red-100">{part.text}</del>
-				)
-			}
-		</For>
-	);
-}
-
+const linkClass = "w-fit cursor-pointer text-sm text-accent-ink underline disabled:cursor-default disabled:opacity-50";
 const SAVE_DELAY_MS = 1200;
 const fileSize = (bytes: number) =>
 	bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toLocaleString("el-GR", { maximumFractionDigits: 1 })} MB`;
@@ -48,24 +35,26 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 	const [draft, setDraft] = createStore<Draft>(structuredClone(unwrap(props.draft)));
 	const [audience, setAudience] = createSignal<APIResponse["EmailCampaigns.audience"] | null>(null);
 	const [state, setState] = createSignal<"saved" | "changed" | "saving" | "error">("saved");
-	const [busy, setBusy] = createSignal<"" | "review" | "test" | "send" | "upload">("");
-	const [review, setReview] = createSignal<Review | null>(null);
-	/** A new number rebuilds the text editor (it keeps its own text), e.g. with the accepted proposal. */
-	const [editorVersion, setEditorVersion] = createSignal(1);
+	const [busy, setBusy] = createSignal<"" | "assistant" | "test" | "send" | "upload">("");
 
 	// ---- saving: one request at a time, so a new draft is never created twice ----
 	let queue: Promise<unknown> = Promise.resolve();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let version = 0;
+	let closed = false;
 	const save = () => {
 		clearTimeout(timer);
 		const result = queue.then(async () => {
 			const saving = version;
 			setState("saving");
 			try {
-				const { id, subject, body, button_label, button_url, files, audience } = unwrap(draft);
-				const res = await apiCall("EmailCampaigns.save", { RequestObject: { id, subject, body, button_label, button_url, files, audience } });
-				if ("data" in res) setDraft("id", res.data.id);
+				const { id, subject, body, button_label, button_url, files, audience, design } = unwrap(draft);
+				const res = await apiCall("EmailCampaigns.save", { RequestObject: { id, subject, body, button_label, button_url, files, audience, design } });
+				if ("data" in res) {
+					// A reload opens this draft, not another new one.
+					if (!id && !closed) window.history.replaceState(window.history.state, "", `?id=${res.data.id}`);
+					setDraft("id", res.data.id);
+				}
 				setState(version === saving ? "saved" : "changed");
 			} catch (error) {
 				setState("error");
@@ -77,6 +66,9 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 	};
 	const change = (patch: Partial<Draft>) => {
 		setDraft(patch);
+		touched();
+	};
+	const touched = () => {
 		version++;
 		setState("changed");
 		clearTimeout(timer);
@@ -86,6 +78,7 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 	const onLeave = (e: BeforeUnloadEvent) => pending() && e.preventDefault();
 	window.addEventListener("beforeunload", onLeave);
 	onCleanup(() => {
+		closed = true;
 		window.removeEventListener("beforeunload", onLeave);
 		clearTimeout(timer);
 		if (state() === "changed") void save().catch((error) => toast.error(error, { title: "Το πρόχειρο δεν αποθηκεύτηκε" }));
@@ -121,9 +114,10 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 	// ---- text ----
 	const images = () => draft.files.filter((f) => f.kind === "image");
 	const attachments = () => draft.files.filter((f) => f.kind === "attachment");
-	const problems = createMemo(() => checkCampaign({ ...draft, images: images().length, attachments: attachments().length }));
-	const html = createMemo(() => renderCampaignHtml(draft, window.location.origin));
-	const complete = () => draft.subject.trim() !== "" && draft.body.trim() !== "";
+	const written = createMemo(() => (draft.design ? designText(draft.design) : draft.body));
+	const problems = createMemo(() => checkCampaign({ ...draft, body: written(), images: images().length, attachments: attachments().length }));
+	const html = createMemo(() => renderCampaignHtml(draft, window.location.origin, true));
+	const complete = () => draft.subject.trim() !== "" && written().trim() !== "";
 
 	const run = async (what: Exclude<ReturnType<typeof busy>, "">, title: string, work: () => Promise<void>) => {
 		setBusy(what);
@@ -135,21 +129,54 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 			setBusy("");
 		}
 	};
-	const proofread = () =>
-		run("review", "Ο έλεγχος δεν έγινε", async () => {
-			const from = { subject: draft.subject, body: draft.body };
-			const res = await apiCall("EmailCampaigns.review", { RequestObject: from });
-			if ("data" in res) setReview({ ...res.data, from });
+
+	// ---- the assistant and the designed email ----
+	const [messages, setMessages] = createSignal<ChatMessage[]>([]);
+	/** What the email was before each change of the assistant. */
+	const [history, setHistory] = createSignal<{ subject: string; design: Design | null }[]>([]);
+	const [block, setBlock] = createSignal<number | null>(null);
+	const snapshot = () => structuredClone({ subject: draft.subject, design: unwrap(draft).design });
+	const ask = async (message: string, again: boolean) => {
+		let done = false;
+		const before = snapshot();
+		const chat = messages().map((m) => `${m.from === "me" ? "Γραμματεία" : "Βοηθός"}: ${m.text}`.slice(0, 1500));
+		if (message) setMessages((list) => [...list, { from: "me", text: message }]);
+		await run("assistant", "Ο βοηθός δεν απάντησε", async () => {
+			const { id, subject, body, button_label, button_url, files, audience, design } = unwrap(draft);
+			const res = await apiCall("EmailCampaigns.design", {
+				RequestObject: { id, subject, body, button_label, button_url, files, audience, design, message, again, chat: chat.slice(-12) },
+			});
+			if (!("data" in res)) return;
+			const answer = res.data;
+			if (answer.design) {
+				setHistory((list) => [...list, before]);
+				setBlock(null);
+				change({ subject: answer.subject, design: answer.design });
+			}
+			const text = answer.reply || "Έτοιμο. Διαβάστε το πριν το στείλετε: ο βοηθός κάνει και λάθη.";
+			setMessages((list) => [...list, { from: "assistant", text, answer }]);
+			done = true;
 		});
-	const accept = (proposal: Review) => {
-		const before = { subject: draft.subject, body: draft.body };
-		const replace = (text: typeof before) => {
-			change({ subject: text.subject, body: text.body });
-			setEditorVersion((v) => v + 1);
-		};
-		replace(proposal);
-		setReview(null);
-		toast.success("Το διορθωμένο κείμενο μπήκε στο email", { duration: 15000, action: { label: "Αναίρεση", onClick: () => replace(before) } });
+		if (!done && message) setMessages((list) => list.slice(0, -1));
+		return done;
+	};
+	const undo = () => {
+		const before = history().at(-1);
+		if (!before) return;
+		setHistory((list) => list.slice(0, -1));
+		setBlock(null);
+		change(before);
+	};
+	const layOutMyself = () => change({ design: plainDesign(structuredClone(unwrap(draft))) });
+	const backToText = () => {
+		const before = snapshot();
+		setBlock(null);
+		change({ design: null });
+		toast.success("Το email ξαναέγινε απλό κείμενο", { duration: 15000, action: { label: "Αναίρεση", onClick: () => change(before) } });
+	};
+	const editBlocks = (edit: (blocks: DesignBlock[]) => void) => {
+		setDraft(produce((d) => d.design && edit(d.design.blocks)));
+		touched();
 	};
 
 	const upload = (kind: CampaignFile["kind"], list: FileList | null) =>
@@ -160,7 +187,10 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 				if (file.size + used > limit)
 					throw new Error(`«${file.name}»: ${kind === "image" ? "κάθε εικόνα" : "όλα τα συνημμένα μαζί"} έως ${fileSize(limit)}`);
 				const res = await apiCall("EmailCampaigns.fileUpload", { RequestObject: { name: file.name, kind, fileType: file.type, fileData: file } });
-				if ("data" in res) change({ files: [...unwrap(draft).files, res.data] });
+				if (!("data" in res)) continue;
+				change({ files: [...unwrap(draft).files, res.data] });
+				const image: DesignBlock = { ...EMPTY_BLOCK.image(), key: res.data.key };
+				if (kind === "image") editBlocks((blocks) => insertBeforeSign(blocks, image));
 			}
 		});
 
@@ -208,7 +238,13 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 							type="button"
 							class="grid size-8 cursor-pointer place-items-center rounded-lg text-ink-muted hover:bg-accent-soft hover:text-accent-ink"
 							aria-label={`Αφαίρεση: ${file.name}`}
-							onClick={() => change({ files: unwrap(draft).files.filter((f) => f.key !== file.key) })}>
+							onClick={() => {
+								const { key } = file;
+								change({ files: unwrap(draft).files.filter((f) => f.key !== key) });
+								editBlocks((blocks) => {
+									for (let i = blocks.length - 1; i >= 0; i--) if ((blocks[i] as { key?: string }).key === key) blocks.splice(i, 1);
+								});
+							}}>
 							<Icon name="close" />
 						</button>
 					</li>
@@ -269,95 +305,84 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 					<label class="grid gap-1 text-lg">
 						Τίτλος
 						<input
-							class={`${inputClass} max-w-none text-lg`}
+							class={`${inputClass} max-w-none! text-lg`}
 							maxLength={200}
 							value={draft.subject}
 							onInput={(e) => change({ subject: e.currentTarget.value })}
 						/>
 					</label>
-					<Show when={editorVersion()} keyed>
+					<Show when={!draft.design}>
 						<AnnouncementTextEditor name="body" label="Περιεχόμενο" value={draft.body} noPreview onText={(body) => change({ body })} />
 					</Show>
-					<div class="grid gap-2">
-						<button type="button" class={primaryButtonClass} disabled={busy() !== "" || !draft.body.trim()} onClick={proofread}>
-							<Icon name={busy() === "review" ? "spinner" : "check-double"} spin={busy() === "review"} />
-							{busy() === "review" ? "Διόρθωση, περίπου ένα λεπτό…" : "Διόρθωση και μορφοποίηση"}
-						</button>
-						<p class={hintClass}>Διορθώνει ορθογραφία, τόνους και σύνταξη και βάζει το κείμενο σε τάξη. Πρώτα βλέπετε την πρόταση.</p>
-					</div>
-					<Show when={review()}>
-						{(proposal) => (
-							<section class="grid gap-4 rounded-xl border-2 border-accent-ink/40 p-4" aria-label="Προτεινόμενο κείμενο">
-								<Show when={proposal().lost.length || proposal().added.length}>
-									<div class="rounded-lg bg-amber-100 px-3 py-2 text-amber-950 dark:bg-amber-900/50 dark:text-amber-100" role="alert">
-										<p class="font-bold">Άλλαξαν αριθμοί ή σύνδεσμοι. Ελέγξτε τους πριν το δεχτείτε.</p>
-										<Show when={proposal().lost.length}>
-											<p class="wrap-anywhere">Λείπουν: {proposal().lost.join(", ")}</p>
-										</Show>
-										<Show when={proposal().added.length}>
-											<p class="wrap-anywhere">Προστέθηκαν: {proposal().added.join(", ")}</p>
-										</Show>
-									</div>
-								</Show>
-								<Show when={proposal().notes.length}>
-									<div>
-										<p class="font-bold">Προς έλεγχο</p>
-										<ul class="list-disc pl-5">
-											<For each={proposal().notes}>{(note) => <li>{note}</li>}</For>
-										</ul>
-									</div>
-								</Show>
-								<div class="grid gap-2">
-									<p class={hintClass}>
-										Με χρώμα όσες λέξεις άλλαξαν, διαγραμμένες οι παλιές. Διαβάστε το πριν το δεχτείτε: η αυτόματη διόρθωση κάνει και λάθη.
-									</p>
-									<p class="text-lg font-bold">
-										<Changes before={proposal().from.subject} after={proposal().subject} />
-									</p>
-									<p class="max-h-96 overflow-y-auto rounded-lg bg-surface-muted px-3 py-2 whitespace-pre-wrap wrap-anywhere">
-										<Changes before={proposal().from.body} after={proposal().body} />
-									</p>
+					<EmailAssistant
+						messages={messages()}
+						designed={draft.design !== null}
+						working={busy() === "assistant"}
+						disabled={busy() !== "" || written().trim() === ""}
+						canUndo={history().length > 0}
+						onAsk={ask}
+						onUndo={undo}
+					/>
+					<Show
+						when={draft.design}
+						fallback={
+							<button type="button" class={linkClass} disabled={busy() !== "" || written().trim() === ""} onClick={layOutMyself}>
+								Σχεδίαση με το χέρι
+							</button>
+						}>
+						{(design) => (
+							<section class="grid grid-cols-1 gap-3 border-t border-line pt-4" aria-label="Τα μέρη του email">
+								<div>
+									<h3 class="text-lg font-bold">Τα μέρη του email</h3>
+									<p class={hintClass}>Πατήστε ένα μέρος εδώ ή στην προεπισκόπηση για να το αλλάξετε.</p>
 								</div>
-								<div class="flex flex-wrap gap-3">
-									<button type="button" class={primaryButtonClass} onClick={() => accept(proposal())}>
-										<Icon name="check" />
-										Χρήση αυτού του κειμένου
-									</button>
-									<button type="button" class={secondaryButtonClass} onClick={() => setReview(null)}>
-										Κρατάω το δικό μου
-									</button>
-								</div>
+								<EmailBlocks
+									design={design()}
+									images={images()}
+									opened={block()}
+									onOpen={setBlock}
+									edit={editBlocks}
+									onBadge={(badge) => {
+										setDraft("design", (d) => d && { ...d, badge });
+										touched();
+									}}
+								/>
+								<button type="button" class={linkClass} disabled={busy() !== ""} onClick={backToText}>
+									Επιστροφή στο απλό κείμενο
+								</button>
 							</section>
 						)}
 					</Show>
 				</PanelCard>
 
-				<PanelCard icon="images" title="Κουμπί, εικόνες και αρχεία" description="Όλα προαιρετικά.">
-					<div class="grid gap-4 sm:grid-cols-2">
-						<label class="grid gap-1 text-sm font-bold">
-							Κείμενο κουμπιού
-							<input
-								class={`${inputClass} font-normal`}
-								maxLength={80}
-								placeholder="Δήλωση συμμετοχής"
-								value={draft.button_label}
-								onInput={(e) => change({ button_label: e.currentTarget.value })}
-							/>
-						</label>
-						<label class="grid gap-1 text-sm font-bold">
-							Σύνδεσμος κουμπιού
-							<input
-								class={`${inputClass} font-normal`}
-								type="url"
-								placeholder="https://"
-								value={draft.button_url}
-								onChange={(e) => {
-									const url = e.currentTarget.value.trim();
-									change({ button_url: url && !/^https?:\/\//i.test(url) ? `https://${url}` : url });
-								}}
-							/>
-						</label>
-					</div>
+				<PanelCard icon="images" title={draft.design ? "Εικόνες και αρχεία" : "Κουμπί, εικόνες και αρχεία"} description="Όλα προαιρετικά.">
+					<Show when={!draft.design}>
+						<div class="grid gap-4 sm:grid-cols-2">
+							<label class="grid gap-1 text-sm font-bold">
+								Κείμενο κουμπιού
+								<input
+									class={`${inputClass} font-normal`}
+									maxLength={80}
+									placeholder="Δήλωση συμμετοχής"
+									value={draft.button_label}
+									onInput={(e) => change({ button_label: e.currentTarget.value })}
+								/>
+							</label>
+							<label class="grid gap-1 text-sm font-bold">
+								Σύνδεσμος κουμπιού
+								<input
+									class={`${inputClass} font-normal`}
+									type="url"
+									placeholder="https://"
+									value={draft.button_url}
+									onChange={(e) => {
+										const url = e.currentTarget.value.trim();
+										change({ button_url: url && !/^https?:\/\//i.test(url) ? `https://${url}` : url });
+									}}
+								/>
+							</label>
+						</div>
+					</Show>
 					<div class="grid gap-2">
 						<p class="text-sm font-bold">Εικόνες μέσα στο email</p>
 						{fileList(images)}
@@ -379,13 +404,7 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 						Έτσι θα φτάσει
 					</h2>
 					<p class="font-bold wrap-anywhere">{draft.subject || "(χωρίς τίτλο)"}</p>
-					{/* `sandbox` without scripts: the email is only looked at. */}
-					<iframe
-						title="Προεπισκόπηση του email"
-						sandbox=""
-						srcdoc={html()}
-						class="h-[60dvh] min-h-40 w-full shrink rounded-lg border border-line bg-white xl:h-160"
-					/>
+					<EmailPreview html={html()} selected={block()} onSelect={setBlock} />
 					<Show when={complete() && problems().length}>
 						<ul class="grid gap-1 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-900/50 dark:text-amber-100">
 							<For each={problems()}>

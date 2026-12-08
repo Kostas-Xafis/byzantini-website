@@ -110,7 +110,7 @@ export const APIEndpoints = {
 	"EmailCampaigns.delete": { method: "DELETE", path: "/email-campaigns", multipart: false, rawBlob: false },
 	"EmailCampaigns.fileUpload": { method: "POST", path: "/email-campaigns/files", multipart: true, rawBlob: false },
 	"EmailCampaigns.audience": { method: "POST", path: "/email-campaigns/audience", multipart: false, rawBlob: false },
-	"EmailCampaigns.review": { method: "POST", path: "/email-campaigns/review", multipart: false, rawBlob: false },
+	"EmailCampaigns.design": { method: "POST", path: "/email-campaigns/design", multipart: false, rawBlob: false },
 	"EmailCampaigns.test": { method: "POST", path: "/email-campaigns/test", multipart: false, rawBlob: false },
 	"EmailCampaigns.send": { method: "POST", path: "/email-campaigns/send", multipart: false, rawBlob: false },
 	"EmailCampaigns.action": { method: "POST", path: "/email-campaigns/action", multipart: false, rawBlob: false },

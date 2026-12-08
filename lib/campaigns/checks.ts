@@ -1,6 +1,6 @@
 /**
  * Checks on a campaign's text that need no model (client-safe): what is certainly or probably wrong, shown before
- * sending, and `changedFacts`, which guards the proofreading model's answer.
+ * sending, and `changedFacts`, which guards the design model's answer.
  */
 
 export type CheckInput = { subject: string; body: string; button_label: string; button_url: string; images: number; attachments: number };
@@ -34,6 +34,8 @@ export function wrongWeekdays(text: string, now = new Date()): string[] {
 	return [...new Set(problems)];
 }
 
+const WEEKDAY = new RegExp(`(?<![α-ω])(?:${DAYS.join("|")})(?![α-ω])`, "g");
+
 /** Everything worth a second look before sending. */
 export function checkCampaign(input: CheckInput, now = new Date()): string[] {
 	const all = `${input.subject}\n${input.body}`;
@@ -50,7 +52,7 @@ export function checkCampaign(input: CheckInput, now = new Date()): string[] {
 	return problems;
 }
 
-/** The facts of a text: links, emails and every number (dates, times, amounts, phones), sorted. */
+/** The facts of a text: links, emails, weekdays and every number (dates, times, amounts, phones; «06:30» is «6:30»). */
 function facts(text: string): string[] {
 	const links = text.match(/https?:\/\/[^\s<>"'«»()\[\]]*[^\s<>"'«»()\[\].,;:!?]/g) ?? [];
 	let rest = text;
@@ -59,12 +61,20 @@ function facts(text: string): string[] {
 	for (const email of emails) rest = rest.replace(email, " ");
 	// The numbers of a list («1. ») are layout.
 	const numbers = rest.replace(/^\s*\d{1,3}[.)]\s/gm, "").match(/\d+/g) ?? [];
-	return [...new Set([...links, ...emails, ...numbers])];
+	const days = plain(rest).match(WEEKDAY) ?? [];
+	return [...new Set([...links, ...emails, ...days.map((day) => DAY_LABELS[DAYS.indexOf(day)]!), ...numbers.map((n) => n.replace(/^0+(?=\d)/, ""))])];
 }
+
+/** A number as it stands in the text: the «18» of «18:30» reads «18:30». */
+const shown = (fact: string, text: string) =>
+	/^\d{1,2}$/.test(fact) ? (text.match(new RegExp(`(?<!\\d)0?${fact}:\\d{2}(?!\\d)|(?<!\\d)\\d{1,2}:0?${fact}(?!\\d)`))?.[0] ?? fact) : fact;
 
 /** What the model's version lost or made up: a non-empty answer means its text needs a careful look. */
 export function changedFacts(before: string, after: string): { lost: string[]; added: string[] } {
 	const a = facts(before);
 	const b = facts(after);
-	return { lost: a.filter((fact) => !b.includes(fact)), added: b.filter((fact) => !a.includes(fact)) };
+	const missing = (from: string[], other: string[], text: string) => [
+		...new Set(from.filter((fact) => !other.includes(fact)).map((fact) => shown(fact, text))),
+	];
+	return { lost: missing(a, b, before), added: missing(b, a, after) };
 }

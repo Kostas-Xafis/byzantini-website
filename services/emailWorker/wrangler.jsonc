@@ -17,7 +17,8 @@
 	// `--dev` writes them into this folder's local state (.wrangler/state), which `wrangler dev` reads.
 	"r2_buckets": [{ "binding": "BUCKET", "bucket_name": "byzantini-bucket" }],
 
-	// Proofreading of a «Μαζικά email» draft (src/review.ts). Always Cloudflare's real models, also from `wrangler dev`.
+	// Designing a «Μαζικά email» draft without the DEEPSEEK_API_KEY secret, or when DeepSeek is down (src/design.ts).
+	// Always Cloudflare's real models, also from `wrangler dev`.
 	"ai": { "binding": "AI" },
 
 	// The website's production database — read/written only by the crons: the «Σφάλματα» digest
