@@ -44,6 +44,18 @@ const { title } = Astro.props;
 					height: 100dvh;
 					background: var(--color-page);
 				}
+				/*
+				 * The window never scrolls in the dashboard: the page inside <main> does (AdminNav.solid.tsx). Every scroller is
+				 * also a positioning parent. Otherwise an absolute descendant (Tailwind's `sr-only`: hidden inputs, screen
+				 * reader labels) hangs from an ancestor outside it and makes that one, or the whole document, taller.
+				 */
+				html:has(#AdminPage) {
+					overflow: hidden;
+					overscroll-behavior: none;
+				}
+				:is(#AdminPage, [role="dialog"]) :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto) {
+					position: relative;
+				}
 				label,
 				button {
 					text-shadow: -1px 1px 2px rgba(0 0 0/0.15);

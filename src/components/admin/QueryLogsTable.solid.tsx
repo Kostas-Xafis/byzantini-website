@@ -161,7 +161,7 @@ export default function QueryLogsTable() {
 	});
 
 	return (
-		<Show when={Array.isArray(activeData())} fallback={<Spinner classes="max-sm:h-[100svh]" />}>
+		<Show when={Array.isArray(activeData())} fallback={<Spinner />}>
 			<Table
 				prefix={PREFIX}
 				data={shapedData}

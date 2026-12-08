@@ -262,7 +262,7 @@ export default function RegistrationsTable() {
 
 	return (
 		<>
-			<Show when={store[API.Pupils.getEnrollmentsByYear]} fallback={<Spinner classes="max-sm:h-[100svh]" />}>
+			<Show when={store[API.Pupils.getEnrollmentsByYear]} fallback={<Spinner />}>
 				<Table
 					prefix={PREFIX}
 					data={shapedData}

@@ -297,7 +297,7 @@ export default function TeachersTable() {
 				store[API.Instruments.get] &&
 				store[API.Teachers.getInstruments]
 			}
-			fallback={<Spinner classes="max-sm:h-[100svh]" />}>
+			fallback={<Spinner />}>
 			<Table
 				prefix={PREFIX}
 				data={shapedData}

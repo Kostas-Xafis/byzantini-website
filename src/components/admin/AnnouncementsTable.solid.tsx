@@ -376,7 +376,7 @@ export default function AnnouncementsTable() {
 	});
 
 	return (
-		<Show when={store[API.Announcements.get]} fallback={<Spinner classes="max-sm:h-[100svh]" />}>
+		<Show when={store[API.Announcements.get]} fallback={<Spinner />}>
 			<Table
 				prefix={PREFIX}
 				data={shapedData}

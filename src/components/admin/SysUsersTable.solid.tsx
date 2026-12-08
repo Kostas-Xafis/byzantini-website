@@ -236,9 +236,7 @@ export default function SysUsersTable() {
 	});
 
 	return (
-		<Show
-			when={store[API.SysUsers.get] !== undefined && store[API.SysUsers.getBySid] !== undefined && me() !== undefined}
-			fallback={<Spinner classes="max-sm:h-[100svh]" />}>
+		<Show when={store[API.SysUsers.get] !== undefined && store[API.SysUsers.getBySid] !== undefined && me() !== undefined} fallback={<Spinner />}>
 			<Table
 				prefix={PREFIX}
 				data={shapedData}

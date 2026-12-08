@@ -428,9 +428,9 @@ export default function TotalsTable() {
 	const [attention] = createAPIResource(API.Pupils.dashboardSummary, () => ({ UrlArgs: { since } }));
 
 	return (
-		<Show when={!yearStats.error && yearStats()} fallback={<Spinner classes="max-sm:h-[100svh]" />}>
+		<Show when={!yearStats.error && yearStats()} fallback={<Spinner />}>
 			{(stats) => (
-				// The admin shell clips its content (`#AdminPage` is `overflow-y-hidden`): the page scrolls in here, like PanelPage.
+				// The admin shell clips its content (`<main>` in AdminNav): the page scrolls in here, like PanelPage.
 				<div class="w-full h-full min-h-0 overflow-y-auto">
 					<div class="w-full h-min p-6 max-sm:p-3 grid grid-cols-1 gap-y-8 text-ink">
 						<Show when={!attention.error && attention()}>

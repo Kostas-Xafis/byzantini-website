@@ -220,9 +220,7 @@ export default function Table(props: Props) {
 		<div
 			id="table"
 			class={
-				"h-dvh pt-[1.5vh] justify-center content-start items-start gap-y-3 z-1" +
-				" max-sm:h-max max-sm:mt-0 max-sm:w-dvw max-sm:py-4" +
-				((hasControlGroup("bottom") && " grid-rows-[max-content,1fr,max-content]") || " grid-rows-[max-content,1fr]") +
+				"relative h-full overflow-x-hidden overflow-y-auto py-3 justify-center content-start items-start gap-y-3 z-1 max-sm:py-4" +
 				(hasControlGroup("left") ? " pr-8" : "")
 			}
 			data-prefix={prefix}>
@@ -271,11 +269,10 @@ export default function Table(props: Props) {
 			<div
 				id="tableContainer"
 				style={{
-					"--tools_bottom": hasControlGroup("bottom") ? "1" : "0",
 					"grid-row": "table",
 				}}
 				class={
-					"relative z-1000 overflow-x-auto justify-self-center col-[1/1] grid auto-rows-[auto_1fr] grid-flow-row rounded-2xl font-didact border border-line bg-surface text-ink shadow-sm shadow-shade " +
+					"relative z-1000 max-h-full overflow-x-auto justify-self-center col-[1/1] grid auto-rows-[auto_1fr] grid-flow-row rounded-2xl font-didact border border-line bg-surface text-ink shadow-sm shadow-shade " +
 					(hasControlGroup("left") ? " max-w-full max-sm:max-w-[97.5%]" : " max-w-[90%] max-sm:max-w-[92.5%]")
 				}
 				onMouseMove={move}
@@ -302,25 +299,24 @@ export default function Table(props: Props) {
 			</div>
 			<style>
 				{`
-	@media (min-height: 860px) {
-		#tableContainer {
-			max-height: calc(var(--tools_bottom) * 85vh + (1 - var(--tools_bottom)) * 88.5vh);
-		}
-	}
-	@media (max-height: 859px) {
-		#tableContainer {
-			max-height: calc(var(--tools_bottom) * 82vh + (1 - var(--tools_bottom)) * 88.5vh);
-		}
-	}
-
+	/* The table is as tall as its rows, up to the room the tools leave; then its rows scroll. On a very short window it
+	   keeps a usable height and the whole page scrolls instead. */
 	#table {
+		--table-min: 0px;
 		display:grid;
+		grid-template-rows: max-content minmax(var(--table-min), max-content)${hasControlGroup("bottom") ? " max-content" : ""};
 		grid-template-columns: ${hasControlGroup("left") ? "minmax(min-content, calc(4rem + 7ch)) auto" : "100%"};
 		grid-template-areas:
 			"top_tools top_tools"
 			${hasControlGroup("left") ? '"left_tools table"' : '"table table"'}
 			${hasControlGroup("left") && hasControlGroup("bottom") ? '"left_tools bottom_tools"' : hasControlGroup("bottom") ? '"bottom_tools bottom_tools"' : ""};
 
+	}
+
+	@media (max-height: 600px) {
+		#table {
+			--table-min: 15rem;
+		}
 	}
 
 	.row {

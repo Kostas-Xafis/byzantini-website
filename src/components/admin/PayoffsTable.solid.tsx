@@ -151,7 +151,7 @@ export default function PayoffsTable() {
 	});
 
 	return (
-		<Show when={store[API.Wholesalers.get] && store[API.Payoffs.get]} fallback={<Spinner classes="max-sm:h-[100svh]" />}>
+		<Show when={store[API.Wholesalers.get] && store[API.Payoffs.get]} fallback={<Spinner />}>
 			<Table
 				prefix={PREFIX}
 				data={shapedData}

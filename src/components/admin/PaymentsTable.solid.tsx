@@ -251,7 +251,7 @@ export default function PaymentsTable() {
 	});
 
 	return (
-		<Show when={store[API.Books.get] && store[API.Payments.get]} fallback={<Spinner classes="max-sm:h-[100svh]" />}>
+		<Show when={store[API.Books.get] && store[API.Payments.get]} fallback={<Spinner />}>
 			<Table
 				prefix={PREFIX}
 				data={shapedData}

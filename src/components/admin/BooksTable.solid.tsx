@@ -293,7 +293,7 @@ export default function BooksTable() {
 	});
 
 	return (
-		<Show when={store[API.Books.get] && store[API.Wholesalers.get]} fallback={<Spinner classes="max-sm:h-[100svh]" />}>
+		<Show when={store[API.Books.get] && store[API.Wholesalers.get]} fallback={<Spinner />}>
 			<Table
 				prefix={PREFIX}
 				data={shapedData}

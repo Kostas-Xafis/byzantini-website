@@ -1022,7 +1022,7 @@ export default function PupilsPage() {
 
 	// ---- render -------------------------------------------------------------
 	// Shell: the admin content cell is already exactly one viewport tall
-	// (#AdminPage: 100dvh grid rows), so the page fills it and scrolls its MIDDLE
+	// (`<main>` in AdminNav), so the page fills it and scrolls its MIDDLE
 	// section instead of growing the document — same shape as `Table`'s
 	// top-tools / scrolling data / bottom-tools grid. Phones get the same shape (the
 	// heading just shrinks), so the pager stays on screen below the scrolling list.
@@ -1323,7 +1323,8 @@ export default function PupilsPage() {
 										aria-hidden="true">
 										{initials(data().pupil)}
 									</span>
-									<div class="grid min-w-0 flex-1 gap-y-2">
+									{/* The basis keeps the name whole: without room for it, the buttons go to the next line. */}
+									<div class="grid min-w-0 grow basis-48 gap-y-2 sm:basis-80">
 										<h1 class="font-anaktoria text-4xl leading-tight max-sm:text-3xl">
 											{data().pupil.last_name} {data().pupil.first_name}
 										</h1>

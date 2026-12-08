@@ -103,7 +103,7 @@ export function TableControlsGroup(props: { prefix: string; children: Element | 
 
 export function TopTableGroup(props: { children: Element | JSX.Element }) {
 	return (
-		<div style={{ "grid-area": "top_tools" }} class="flex flex-row flex-wrap max-sm:gap-y-4 w-full justify-evenly z-1001">
+		<div style={{ "grid-area": "top_tools" }} class="flex flex-row flex-wrap gap-x-2 gap-y-3 max-sm:gap-y-4 max-sm:px-3 w-full justify-evenly z-1001">
 			{props.children}
 		</div>
 	);

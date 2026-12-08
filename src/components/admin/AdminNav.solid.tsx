@@ -27,6 +27,7 @@ const sections: NavSection[] = [
 			{ name: "Παραρτήματα", url: "/admin/locations", force: false, icon: "map-pin" },
 			{ name: "Βιβλία", url: "/admin/books", force: false, icon: "book" },
 			{ name: "Ανακοινώσεις", url: "/admin/announcements", force: false, icon: "megaphone" },
+			{ name: "Μαζικά email", url: "/admin/emails", force: false, icon: "send" },
 		],
 	},
 	{
@@ -338,7 +339,8 @@ export default function AdminNav(props: RouterProps) {
 			}`}
 				</style>
 			</nav>
-			{props.children as any}
+			{/* The page's cell: exactly the room left by the nav. `clip`, not `hidden`: a focused field must not scroll it. */}
+			<main class="relative min-h-0 min-w-0 overflow-clip">{props.children as any}</main>
 		</>
 	);
 }
