@@ -1,0 +1,107 @@
+/*
+ * «Γενικό Μητρώο Σπουδαστών» on landscape A4 (RegisterPrint.solid.tsx): the shared page of the school's documents
+ * (`.exam-sheet`, documents/paperKit.solid.tsx) turned sideways, the letterhead on the first page only, the table's
+ * header on every page and the page number at the foot. Noto Serif, monotonic.
+ */
+
+/* A named page: the other documents print on portrait A4 (PrintLayout's `@page`), the register on landscape. */
+@page register-landscape {
+	size: A4 landscape;
+	margin: 0;
+}
+
+.register-print-sheet {
+	page: register-landscape;
+}
+
+.exam-sheet.register {
+	--sheet-font: 8.5pt;
+	width: 297mm;
+	height: 210mm;
+	padding: 8mm 10mm 0;
+	line-height: 1.25;
+}
+
+/* The letterhead keeps the width it has on the portrait documents, centred. */
+.exam-sheet.register .exam-sheet__header {
+	width: 190mm;
+	margin: 0 auto;
+}
+
+.register__title {
+	margin-top: 3mm;
+	text-align: center;
+}
+
+.register__title h1 {
+	margin: 0;
+	font-size: 13pt;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+}
+
+.register__title p {
+	margin: 1mm 0 0;
+	font-size: 9pt;
+}
+
+.register__table {
+	width: 100%;
+	margin-top: 3mm;
+	border-collapse: collapse;
+	table-layout: fixed;
+}
+
+/* The later pages: the table at the top of the page. */
+.register__table.continued {
+	margin-top: 0;
+}
+
+.register__table th,
+.register__table td {
+	border: 0.5pt solid #000;
+	padding: 0.6mm 1.2mm;
+	vertical-align: top;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+.register__table th {
+	background: #d9d9d9;
+	font-weight: 700;
+	vertical-align: middle;
+	line-height: 1.15;
+	padding: 1.2mm 1mm;
+	/* A heading breaks between its words («Έτος / Γέννησης»), inside one only when a column is too narrow for it. */
+	overflow-wrap: break-word;
+}
+
+.register__table td.center,
+.register__table th.center {
+	text-align: center;
+}
+
+.register__table td.am {
+	font-weight: 700;
+}
+
+.register__footer {
+	margin-top: auto;
+	display: flex;
+	justify-content: space-between;
+	gap: 6mm;
+	padding: 1.5mm 0 5mm;
+	border-top: 0.6pt solid var(--sheet-red);
+	color: var(--sheet-red);
+	font-size: 8pt;
+	font-weight: 700;
+}
+
+/* The copy the rows are measured in before they are split into pages: laid out, never seen. */
+.exam-sheet.register.register--measure {
+	position: absolute;
+	top: 0;
+	left: -10000px;
+	height: auto;
+	visibility: hidden;
+}

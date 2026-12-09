@@ -568,6 +568,32 @@ The person data that used to live on `registrations` is split into two tables
 - Release: apply migrations 0018 and 0019 remotely BEFORE deploying the site (the minutes routes read their columns;
   without them every `ExamMinutes.*` route answers 500).
 
+## Μητρώο σπουδαστών (the general register)
+
+- The principal's «Γενικό Μητρώο» (one line per ΑΜ, 1 … N, in ΑΜ order) viewed and printed from the Μαθητολόγιο:
+  «Έγγραφα Σχολής», group «Μητρώο», tab `mitroo` («Μητρώο σπουδαστών», every admin, `src/components/admin/register/`).
+  Read-only, no migration. Route `PupilRegister.list` (`GET /pupil-register`, `lib/api/routes/pupilRegister.ts`): four
+  queries (pupils, enrollments, instrument and teacher names), one row per pupil built by `buildRegisterRows`
+  (`lib/pupils/register.ts`, client-safe, `tests/unit/pupilRegister.test.ts`). The whole register comes in one answer
+  and the browser filters it (`filterRegister`).
+- A row has the columns of the principal's Excel: ΑΜ, names, Όνομα Πατρός, Έτος Γέννησης, Διεύθυνση, «Ημ/νία
+  Εγγραφής» (the first enrollment's date), «Τμήμα και τάξη εγγραφής» (the first year's departments and classes,
+  «(Κατάταξη)» when placed), «Διδάσκων Καθηγητής» (the first year's teacher), e-mail, Τηλέφωνο, Παρατηρήσεις, plus
+  «Φοίτηση» (each department's years and last class). Status: `active` (enrolled in the running school year or later),
+  `stopped` («Διέκοψε»), `finished` (the last year was a department's last class: Ε' Έτος, Β' Ανωτέρα, the second
+  diploma year; no degree is recorded anywhere, so the notes say «Τελευταία τάξη», never «Πτυχίο»), `left`, `none` (no
+  enrollment). Notes: «Μετεγγραφή <έτος> από <σχολή>», «Διέκοψε μετά το <έτος>», «Τελευταία τάξη: …».
+- Filters and columns live in the URL, the same for the tab and the print page (`q`, `am_from`, `am_to`, `year_from`,
+  `year_to`, `dept` = `0` | `1` | `1:<instrument>` | `2` …, `status`, `cols`). With a department, the year range is the
+  first year in that department. Pupils without ΑΜ are listed apart and never printed. `REGISTER_COLUMNS`: the defaults
+  are the principal's columns without address, phone, e-mail and «Φοίτηση»; printed widths in mm (`columnWidths`:
+  numbers and dates keep theirs, the text columns share the rest, each above its minimum).
+- Printing: `/admin/mitroo/print?…` (`RegisterPrint.solid.tsx`, `register.css`): landscape A4 through the named page
+  `register-landscape` (PrintLayout's `@page` stays portrait for the other documents); the letterhead and «ΓΕΝΙΚΟ ΜΗΤΡΩΟ
+  ΣΠΟΥΔΑΣΤΩΝ» with the filters and the count on page 1, the table's header on every page, «Σελίδα X από Y» and the
+  print date at the foot. The rows are measured once in a hidden copy of a page and split by `splitPages` (the whole
+  register, about 60 pages, in a second or two), not page by page like the Πρακτικά.
+
 ## Μαζικά email (campaigns from the admin panel)
 
 - Admin page «Μαζικά email» (`/admin/emails`, every admin, `src/components/admin/emails/`; migrations 0020, 0021; routes

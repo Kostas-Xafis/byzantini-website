@@ -1,0 +1,18 @@
+---
+import RegisterPrint from "@components/admin/register/RegisterPrint.solid.tsx";
+import PrintLayout from "@layouts/PrintLayout.astro";
+import { isSessionValid } from "@lib/auth/sessions";
+import { buildLoginUrl } from "@utilities/redirect";
+export const prerender = false;
+
+// «Γενικό Μητρώο Σπουδαστών» print page (the filters and columns of the «Έγγραφα Σχολής» tab in the query), behind the same session gate as /admin.
+const sessionCookie = Astro.cookies.get("session_id")?.value;
+const toLogin = (await isSessionValid(sessionCookie))
+	? null
+	: Astro.redirect(buildLoginUrl(`${Astro.url.pathname}${Astro.url.search}`, { expired: !!sessionCookie }));
+if (toLogin) return toLogin;
+---
+
+<PrintLayout title="Γενικό Μητρώο Σπουδαστών">
+	<RegisterPrint client:only="solid-js" />
+</PrintLayout>
