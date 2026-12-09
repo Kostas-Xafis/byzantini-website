@@ -22,6 +22,7 @@ import { pupilsRoutes } from "./pupils";
 import { queryLogsRoutes } from "./queryLogs";
 import { settingsBackupRoutes } from "./settingsBackup";
 import { sysusersRoutes } from "./sysusers";
+import { teacherRanksRoutes } from "./teacherRanks";
 import { teachersRoutes } from "./teachers";
 import { wholesalersRoutes } from "./wholesalers";
 import type { APIEndpointNames, APIRouteInstance } from "../types";
@@ -64,6 +65,7 @@ export const routeGroups = {
 	ExamSheets: examSheetsRoutes,
 	Certificates: certificatesRoutes,
 	ExamMinutes: examMinutesRoutes,
+	TeacherRanks: teacherRanksRoutes,
 	Health: healthRoutes,
 } as const;
 

@@ -56,7 +56,7 @@ function DateLine(props: { iso: string }) {
 }
 
 /** «Ὁ Διευθυντής τῆς Σχολῆς», his signature and name, the stamp to the left. */
-function SignOff(props: { director: Signer | null; stamp: string }) {
+export function SignOff(props: { director: Signer | null; stamp: string }) {
 	return (
 		<div class="certificate__signoff">
 			<StampImage file={props.stamp} class="certificate__stamp" />

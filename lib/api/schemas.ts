@@ -961,3 +961,48 @@ export const z_CampaignFileUpload = z.object({
 	fileData: z_BlobUpload,
 });
 export const z_EmailOptout = z.object({ email: z.string().trim().pipe(z.email("Μη έγκυρο email").max(254)) });
+
+/*
+ * ---- «Αναδιαβάθμιση διδασκόντων» (TeacherRanks.*, lib/teachers/upgrade.ts, migration 0024) ----
+ */
+
+export const z_RankTitle = z.union([z.literal(0), z.literal(1), z.literal(2)], { message: "Μη έγκυρη βαθμίδα" }); // as teachers.title
+const z_RankClass = z.number().int().min(0, "Μη έγκυρο τμήμα").max(2, "Μη έγκυρο τμήμα");
+const z_RankDecision = z.string().trim().max(120, "Η απόφαση είναι πολύ μεγάλη (έως 120 χαρακτήρες)");
+
+/** One rank of a teacher in one music type: from which school year, approved by which ministry decision. */
+export const z_TeacherRank = z.object({ class_id: z_RankClass, title: z_RankTitle, from_year: z_SchoolYear, decision: z_RankDecision });
+
+/** The current teachers with their register years (pupils per year and music type) and stored ranks. */
+export const z_TeacherRanksList = z.object({
+	teachers: z.array(
+		z.object({
+			id: positiveInt(),
+			fullname: z.string(),
+			gender: z.enum(["M", "F"]),
+			title: z_RankTitle,
+			classes: z.array(z.number().int()),
+			years: z.array(z.object({ class_id: z.number().int(), year: z.string(), pupils: z.number().int() })),
+			ranks: z.array(z_TeacherRank),
+		}),
+	),
+	director: z_CertificateSigner.nullable(),
+	/** The school stamp's file (`ExamSheets.stamp` streams it), or "". */
+	stamp: z.string(),
+});
+
+/** A teacher's rank today and the ranks of one music type (they replace the stored ones of that music type). */
+export const z_TeacherRanksSave = z.object({
+	teacher_id: positiveInt(),
+	class_id: z_RankClass,
+	title: z_RankTitle,
+	ranks: z.array(z_TeacherRank.omit({ class_id: true })).max(3),
+});
+
+/** «Ορισμός ως Καθηγητές»: the ministry approved the upgrade of these teachers from a school year, by a decision. */
+export const z_TeacherPromote = z.object({
+	ids: z.array(positiveInt()).min(1, "Δεν επιλέχθηκε διδάσκων").max(100),
+	class_id: z_RankClass,
+	school_year: z_SchoolYear,
+	decision: z_RankDecision,
+});

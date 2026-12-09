@@ -88,6 +88,9 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"EmailCampaigns.delete": "Διαγραφή πρόχειρου email",
 	"EmailCampaigns.optoutAdd": "Προσθήκη στη λίστα «δεν λαμβάνουν email»",
 	"EmailCampaigns.optoutDelete": "Αφαίρεση από τη λίστα «δεν λαμβάνουν email»",
+
+	"TeacherRanks.save": "Βαθμίδες και αποφάσεις διδάσκοντα",
+	"TeacherRanks.promote": "Αναδιαβάθμιση διδασκόντων σε Καθηγητές",
 };
 
 /** The page's category filter: endpoint group → Greek name. */
@@ -112,6 +115,7 @@ export const ACTIVITY_GROUPS: Record<string, string> = {
 	ExamMinutes: "Έγγραφα Σχολής",
 	ExamSheets: "Έγγραφα Σχολής",
 	EmailCampaigns: "Μαζικά email",
+	TeacherRanks: "Καθηγητές",
 };
 
 /** Endpoint groups behind one category name (e.g. «Βιβλία» → Books, Wholesalers). */

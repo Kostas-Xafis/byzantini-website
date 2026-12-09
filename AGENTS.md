@@ -612,6 +612,32 @@ The person data that used to live on `registrations` is split into two tables
 - Release: apply 0020 and 0021 remotely, copy the addresses of `campaign-blocklist.json` into `email_optouts`, deploy the emails
   worker, then the site.
 
+## Αναδιαβάθμιση διδασκόντων (teacher upgrade to Καθηγητής)
+
+- The principal's request: a Δάσκαλος or Επιμελητής (`teachers.title` 1 / 2) who completes five school years of teaching
+  is upgraded to Καθηγητής by the ministry, on the school's letter. Tab «Αναδιαβάθμιση διδασκόντων» of «Έγγραφα Σχολής»
+  (`/admin/documents?tab=anavathmisi`, group «Διδάσκοντες», every admin, `src/components/admin/teacherUpgrade/`); migration
+  0024 `teacher_ranks`; routes `TeacherRanks.*` (`lib/api/routes/teacherRanks.ts`); pure logic `lib/teachers/upgrade.ts`
+  (client-safe, `tests/unit/teacherUpgrade.test.ts`).
+- **The years come from the register**: per department (Βυζαντινή / Παραδοσιακή), the school years a current teacher had
+  pupils (`pupil_enrollments.teacher_id`); the completed ones (before the running school year) count, the running one counts
+  once it ends. The list shows them (years without pupils between two years with are marked), highlights five or more
+  («συμπληρώνει πενταετία», four plus the running year: «κλείνει με το …»): only a hint, the secretariat decides. Επιμελητής
+  years count too (the principal's letters do so).
+- **What the register cannot know** is `teacher_ranks` (one row per teacher, music type and rank: `from_year`, the ministry
+  `decision`), edited in «Βαθμίδες» (`TeacherRanks.save`, which also sets the rank today, `teachers.title`). Every completed
+  year belongs to the latest rank started by then; years before the first stored rank and years as Καθηγητής stay out of the
+  letter; without stored ranks the rank today covers every year with a blank decision (a warning says so).
+- **The letter** (`buildUpgradeLetter`, as the principal's letters of 2026): protocol number and date, the ministry's address
+  block, one lettered paragraph (α., β., … στ., ζ.) per teacher, teachers with the same years, ranks and decisions in one
+  paragraph, one teacher in the singular (the paragraph opens with «Διὰ τοῦ παρόντος …»), gendered ranks, names through
+  `toPolytonic`, `**bold**` as in the certificates. Nothing is ticked by default; the text is corrected in the editor and
+  handed to the print page (`/admin/voithimata/anavathmisi?doc=`, `upgradePrint.ts`, like the certificates); nothing of the
+  letter is stored. Signed with the certificates' `SignOff` (principal and stamp from «Υπογραφές και αποφάσεις»).
+- **After the approval**: «Ορισμός ως Καθηγητές» (`TeacherRanks.promote`) sets `teachers.title = 0` and stores the Καθηγητής
+  rank (school year, decision) for the picked teachers in one batch. Undo: «Βαθμίδες» → «Τίτλος σήμερα» and untick the rank.
+- Release: apply 0024 remotely BEFORE deploying the site (`TeacherRanks.*` read the table).
+
 ## Admin authentication (sign-in, sessions, providers)
 
 Migration `0008_auth_identities_sessions.sql`; code in `lib/auth/` (server-only

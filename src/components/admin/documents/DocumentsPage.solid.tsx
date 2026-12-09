@@ -7,6 +7,7 @@ import FinalMinutesTab from "../voithimata/FinalMinutesTab.solid";
 import PlacementCertificateTab from "../voithimata/PlacementCertificateTab.solid";
 import PlacementMinutesTab from "../voithimata/PlacementMinutesTab.solid";
 import StudyCertificateTab from "../voithimata/StudyCertificateTab.solid";
+import TeacherUpgradeTab from "../teacherUpgrade/TeacherUpgradeTab.solid";
 import DocumentSettingsTab from "./DocumentSettingsTab.solid";
 
 /**
@@ -34,6 +35,10 @@ const GROUPS: { title: string; tabs: Tab[] }[] = [
 			{ id: "praktiko-apolytirion", label: "Πρακτικό απολυτηρίων", hint: "Οι εξετάσεις του Ιουνίου", icon: "clipboard-check" },
 			{ id: "praktiko-katataktirion", label: "Πρακτικό κατατακτηρίων", hint: "Οι εξετάσεις του Οκτωβρίου", icon: "clipboard-list" },
 		],
+	},
+	{
+		title: "Διδάσκοντες",
+		tabs: [{ id: "anavathmisi", label: "Αναδιαβάθμιση διδασκόντων", hint: "Πενταετία, επιστολή στο Υπουργείο", icon: "teacher" }],
 	},
 	{
 		title: "Ρυθμίσεις",
@@ -131,6 +136,9 @@ export default function DocumentsPage() {
 							</Match>
 							<Match when={tab() === "praktiko-katataktirion"}>
 								<PlacementMinutesTab />
+							</Match>
+							<Match when={tab() === "anavathmisi"}>
+								<TeacherUpgradeTab />
 							</Match>
 							<Match when={tab() === "rythmiseis"}>
 								<DocumentSettingsTab />
