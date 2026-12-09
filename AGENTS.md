@@ -1074,6 +1074,13 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
   `ExtendedFormData.date()`. Helpers in `lib/utilities/forms.ts`. Never a bare
   visible `<input type="date">` (it shows the browser's locale order, mm/dd in
   an English browser) and never a datepicker library (air-datepicker is gone).
+  Two looks: used on its own (`<DateInput>`, or `DateField` of
+  `voithimata/CertificateEditor.solid.tsx` for a yyyy-mm-dd value) it is the
+  dashboard's flat token field, calendar button inside on the right, as wide
+  as its container: wrap it in the `<label>` with its text, size it with the
+  container (`class` on the field's box for a width in a flex row, `ariaLabel`
+  when no label wraps it); `Input` (`type: "date"`, modals and the public form)
+  renders `variant="form"`, the shared `input/*` look.
 - **Dashboard height and scrolling**: the window never scrolls in `/admin`. `<main>` (`AdminNav.solid.tsx`) is the room the
   nav leaves and clips; each page is `h-full` with its own `overflow-y-auto` (`PanelPage`, `Table`, …). Never size a page
   or table with `vh`/`dvh` guesses: use `h-full`, flex/grid and `min-h-0`. Scrollers are positioning parents (rule in

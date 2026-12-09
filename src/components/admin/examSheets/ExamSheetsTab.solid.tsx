@@ -339,13 +339,10 @@ function BatchForm(props: { department: string; batch: SheetBatch; onSave: (batc
 				Αριθμ. Πρωτ.
 				<input name="protocol" class={`${field} w-28`} value={props.batch.protocol} />
 			</label>
-			<div class="grid gap-1 text-sm font-semibold">
+			<label class="grid gap-1 text-sm font-semibold">
 				Ημερομηνία
-				{/* The shared date field positions its calendar button against this box (and has its own 0.5rem margin). */}
-				<div class="relative -m-2 w-60">
-					<DateInput name="date" prefix={`batch-${props.department}`} value={isoToTime(props.batch.date)} />
-				</div>
-			</div>
+				<DateInput name="date" prefix={`batch-${props.department}`} value={isoToTime(props.batch.date)} class="w-40" />
+			</label>
 			<label class="grid gap-1 text-sm font-semibold">
 				Μήνας εξετάσεων
 				<input name="exam_month" class={`${field} w-44`} value={props.batch.exam_month} />

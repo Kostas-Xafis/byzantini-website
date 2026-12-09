@@ -14,7 +14,8 @@ import { dateToIso, isoToTime } from "./certificatePrint";
  */
 
 export const fieldClass = "w-full rounded-lg border border-line bg-surface-muted px-3 py-2 text-ink focus:outline-hidden focus:ring-2 focus:ring-accent-ink/40";
-export const labelClass = "grid gap-1 text-sm font-semibold";
+/** `content-start`: in a grid row made taller by a neighbour's hint, the field stays under its label, level with the others. */
+export const labelClass = "grid content-start gap-1 text-sm font-semibold";
 const iconButton =
 	"grid size-9 shrink-0 place-items-center rounded-lg border border-line text-ink-muted hover:text-accent-ink hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent-ink";
 const TITLE_ID = "certificate-editor-title";
@@ -105,9 +106,10 @@ export function GenderField(props: { value: "M" | "F"; onChange: (value: "M" | "
 
 /**
  * A date as yyyy-mm-dd ('' = none) through the shared ηη/μμ/εεεε field. That field keeps what it was given first, so
- * the caller remounts it (a `<Show keyed>`) when the value changes from outside (e.g. «Επαναφορά»).
+ * the caller remounts it (a `<Show keyed>`) when the value changes from outside (e.g. «Επαναφορά»). It is as wide as its
+ * container (a grid column); `class` goes on the field's box, e.g. a width in a flex row.
  */
-export function DateField(props: { label: string; name: string; value: string; onChange: (iso: string) => void }) {
+export function DateField(props: { label: string; name: string; value: string; onChange: (iso: string) => void; class?: string }) {
 	const read = (e: Event) => {
 		const target = e.target as HTMLInputElement;
 		if (target.name !== props.name) return;
@@ -117,13 +119,10 @@ export function DateField(props: { label: string; name: string; value: string; o
 		if (day) props.onChange(dateToIso(day));
 	};
 	return (
-		<div class={labelClass}>
+		<label class={labelClass} onInput={read} onChange={read}>
 			{props.label}
-			{/* The shared date field positions its calendar button against this box (and has its own 0.5rem margin). */}
-			<div class="relative -m-2 w-60" onInput={read} onChange={read}>
-				<DateInput name={props.name} prefix={`certificate-${props.name}`} value={isoToTime(props.value)} />
-			</div>
-		</div>
+			<DateInput name={props.name} prefix={`certificate-${props.name}`} value={isoToTime(props.value)} class={props.class} />
+		</label>
 	);
 }
 

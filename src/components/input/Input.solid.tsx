@@ -276,7 +276,7 @@ export default function Input(props: InputProps) {
 				/>
 			</Show>
 			<Show when={type === "date"}>
-				<DateInput {...(props as InputProps & { value?: number })} />
+				<DateInput {...(props as InputProps & { value?: number })} variant="form" />
 			</Show>
 			{/*---------------------------------SELECT INPUT--------------------------------------- */}
 			<Show when={type === "select"}>
