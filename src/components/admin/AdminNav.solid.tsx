@@ -13,7 +13,10 @@ type NavSection = { title: string | null; links: NavLink[] };
 const sections: NavSection[] = [
 	{
 		title: null,
-		links: [{ name: "Αρχική", url: "/admin", force: false, icon: "home" }],
+		links: [
+			{ name: "Αρχική", url: "/admin", force: false, icon: "home" },
+			{ name: "Οδηγίες", url: "/admin/odigies", force: false, icon: "info" },
+		],
 	},
 	{
 		title: "Σχολή",

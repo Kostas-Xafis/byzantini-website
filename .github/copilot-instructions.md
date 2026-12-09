@@ -253,6 +253,9 @@
   `services/pdfWorker`), after inspecting `tests/__output__/`.
 - Preserve existing Greek user-facing messages and labels when editing related
   flows.
+- The admin «Οδηγίες» (`/admin/odigies`, content in `lib/content/adminGuides.ts`)
+  are step-by-step user guides: when a feature's screens change, update its
+  guide in the same change (labels in «…» exactly as on screen).
 - No em dashes (—) in text people read (pages, admin UI, messages, emails, SMS,
   `public/llms*.txt`): use a comma, colon, parentheses or a full stop, and `-` for
   an empty value. Code comments and docs are not covered.

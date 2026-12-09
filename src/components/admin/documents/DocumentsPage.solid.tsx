@@ -1,4 +1,5 @@
 import Icon from "@components/other/Icon.solid";
+import { documentsGuideUrl } from "@lib/content/adminGuides";
 import type { IconName } from "@lib/icons";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { For, Match, Switch } from "solid-js";
@@ -76,6 +77,15 @@ export default function DocumentsPage() {
 					<p class="text-sm text-ink-muted sm:text-base">
 						Βεβαιώσεις, δελτία και πρακτικά της Σχολής, συμπληρωμένα από το Μαθητολόγιο και έτοιμα για υπογραφή και εκτύπωση.
 					</p>
+					{/* The step-by-step guide of this tab («Οδηγίες», lib/content/adminGuides.ts), in a new tab beside the work. */}
+					<a
+						class="flex w-fit items-center gap-1.5 text-sm font-semibold text-accent-ink underline decoration-accent-ink/40 underline-offset-4 hover:decoration-accent-ink"
+						href={documentsGuideUrl(tab())}
+						target="_blank"
+						rel="noopener">
+						<Icon name="info" />
+						Οδηγίες για αυτή τη σελίδα
+					</a>
 				</header>
 
 				<div class="grid items-start gap-5 xl:grid-cols-[15rem_minmax(0,1fr)]">

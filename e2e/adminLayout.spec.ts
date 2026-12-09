@@ -4,7 +4,7 @@ import { expect, signInThroughForm, test } from "./support/fixtures";
  * The dashboard's window never scrolls and no page is cut off: each page scrolls inside `<main>`. It broke twice: hidden
  * (`sr-only`) inputs stretched the document, and tables sized in `vh` ended below a short window.
  */
-const PAGES = ["", "registrations", "pupils", "documents", "teachers", "books", "sysusers", "emails", "emails?id=new", "settings"];
+const PAGES = ["", "registrations", "pupils", "documents", "teachers", "books", "sysusers", "emails", "emails?id=new", "settings", "odigies?guide=eggrafes"];
 
 test("every page fits the window and scrolls inside itself @phone", async ({ page, admins }) => {
 	test.slow();
