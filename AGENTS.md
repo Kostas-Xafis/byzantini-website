@@ -612,6 +612,22 @@ The person data that used to live on `registrations` is split into two tables
 - Release: apply 0020 and 0021 remotely, copy the addresses of `campaign-blocklist.json` into `email_optouts`, deploy the emails
   worker, then the site.
 
+## Οδηγίες χρήσης (user guides in the admin panel)
+
+- Page «Οδηγίες» (`/admin/odigies`, every admin, second item of the nav): step-by-step guides for a secretary who has
+  never used the platform, one per `?guide=` (`eggrafes` Α «Εγγραφές και Μαθητολόγιο», `katataktiries` Β1 «Κατατακτήριες
+  εξετάσεις», `apolytiries` Β2 «Απολυτήριες εξετάσεις»), `#<section>` scrolls to a section. Each guide prints on its own
+  («Εκτύπωση οδηγού»: clean A4, no dashboard; print CSS in `GuidesPage.solid.tsx`). Every «Έγγραφα Σχολής» tab links to
+  its section («Οδηγίες για αυτή τη σελίδα», `DOCUMENT_TAB_GUIDES`).
+- The content is data: `lib/content/adminGuides.ts` (sections of blocks: `p`, `h3`, `steps`, `list`, `note` with tone
+  tip / check / warning / undo, `timeline`, `checklist`, `faq`, `draft`; marks `**bold**`, `[label](/admin/…)`; text in
+  «…» shows in semibold), drawn by `src/components/admin/guides/`. `tests/unit/adminGuides.test.ts` checks ids, «» pairs,
+  that every link opens a real admin page / guide section / documents tab, and the no-em-dash rule.
+- **When a feature's screens change (a label, a button, a step, a new tab or field), update its guide in the same
+  change**, and its `updated` date. Labels in «…» are copied from the screen; monotonic Greek, plain words; invented names
+  only (never a real pupil, teacher or number). A section still to be written is a `draft` block plus a
+  `// ΣΥΜΠΛΗΡΩΝΕΤΑΙ: …` comment; text to re-check after a feature lands carries `// ΣΥΜΠΛΗΡΩΝΕΤΑΙ (έλεγχος): …`.
+
 ## Admin authentication (sign-in, sessions, providers)
 
 Migration `0008_auth_identities_sessions.sql`; code in `lib/auth/` (server-only
