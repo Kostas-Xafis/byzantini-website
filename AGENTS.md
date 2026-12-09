@@ -607,9 +607,22 @@ The person data that used to live on `registrations` is split into two tables
   `email_review_usage`: 150 runs, 8,000 of Cloudflare's 10,000 free neurons. `checks.ts` finds wrong weekdays, a missing
   attachment or link, … without a model. A personal Claude subscription must not serve the staff's requests (Anthropic's
   terms).
+- **Viber channels** (migration 0022, `lib/viber/`, routes `ViberChannels.*` and `EmailCampaigns.viberPost`; the cards
+  `ViberChannels` on the list and `ViberPost` in an email): the same campaign posted to the school's **Viber Channels**.
+  Viber has no API for group chats or Communities (owner's choice: channels); its Channels Post API is free. A channel is
+  connected with the token its super admin copies from the channel's info, «Developer Tools» (Viber 17.7+): stored sealed
+  (`lib/utilities/seal.server.ts`, key from SECRET; rotating SECRET means connecting again), never sent back. Connecting
+  points the channel's webhook at production's `/api/viber/webhook` (public, only answers 200; Viber refuses posts before
+  it is set), so connect after the site is deployed. A post is the pictures (one with the text as caption when it fits 768
+  characters), then the text (Viber's own `*bold*` / `_italic_`, `lib/campaigns/viber.ts`, client-safe: the panel shows
+  it), then the files, sent as the channel's super admin (`get_account_info` each time). Viber downloads media from the
+  site: a picture that is not a JPEG of at most 1 MB gets a `<key>.viber.jpeg` copy, an attachment a public copy under
+  `emails/files/` (deleted with the campaign's files). Posts go out at once, to drafts and sent campaigns alike, and are
+  recorded in `viber_posts`; preview refuses, and a local run cannot post pictures or files (Viber cannot reach
+  localhost).
 - Local run: the emails worker with `--persist-to ../../.wrangler/state --test-scheduled`, then
   `GET :8788/__scheduled?cron=*+*+*+*+*`. Restart the site's dev server when the worker reloads (the binding goes stale).
-- Release: apply 0020 and 0021 remotely, copy the addresses of `campaign-blocklist.json` into `email_optouts`, deploy the emails
+- Release: apply 0020, 0021 and 0022 remotely, copy the addresses of `campaign-blocklist.json` into `email_optouts`, deploy the emails
   worker, then the site.
 
 ## Admin authentication (sign-in, sessions, providers)

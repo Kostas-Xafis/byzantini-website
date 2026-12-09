@@ -124,3 +124,29 @@ export const resizeImageToWidth = async (source: ArrayBuffer, sourceType: string
 	if (bytes.byteLength >= source.byteLength) return { bytes: source, contentType: sourceType };
 	return { bytes, contentType: result.contentType() };
 };
+
+/**
+ * A JPEG copy of `source` of at most `maxBytes` (Viber takes pictures only as JPEG up to 1 MB), smaller and smaller until it
+ * fits; null when it cannot be made (no binding, no dimensions, or still too big at 720 px).
+ */
+export const jpegUnder = async (source: ArrayBuffer, maxBytes: number): Promise<ArrayBuffer | null> => {
+	const images = runtimeEnv?.IMAGES as ImagesBinding | undefined;
+	if (!images) return null;
+	const upright = uprightSource(source);
+	const info = await images.info(bufferToStream(upright.bytes));
+	if (!("width" in info) || !info.width || !info.height) return null;
+	const full = upright.swap ? info.height : info.width;
+	for (const [width, quality] of [
+		[1600, 82],
+		[1280, 78],
+		[960, 72],
+		[720, 65],
+	] as const) {
+		const result = await uprightChain(images, upright)
+			.transform({ width: Math.min(width, full), fit: "scale-down" })
+			.output({ format: "image/jpeg", quality });
+		const bytes = await result.response().arrayBuffer();
+		if (bytes.byteLength <= maxBytes) return bytes;
+	}
+	return null;
+};

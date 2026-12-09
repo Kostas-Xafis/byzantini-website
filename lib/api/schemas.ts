@@ -908,6 +908,13 @@ export const z_CampaignSummary = z.object({
 	failed: z.number().int(),
 	skipped: z.number().int(),
 });
+export const z_ViberPostRow = z.object({
+	channel_name: z.string(),
+	status: z.enum(["sent", "partial", "failed"]),
+	error: z.string(),
+	posted_by: z.string(),
+	posted_at: z.number().int(),
+});
 export const z_Campaign = z_CampaignSummary.extend({
 	body: z.string(),
 	button_label: z.string(),
@@ -915,6 +922,8 @@ export const z_Campaign = z_CampaignSummary.extend({
 	audience: z_Audience,
 	files: z.array(z_CampaignFile),
 	design: z_Design.nullable(),
+	/** Every post of it to a Viber channel, newest first. */
+	viber: z.array(z_ViberPostRow),
 	/** The addresses that did not get it, with the reason. */
 	problems: z.array(z.object({ email: z.string(), status: z.string(), error: z.string() })),
 });
@@ -959,5 +968,27 @@ export const z_CampaignFileUpload = z.object({
 	kind: z.enum(["image", "attachment"]),
 	fileType: z.string().max(120),
 	fileData: z_BlobUpload,
+});
+export const z_ViberChannel = z.object({
+	id: z.number().int(),
+	name: z.string(),
+	uri: z.string(),
+	icon: z.string(),
+	subscribers: z.number().int(),
+	connected_by: z.string(),
+	connected_at: z.number().int(),
+});
+/** A channel's token, as Viber shows it in «Developer Tools». */
+export const z_ViberConnect = z.object({
+	token: z
+		.string()
+		.trim()
+		.min(20, "Επικολλήστε ολόκληρο τον κωδικό του καναλιού")
+		.max(200, "Ο κωδικός δεν μοιάζει με κωδικό καναλιού Viber")
+		.regex(/^[A-Za-z0-9-]+$/, "Ο κωδικός δεν μοιάζει με κωδικό καναλιού Viber"),
+});
+export const z_ViberPost = z.object({
+	id: z.number().int().positive(),
+	channel_ids: z.array(z.number().int().positive()).min(1, "Διαλέξτε τουλάχιστον ένα κανάλι").max(20),
 });
 export const z_EmailOptout = z.object({ email: z.string().trim().pipe(z.email("Μη έγκυρο email").max(254)) });

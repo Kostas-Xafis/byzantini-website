@@ -17,6 +17,8 @@ import AudienceEditor, { type CampaignOptions } from "./AudienceEditor.solid";
 import EmailAssistant, { type ChatMessage } from "./EmailAssistant.solid";
 import EmailBlocks from "./EmailBlocks.solid";
 import EmailPreview from "./EmailPreview.solid";
+import type { ViberChannel } from "./ViberChannels.solid";
+import ViberPost, { type ViberPostRow } from "./ViberPost.solid";
 
 /**
  * One draft of «Μαζικά email»: recipients, text, files, and the email as it will arrive. The text is plain until the
@@ -25,16 +27,17 @@ import EmailPreview from "./EmailPreview.solid";
  * recipients and the server checks it again.
  */
 
-export type Draft = CampaignContent & { id?: number; audience: AudienceGroup[] };
+export type Draft = CampaignContent & { id?: number; audience: AudienceGroup[]; viber?: ViberPostRow[] };
 const linkClass = "w-fit cursor-pointer text-sm text-accent-ink underline disabled:cursor-default disabled:opacity-50";
 const SAVE_DELAY_MS = 1200;
 const fileSize = (bytes: number) =>
 	bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toLocaleString("el-GR", { maximumFractionDigits: 1 })} MB`;
 
-export default function EmailEditor(props: { draft: Draft; options: CampaignOptions; onClose: () => void; onSent: () => void }) {
+export default function EmailEditor(props: { draft: Draft; options: CampaignOptions; channels: ViberChannel[]; onClose: () => void; onSent: () => void }) {
 	const [draft, setDraft] = createStore<Draft>(structuredClone(unwrap(props.draft)));
 	const [audience, setAudience] = createSignal<APIResponse["EmailCampaigns.audience"] | null>(null);
 	const [state, setState] = createSignal<"saved" | "changed" | "saving" | "error">("saved");
+	const [posts, setPosts] = createSignal<ViberPostRow[]>(props.draft.viber ?? []);
 	const [busy, setBusy] = createSignal<"" | "assistant" | "test" | "send" | "upload">("");
 
 	// ---- saving: one request at a time, so a new draft is never created twice ----
@@ -394,6 +397,17 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 						{uploadButton("attachment", "Αρχείο", Object.keys(ATTACHMENT_TYPES).join(","))}
 					</div>
 				</PanelCard>
+
+				<ViberPost
+					content={draft}
+					channels={props.channels}
+					posts={posts()}
+					save={async () => {
+						await save();
+						return draft.id!;
+					}}
+					onPosted={(rows) => setPosts((list) => [...rows, ...list])}
+				/>
 			</div>
 
 			{/* Beside the form: never taller than the window, so «Αποστολή» is always in view and the email takes the rest. */}

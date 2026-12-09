@@ -23,6 +23,7 @@ import { queryLogsRoutes } from "./queryLogs";
 import { settingsBackupRoutes } from "./settingsBackup";
 import { sysusersRoutes } from "./sysusers";
 import { teachersRoutes } from "./teachers";
+import { viberChannelsRoutes } from "./viberChannels";
 import { wholesalersRoutes } from "./wholesalers";
 import type { APIEndpointNames, APIRouteInstance } from "../types";
 import { APIServer } from "./APIServer";
@@ -52,6 +53,7 @@ export const routeGroups = {
 	Pupils: pupilsRoutes,
 	EmailSubscriptions: emailSubscriptionsRoutes,
 	EmailCampaigns: emailCampaignsRoutes,
+	ViberChannels: viberChannelsRoutes,
 	FeeCatalog: feeCatalogRoutes,
 	PDF: pdfRoutes,
 	Announcements: announcementsRoutes,

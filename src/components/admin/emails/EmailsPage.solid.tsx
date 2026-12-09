@@ -1,6 +1,7 @@
 import Icon from "@components/other/Icon.solid";
 import { apiCall } from "@hooks/apiCall";
 import { describeGroup } from "@lib/campaigns/audience";
+import { designText } from "@lib/campaigns/design";
 import type { APIResponse } from "@routes/index.client";
 import { useSearchParams } from "@solidjs/router";
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
@@ -8,6 +9,8 @@ import { Badge, PanelCollapsible, cardClass, hintClass, inputClass, primaryButto
 import { toast } from "../toast";
 import type { CampaignOptions } from "./AudienceEditor.solid";
 import EmailEditor, { type Draft } from "./EmailEditor.solid";
+import ViberChannels, { type ViberChannel } from "./ViberChannels.solid";
+import ViberPost from "./ViberPost.solid";
 
 /**
  * «Μαζικά email» (`/admin/emails`, every admin): the emails the secretariat and the principal send to groups of pupils,
@@ -68,6 +71,12 @@ export default function EmailsPage() {
 	const [draft, setDraft] = createSignal<Draft | null>(null);
 	const [opened, setOpened] = createSignal<Campaign | null>(null);
 	const [optouts, setOptouts] = createSignal<string[]>([]);
+	const [channels, setChannels] = createSignal<ViberChannel[]>([]);
+	const loadChannels = () =>
+		apiCall("ViberChannels.list").then(
+			(res) => "data" in res && setChannels(res.data),
+			(error) => toast.error(error, { title: "Αποτυχία φόρτωσης των καναλιών Viber" }),
+		);
 
 	const load = async () => {
 		try {
@@ -84,6 +93,7 @@ export default function EmailsPage() {
 	onMount(() => {
 		void load();
 		void loadOptouts().catch(() => {});
+		void loadChannels();
 		void apiCall("EmailCampaigns.options").then(
 			(res) => "data" in res && setOptions(res.data),
 			(error) => toast.error(error, { title: "Αποτυχία φόρτωσης των επιλογών" }),
@@ -184,6 +194,7 @@ export default function EmailsPage() {
 							<EmailEditor
 								draft={current}
 								options={options()!}
+								channels={channels()}
 								onClose={() => setParams({ id: undefined })}
 								onSent={() => setParams({ id: undefined })}
 							/>
@@ -237,7 +248,9 @@ export default function EmailsPage() {
 										Αντίγραφο
 									</button>
 								</div>
-								<p class="rounded-lg bg-surface-muted px-3 py-2 whitespace-pre-wrap wrap-anywhere">{campaign().body}</p>
+								<p class="rounded-lg bg-surface-muted px-3 py-2 whitespace-pre-wrap wrap-anywhere">
+									{campaign().design ? designText(campaign().design!) : campaign().body}
+								</p>
 								<Show when={campaign().problems.length}>
 									<details>
 										<summary class="cursor-pointer font-bold">Δεν το έλαβαν ({campaign().problems.length})</summary>
@@ -253,6 +266,13 @@ export default function EmailsPage() {
 									</details>
 								</Show>
 							</section>
+							<ViberPost
+								content={campaign()}
+								channels={channels()}
+								posts={campaign().viber}
+								save={async () => campaign().id}
+								onPosted={(rows) => setOpened({ ...campaign(), viber: [...rows, ...campaign().viber] })}
+							/>
 						</>
 					)}
 				</Show>
@@ -301,6 +321,7 @@ export default function EmailsPage() {
 							</ol>
 						</Show>
 					</Show>
+					<ViberChannels channels={channels()} onChange={() => void loadChannels()} />
 					<PanelCollapsible
 						id="email-optouts"
 						icon="user-minus"
