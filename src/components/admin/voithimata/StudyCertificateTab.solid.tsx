@@ -296,11 +296,14 @@ function ClosingPicker(props: { choices: ClosingChoice[]; closing: string; onPic
 				<Show when={!chosen()}>
 					<option value="">Διαλέξτε…</option>
 				</Show>
-				<For each={props.choices}>{(c) => <option value={c.id}>{`${c.label}: ${c.text}`}</option>}</For>
+				<For each={props.choices}>{(c) => <option value={c.id}>{c.label}</option>}</For>
 				<Show when={chosen() === "custom"}>
 					<option value="custom">Δική σας διατύπωση</option>
 				</Show>
 			</select>
+			<Show when={props.closing.trim()}>
+				<span class={`font-normal ${hintClass}`}>{props.closing}</span>
+			</Show>
 		</label>
 	);
 }
