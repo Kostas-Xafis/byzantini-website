@@ -1,6 +1,6 @@
 import { Match, Switch, createSignal, onMount } from "solid-js";
 import PrintShell, { PrintPages } from "../documents/PrintShell.solid";
-import { PlacementCertificatePaper, StudyCertificatePaper } from "./CertificatePaper.solid";
+import { DegreeCertificatePaper, PlacementCertificatePaper, StudyCertificatePaper } from "./CertificatePaper.solid";
 import { takeCertificatesPrint, type PrintPayload } from "./certificatePrint";
 
 /**
@@ -50,6 +50,16 @@ export default function CertificatesPrint() {
 								<PlacementCertificatePaper
 									certificate={placement().certificate}
 									classId={placement().classId}
+									director={payload()!.director}
+									stamp={payload()!.stamp}
+								/>
+							)}
+						</Match>
+						<Match when={page.kind === "degree" && page}>
+							{(degree) => (
+								<DegreeCertificatePaper
+									certificate={degree().certificate}
+									classId={degree().classId}
 									director={payload()!.director}
 									stamp={payload()!.stamp}
 								/>

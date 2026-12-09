@@ -46,6 +46,7 @@
 		"arctic": "^3.7.0",
 		"astro": "7.2.9",
 		"astro-seo": "^1.1.0",
+		"docx": "^9.16.2",
 		"solid-js": "^1.9.13",
 		"tailwindcss": "^4.3.3"
 	},

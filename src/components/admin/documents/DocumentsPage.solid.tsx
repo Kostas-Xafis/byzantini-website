@@ -2,6 +2,8 @@ import Icon from "@components/other/Icon.solid";
 import type { IconName } from "@lib/icons";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { For, Match, Switch } from "solid-js";
+import DegreeCertificateTab from "../degrees/DegreeCertificateTab.solid";
+import DegreesTab from "../degrees/DegreesTab.solid";
 import ExamSheetsTab from "../examSheets/ExamSheetsTab.solid";
 import FinalMinutesTab from "../voithimata/FinalMinutesTab.solid";
 import PlacementCertificateTab from "../voithimata/PlacementCertificateTab.solid";
@@ -25,6 +27,7 @@ const GROUPS: { title: string; tabs: Tab[] }[] = [
 		tabs: [
 			{ id: "spoudon", label: "Βεβαίωση σπουδών", hint: "Τα έτη φοίτησης ενός μαθητή", icon: "scroll" },
 			{ id: "kataxis", label: "Βεβαίωση κατάταξης", hint: "Μετά τις κατατακτήριες", icon: "graduation-cap" },
+			{ id: "ptyxiou", label: "Βεβαίωση πτυχίου", hint: "Ώσπου να θεωρηθεί ο τίτλος", icon: "file-text" },
 		],
 	},
 	{
@@ -34,6 +37,10 @@ const GROUPS: { title: string; tabs: Tab[] }[] = [
 			{ id: "praktiko-apolytirion", label: "Πρακτικό απολυτηρίων", hint: "Οι εξετάσεις του Ιουνίου", icon: "clipboard-check" },
 			{ id: "praktiko-katataktirion", label: "Πρακτικό κατατακτηρίων", hint: "Οι εξετάσεις του Οκτωβρίου", icon: "clipboard-list" },
 		],
+	},
+	{
+		title: "Τίτλοι σπουδών",
+		tabs: [{ id: "ptyxia", label: "Πτυχία και Διπλώματα", hint: "Από πρακτικό και δελτίο", icon: "star" }],
 	},
 	{
 		title: "Ρυθμίσεις",
@@ -131,6 +138,12 @@ export default function DocumentsPage() {
 							</Match>
 							<Match when={tab() === "praktiko-katataktirion"}>
 								<PlacementMinutesTab />
+							</Match>
+							<Match when={tab() === "ptyxiou"}>
+								<DegreeCertificateTab />
+							</Match>
+							<Match when={tab() === "ptyxia"}>
+								<DegreesTab />
 							</Match>
 							<Match when={tab() === "rythmiseis"}>
 								<DocumentSettingsTab />
