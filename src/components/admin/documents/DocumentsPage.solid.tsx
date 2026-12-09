@@ -3,6 +3,7 @@ import type { IconName } from "@lib/icons";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { For, Match, Switch } from "solid-js";
 import ExamSheetsTab from "../examSheets/ExamSheetsTab.solid";
+import RegisterTab from "../register/RegisterTab.solid";
 import FinalMinutesTab from "../voithimata/FinalMinutesTab.solid";
 import PlacementCertificateTab from "../voithimata/PlacementCertificateTab.solid";
 import PlacementMinutesTab from "../voithimata/PlacementMinutesTab.solid";
@@ -38,6 +39,10 @@ const GROUPS: { title: string; tabs: Tab[] }[] = [
 	{
 		title: "Ρυθμίσεις",
 		tabs: [{ id: "rythmiseis", label: "Υπογραφές και αποφάσεις", hint: "Διευθυντής, σφραγίδα, αποφάσεις", icon: "feather" }],
+	},
+	{
+		title: "Μητρώο",
+		tabs: [{ id: "mitroo", label: "Μητρώο σπουδαστών", hint: "Το Γενικό Μητρώο, προβολή και εκτύπωση", icon: "book" }],
 	},
 ];
 
@@ -134,6 +139,9 @@ export default function DocumentsPage() {
 							</Match>
 							<Match when={tab() === "rythmiseis"}>
 								<DocumentSettingsTab />
+							</Match>
+							<Match when={tab() === "mitroo"}>
+								<RegisterTab />
 							</Match>
 						</Switch>
 					</div>

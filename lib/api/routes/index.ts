@@ -19,6 +19,7 @@ import { paymentsRoutes } from "./payments";
 import { payoffsRoutes } from "./payoffs";
 import { pdfRoutes } from "./pdf";
 import { pupilsRoutes } from "./pupils";
+import { pupilRegisterRoutes } from "./pupilRegister";
 import { queryLogsRoutes } from "./queryLogs";
 import { settingsBackupRoutes } from "./settingsBackup";
 import { sysusersRoutes } from "./sysusers";
@@ -67,6 +68,7 @@ export const routeGroups = {
 	Certificates: certificatesRoutes,
 	ExamMinutes: examMinutesRoutes,
 	Health: healthRoutes,
+	PupilRegister: pupilRegisterRoutes,
 } as const;
 
 /** Any registered route instance, whatever its generics. */
