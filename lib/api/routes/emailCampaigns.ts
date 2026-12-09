@@ -14,6 +14,8 @@ import {
 	z_Audience,
 	z_Design,
 	z_EmailOptout,
+	z_ViberPost,
+	z_ViberPostRow,
 	z_Id,
 } from "@lib/api/schemas";
 import { getEnv } from "@env/env";
@@ -25,6 +27,7 @@ import { designCampaign } from "@lib/campaigns/design.server";
 import { ATTACHMENT_TYPES, MAX_ATTACHMENTS_BYTES, MAX_IMAGE_BYTES } from "@lib/campaigns/files";
 import { renderCampaignHtml, renderCampaignText, type CampaignFile } from "@lib/campaigns/render";
 import { executeBatch, executeQuery } from "@lib/utils.server";
+import { postCampaign } from "@lib/viber/post.server";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
 import { callCampaignService } from "./emailService";
@@ -39,10 +42,11 @@ import { authenticateMiddleware, currentSession } from "./middleware/authenticat
  * - `test` mails one copy to the signed-in admin.
  * - `send` freezes the email and its recipients in one batch. The emails worker's cron sends them
  *   (services/emailWorker/src/campaignQueue.ts); `action` pauses, resumes, cancels or retries the failed ones.
+ * - `viberPost` posts it to the school's Viber channels at once (lib/viber/post.server.ts), a draft or a sent one alike.
  * - `optouts*`: the addresses that never get a campaign, whatever group they are in.
  */
 
-type Row = Omit<z.infer<typeof z_Campaign>, "audience" | "files" | "design" | "problems"> & { audience: string; files: string; design: string };
+type Row = Omit<z.infer<typeof z_Campaign>, "audience" | "files" | "design" | "problems" | "viber"> & { audience: string; files: string; design: string };
 
 const SUMMARY = `c.id, c.status, c.subject, c.dry_run, c.pause_reason, c.not_before, c.created_by, c.sent_by, c.updated_at, c.started_at, c.finished_at,
 	COUNT(r.email) AS total, COALESCE(SUM(r.status = 'sent'), 0) AS sent, COALESCE(SUM(r.status = 'failed'), 0) AS failed, COALESCE(SUM(r.status = 'skipped'), 0) AS skipped`;
@@ -69,7 +73,8 @@ async function deleteUnusedFiles(files: readonly CampaignFile[]) {
 	const unused: string[] = [];
 	for (const { key } of files) {
 		const [used] = await executeQuery<{ id: number }>("SELECT id FROM email_campaigns WHERE INSTR(files, ?) > 0 LIMIT 1", [JSON.stringify(key)]);
-		if (!used) unused.push(key);
+		// With the copies made for Viber (lib/viber/post.server.ts).
+		if (!used) unused.push(key, `${key}.viber.jpeg`, key.replace(/^emails\/attachments\//, "emails/files/"));
 	}
 	await Bucket.deleteUnreferenced(unused);
 }
@@ -110,7 +115,11 @@ export const emailCampaignsRoutes = {
 				"SELECT email, status, error FROM email_campaign_recipients WHERE campaign_id = ? AND status IN ('failed', 'skipped') ORDER BY status, email LIMIT 500",
 				[campaign.id],
 			);
-			return { ...campaign, problems };
+			const viber = await executeQuery<z.infer<typeof z_ViberPostRow>>(
+				"SELECT channel_name, status, error, posted_by, posted_at FROM viber_posts WHERE campaign_id = ? ORDER BY id DESC LIMIT 50",
+				[campaign.id],
+			);
+			return { ...campaign, problems, viber };
 		}, "Σφάλμα κατά την ανάκτηση του email"),
 	),
 	save: new APIServer(
@@ -237,6 +246,21 @@ export const emailCampaignsRoutes = {
 			if (!taken!.changes) throw APIError.conflict("Το email έχει ήδη σταλεί ή άλλαξε στο μεταξύ. Ανοίξτε το ξανά.");
 			return `Η αποστολή ξεκίνησε: ${recipients.length} παραλήπτες`;
 		}, "Σφάλμα κατά την έναρξη της αποστολής"),
+	),
+	viberPost: new APIServer(
+		{ method: "POST", path: "/email-campaigns/viber", schema: z_ViberPost, responseSchema: z.array(z_ViberPostRow) },
+		[authenticateMiddleware],
+		({ body, cookies, request }) =>
+			handlerResult(async () => {
+				if (getEnv().EMAIL_DRY_RUN === "1") throw APIError.conflict("Στη δοκιμαστική ιστοσελίδα δεν γίνονται δημοσιεύσεις στο Viber");
+				const campaign = await campaignOr404(body.id);
+				assertComplete(campaign);
+				const { email } = await currentSession(cookies);
+				const results = await postCampaign(campaign, body.channel_ids, new URL(request.url).origin, email);
+				if (!results.length) throw APIError.notFound("Τα κανάλια δεν βρέθηκαν. Ανανεώστε τη σελίδα.");
+				const now = Date.now();
+				return results.map(({ channel_name, status, error }) => ({ channel_name, status, error, posted_by: email, posted_at: now }));
+			}, "Σφάλμα κατά τη δημοσίευση στο Viber"),
 	),
 	action: new APIServer({ method: "POST", path: "/email-campaigns/action", schema: z_CampaignAction }, [authenticateMiddleware], ({ body }) =>
 		handlerResult(async () => {

@@ -88,6 +88,9 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"EmailCampaigns.delete": "Διαγραφή πρόχειρου email",
 	"EmailCampaigns.optoutAdd": "Προσθήκη στη λίστα «δεν λαμβάνουν email»",
 	"EmailCampaigns.optoutDelete": "Αφαίρεση από τη λίστα «δεν λαμβάνουν email»",
+	"EmailCampaigns.viberPost": "Δημοσίευση στο Viber",
+	"ViberChannels.connect": "Σύνδεση καναλιού Viber",
+	"ViberChannels.disconnect": "Αποσύνδεση καναλιού Viber",
 };
 
 /** The page's category filter: endpoint group → Greek name. */
@@ -112,6 +115,7 @@ export const ACTIVITY_GROUPS: Record<string, string> = {
 	ExamMinutes: "Έγγραφα Σχολής",
 	ExamSheets: "Έγγραφα Σχολής",
 	EmailCampaigns: "Μαζικά email",
+	ViberChannels: "Μαζικά email",
 };
 
 /** Endpoint groups behind one category name (e.g. «Βιβλία» → Books, Wholesalers). */

@@ -3,6 +3,7 @@ import { APIError } from "@lib/api/routes/APIError";
 import { can, isRole } from "@lib/auth/roles";
 import type { OAuthFlow } from "@lib/auth/oauthFlow";
 import { executeQuery } from "@lib/utils.server";
+import { seal, unseal } from "@utilities/seal.server";
 import { Google, OAuth2RequestError, decodeIdToken } from "arctic";
 
 /**
@@ -44,43 +45,11 @@ const google = (origin = "https://localhost") => {
 // Token encryption (AES-GCM, key = HKDF(SECRET))
 // ---------------------------------------------------------------------------
 
-const encoder = new TextEncoder();
-const b64url = (bytes: Uint8Array) =>
-	btoa(String.fromCharCode(...bytes))
-		.replace(/\+/g, "-")
-		.replace(/\//g, "_")
-		.replace(/=+$/, "");
-const fromB64url = (text: string) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const PURPOSE = { salt: "byzantini:google-contacts", info: "refresh-token:v1" };
 
-async function tokenKey(secret: string) {
-	const base = await crypto.subtle.importKey("raw", encoder.encode(secret), "HKDF", false, ["deriveKey"]);
-	return crypto.subtle.deriveKey(
-		{ name: "HKDF", hash: "SHA-256", salt: encoder.encode("byzantini:google-contacts"), info: encoder.encode("refresh-token:v1") },
-		base,
-		{ name: "AES-GCM", length: 256 },
-		false,
-		["encrypt", "decrypt"],
-	);
-}
-
-/** "v1.<iv>.<ciphertext>" — exported for the unit tests. */
-export async function sealToken(token: string, secret: string): Promise<string> {
-	const iv = crypto.getRandomValues(new Uint8Array(12));
-	const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await tokenKey(secret), encoder.encode(token)));
-	return `v1.${b64url(iv)}.${b64url(ciphertext)}`;
-}
-
-/** The token, or null when the value was sealed with another SECRET or is malformed. */
-export async function openToken(sealed: string, secret: string): Promise<string | null> {
-	const [version, iv, ciphertext] = sealed.split(".");
-	if (version !== "v1" || !iv || !ciphertext) return null;
-	try {
-		const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64url(iv) }, await tokenKey(secret), fromB64url(ciphertext));
-		return new TextDecoder().decode(plain);
-	} catch {
-		return null;
-	}
-}
+/** Exported for the unit tests. */
+export const sealToken = (token: string, secret: string) => seal(token, secret, PURPOSE);
+export const openToken = (sealed: string, secret: string) => unseal(sealed, secret, PURPOSE);
 
 const secret = () => {
 	const { SECRET } = getEnv();
