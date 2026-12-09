@@ -244,7 +244,13 @@ export default function PlacementCertificateTab() {
 					{(loaded) => (
 						<div class="grid gap-3 rounded-xl bg-surface-muted p-4">
 							<div class="flex flex-wrap items-end gap-3">
-								<DateField label="Ημερομηνία εξετάσεων" name="placement-exam-date" value={loaded.exam_date} onChange={setExamDate} />
+								<DateField
+									label="Ημερομηνία εξετάσεων"
+									name="placement-exam-date"
+									value={loaded.exam_date}
+									onChange={setExamDate}
+									class="w-44"
+								/>
 								<button
 									type="button"
 									class={secondaryButtonClass}

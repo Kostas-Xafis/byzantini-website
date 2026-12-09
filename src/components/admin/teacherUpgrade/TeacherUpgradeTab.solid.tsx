@@ -229,7 +229,7 @@ export default function TeacherUpgradeTab() {
 								</label>
 								{/* The editor has its own date field; this one is mounted again when it closes, with the date set there. */}
 								<Show when={!editing()}>
-									<DateField label="Ημερομηνία" name="upgrade-letter-date" value={date()} onChange={setDate} />
+									<DateField label="Ημερομηνία" name="upgrade-letter-date" value={date()} onChange={setDate} class="w-40" />
 								</Show>
 							</div>
 

@@ -149,7 +149,9 @@
   `cssConflict` warnings on `dark:`/`group-*` pairs are false positives.
 - Date fields (`DateInput.solid.tsx`) are ηη/μμ/εεεε text + the browser's own
   picker behind a calendar button; read with `ExtendedFormData.date()`. No
-  datepicker library, no visible `<input type="date">` (locale order).
+  datepicker library, no visible `<input type="date">` (locale order). On its
+  own it is the dashboard's flat token field (wrap it in its `<label>`);
+  `Input` uses `variant="form"` (the shared `input/*` look).
 - Icons: the project's own inline-SVG set in `lib/icons.ts` (typed `IconName`),
   rendered with `<Icon name="…" />` (`src/components/other/Icon.solid.tsx` /
   `Icon.astro`) or `createIcon()` for hand-built DOM. No Font Awesome / icon

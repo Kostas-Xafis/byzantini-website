@@ -96,7 +96,7 @@ function Decisions() {
 					<div class="hidden gap-2 text-xs font-semibold text-ink-muted sm:flex">
 						<span class="w-36 shrink-0">Σχολικό έτος</span>
 						<span class="flex-1">Υπουργική απόφαση</span>
-						<span class="w-56 shrink-0">Ημερομηνία εξετάσεων</span>
+						<span class="w-44 shrink-0">Ημερομηνία εξετάσεων</span>
 					</div>
 				</Show>
 				{/* Index, not For: a row keeps its fields (and the focus) while it is typed into. */}
@@ -125,9 +125,13 @@ function Decisions() {
 									value={row().decision}
 									onInput={(e) => update({ decision: e.currentTarget.value })}
 								/>
-								{/* The date field positions its calendar button against this box (and has its own 0.5rem margin). */}
-								<div class="relative -m-2 w-60 shrink-0" title={`Ημερομηνία εξετάσεων ${row().year}`} onInput={readDate} onChange={readDate}>
-									<DateInput name={`placement-date-${i}`} prefix="decisions" value={isoToTime(row().exam_date)} />
+								<div class="w-44 shrink-0" onInput={readDate} onChange={readDate}>
+									<DateInput
+										name={`placement-date-${i}`}
+										prefix="decisions"
+										value={isoToTime(row().exam_date)}
+										ariaLabel={`Ημερομηνία εξετάσεων ${row().year}`}
+									/>
 								</div>
 							</div>
 						);

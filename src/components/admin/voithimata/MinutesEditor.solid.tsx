@@ -241,7 +241,7 @@ function EditorBody(props: {
 					<fieldset class="grid gap-3">
 						<legend class={legendClass}>Η ημέρα των εξετάσεων</legend>
 						<div class="grid gap-3 sm:grid-cols-2">
-							<div
+							<label
 								class={labelClass}
 								onInput={(e) => {
 									const input = e.target as HTMLInputElement;
@@ -252,11 +252,8 @@ function EditorBody(props: {
 									else if (day) set("exam_date", dateToIso(day));
 								}}>
 								Ημερομηνία
-								{/* The shared date field positions its calendar button against this box (and has its own 0.5rem margin). */}
-								<div class="relative -m-2">
-									<DateInput name="exam_date" prefix="minutes" value={isoToTime(d().exam_date)} />
-								</div>
-							</div>
+								<DateInput name="exam_date" prefix="minutes" value={isoToTime(d().exam_date)} />
+							</label>
 							<label class={labelClass}>
 								Ώρα
 								<input

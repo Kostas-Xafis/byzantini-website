@@ -159,7 +159,13 @@ export default function EmailBlocks(props: {
 						<>
 							{tones(b().tone, (v) => set(index, b(), (x) => (x.tone = v)))}
 							<div class="grid gap-3 sm:grid-cols-2">
-								<DateField label="Ημερομηνία" name={`event-${index}`} value={b().date} onChange={(v) => set(index, b(), (x) => (x.date = v))} />
+								<DateField
+									label="Ημερομηνία"
+									name={`event-${index}`}
+									value={b().date}
+									onChange={(v) => set(index, b(), (x) => (x.date = v))}
+									class="font-normal"
+								/>
 								<Field label="Ώρα" value={b().time} onInput={(v) => set(index, b(), (x) => (x.time = v))} />
 							</div>
 							<Field label="Τόπος" value={b().place} onInput={(v) => set(index, b(), (x) => (x.place = v))} />
