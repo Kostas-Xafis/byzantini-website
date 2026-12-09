@@ -24,10 +24,15 @@ import { authenticateMiddleware } from "./middleware/authenticate";
 
 type Candidate = z.infer<typeof z_MinutesCandidate>;
 type Minutes = z.infer<typeof z_Minutes>;
-type MinutesRow = Omit<Minutes, "committee" | "representative" | "entries"> & { committee: string; representative: string; entries: string };
+type MinutesRow = Omit<Minutes, "committee" | "representative" | "entries" | "polytonic"> & {
+	committee: string;
+	representative: string;
+	entries: string;
+	polytonic: number;
+};
 
 const COLUMNS =
-	"id, kind, school_year, department, department_title, exam_date, exam_time, decision, name_order, committee, representative, entries, section, instrument, created_at, updated_at";
+	"id, kind, school_year, department, department_title, exam_date, exam_time, decision, name_order, committee, representative, entries, section, instrument, polytonic, created_at, updated_at";
 
 const parseJson = (text: string): unknown => {
 	try {
@@ -47,6 +52,7 @@ function fromRow(row: MinutesRow): Minutes | null {
 		committee: parseJson(row.committee),
 		representative: parseJson(row.representative),
 		entries: parseJson(row.entries),
+		polytonic: row.polytonic === 1,
 	});
 	if (parsed.success) return parsed.data;
 	console.error(`[exam-minutes] unreadable row #${row.id}: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
@@ -212,19 +218,20 @@ export const examMinutesRoutes = {
 					JSON.stringify(body.entries),
 					body.section,
 					body.instrument,
+					body.polytonic ? 1 : 0,
 				];
 				if (body.id === null) {
 					const [row] = await executeQuery<{ id: number }>(
 						`INSERT INTO exam_minutes (kind, school_year, department, department_title, exam_date, exam_time, decision, name_order,
-						   committee, representative, entries, section, instrument, created_at, updated_at)
-						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+						   committee, representative, entries, section, instrument, polytonic, created_at, updated_at)
+						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 						[...values, now, now],
 					);
 					return { id: row!.id };
 				}
 				const [row] = await executeQuery<{ id: number }>(
 					`UPDATE exam_minutes SET kind = ?, school_year = ?, department = ?, department_title = ?, exam_date = ?, exam_time = ?,
-					   decision = ?, name_order = ?, committee = ?, representative = ?, entries = ?, section = ?, instrument = ?, updated_at = ?
+					   decision = ?, name_order = ?, committee = ?, representative = ?, entries = ?, section = ?, instrument = ?, polytonic = ?, updated_at = ?
 					 WHERE id = ? RETURNING id`,
 					[...values, now, body.id],
 				);

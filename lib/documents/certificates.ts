@@ -9,6 +9,7 @@ import {
 	type BuildEnrollment,
 	type BuildPupil,
 } from "@lib/examSheets/build";
+import { EVALUATION_LABEL, classYearsForClassId } from "@lib/classYears";
 import { toPolytonic } from "@lib/examSheets/polytonic";
 import { BLANK } from "@lib/examSheets/text";
 
@@ -18,7 +19,8 @@ import { BLANK } from "@lib/examSheets/text";
  *
  * - «Βεβαίωση σπουδών» («ΒΕΒΑΙΩΣΙΣ»), one department of one pupil (Βυζαντινή, or one traditional instrument):
  *   `history` = how the pupil came in (enrolled, placed by the κατατακτήριες, transferred) + the years table + a closing
- *   line that fits (still attending, completed, did not complete); `year` = enrolled for one school year, no table.
+ *   line that fits (still attending, completed, promoted to the next class, stays in the same class, did not complete:
+ *   `studyClosings`); `year` = enrolled for one school year, no table.
  * - «Βεβαίωση κατάταξης»: the pupil took part in a school year's κατατακτήριες (date, ministry decision) and was
  *   placed in a class.
  *
@@ -28,7 +30,8 @@ import { BLANK } from "@lib/examSheets/text";
 
 export type Gender = "M" | "F";
 export type CertificatePupil = BuildPupil & { stopped_year: string };
-export type CertificateEnrollment = BuildEnrollment;
+/** `pass`: «Προήχθη» marked on that year (the register marks it on the older years only). */
+export type CertificateEnrollment = BuildEnrollment & { pass?: number | boolean };
 export type Built<T> = { certificate: T; warnings: string[] };
 
 export const STUDY_TITLE = "ΒΕΒΑΙΩΣΙΣ";
@@ -269,22 +272,90 @@ function openingOf(input: StudyInput, first: BuildEnrollment, department: string
 	return { text: `ἐνεγράφη ${where} τὸ σχολικὸ ἔτος ${year}.`, intro: "Φοίτησε στὴ Σχολὴ μας ὡς κάτωθι:" };
 }
 
+/** The class after `classYear` in its department's order ('' after the last one, or for an unknown class). */
+export function nextClass(classId: number, classYear: string): string {
+	const order = classYearsForClassId(classId).filter((c) => c !== EVALUATION_LABEL);
+	const at = order.indexOf(classYear);
+	return at >= 0 ? (order[at + 1] ?? "") : "";
+}
+
+/** «στὸ Ε΄ ἔτος» / «στὴν Β΄ Μέση τάξη» (where a promoted pupil goes). */
+const toClass = (classId: number, classYear: string) => `${classId === 0 ? "στὸ" : "στὴν"} ${classWords(classId, classYear)}`;
+
 /**
- * The line after the table: «Φοιτᾷ κανονικὰ …» while the last year is the running one (or a later one is already
- * registered), «Περάτωσε …» after the department's last class, otherwise «Ὡστόσο δὲν περάτωσε …» (the pupil stopped:
- * marked «Διέκοψε», or no enrollment after an earlier year).
+ * How the certificate ends, for a pupil whose last year here is over: the endings that fit the last class. The
+ * register does not say whether a pupil who left passed the last year («Προήχθη» is marked only on the older years),
+ * so the secretariat picks (the principal: «Κάποιος περνάει και πάει το επόμενο έτος το οποίο και αναφέρουμε, άλλος
+ * παραμένει στο ίδιο έτος»).
  */
-function closingOf(input: StudyInput, last: BuildEnrollment, warnings: string[]): string {
+export type ClosingId = "attending" | "registered" | "completed" | "promoted" | "stays" | "not_completed";
+export type ClosingChoice = { id: ClosingId; label: string; text: string };
+
+export const CLOSING_LABELS: Record<ClosingId, string> = {
+	attending: "Φοιτά κανονικά",
+	registered: "Έχει εγγραφεί για επόμενο έτος",
+	completed: "Περάτωσε την τάξη",
+	promoted: "Προήχθη στην επόμενη τάξη",
+	stays: "Παραμένει στην ίδια τάξη",
+	not_completed: "Δεν περάτωσε την τάξη",
+};
+
+/**
+ * The endings that fit the department's last enrollment, and the one the register supports ('' = it cannot tell: the
+ * secretariat must pick):
+ * - the last year is the running one, or a later one is registered: «Φοιτᾷ κανονικὰ …» / «Ἔχει ἐγγραφεῖ …» (unless
+ *   the pupil is marked «Διέκοψε» in it);
+ * - after the department's last class: «Περάτωσε …» (or «Ὡστόσο δὲν περάτωσε …» for a pupil marked «Διέκοψε»
+ *   who did not pass it);
+ * - otherwise «Προήχθη στὸ <next class>» when the year is marked «Προήχθη», «Ὡστόσο δὲν περάτωσε …» when the pupil
+ *   is marked «Διέκοψε», and no default when nothing is marked (also offered: «Παραμένει στὸ <same class>»).
+ */
+export function studyClosings(
+	input: Pick<StudyInput, "classId" | "pupil" | "currentYear">,
+	last: CertificateEnrollment,
+): { choices: ClosingChoice[]; chosen: ClosingId | "" } {
 	const { classId, pupil, currentYear } = input;
 	const stopped = !!pupil.stopped_year && pupil.stopped_year >= last.registration_year;
-	if (!stopped && last.registration_year === currentYear) return `Φοιτᾷ κανονικὰ κατὰ τὸ τρέχον σχολικὸ ἔτος ${currentYear}.`;
-	if (!stopped && last.registration_year > currentYear) return `Ἔχει ἐγγραφεῖ γιὰ τὸ σχολικὸ ἔτος ${last.registration_year}.`;
-	if (!stopped && last.class_year === finalClassOf(classId, last.class_year)) {
-		warnings.push("Ελέγξτε ότι ολοκλήρωσε την τελευταία τάξη (τελευταία πρόταση)");
-		return `Περάτωσε ${theClass(classId, last.class_year)}.`;
-	}
-	if (!stopped) warnings.push(`Δεν υπάρχει εγγραφή μετά το ${last.registration_year}: ελέγξτε την τελευταία πρόταση`);
-	return `Ὡστόσο δὲν περάτωσε ${theClass(classId, last.class_year)}.`;
+	const passed = !!last.pass;
+	const choice = (id: ClosingId, text: string): ClosingChoice => ({ id, label: CLOSING_LABELS[id], text });
+	const completed = choice("completed", `Περάτωσε ${theClass(classId, last.class_year)}.`);
+	const notCompleted = choice("not_completed", `Ὡστόσο δὲν περάτωσε ${theClass(classId, last.class_year)}.`);
+
+	if (!stopped && last.registration_year === currentYear)
+		return { choices: [choice("attending", `Φοιτᾷ κανονικὰ κατὰ τὸ τρέχον σχολικὸ ἔτος ${currentYear}.`)], chosen: "attending" };
+	if (!stopped && last.registration_year > currentYear)
+		return { choices: [choice("registered", `Ἔχει ἐγγραφεῖ γιὰ τὸ σχολικὸ ἔτος ${last.registration_year}.`)], chosen: "registered" };
+	if (last.class_year === finalClassOf(classId, last.class_year))
+		return { choices: [completed, notCompleted], chosen: !stopped || passed ? "completed" : "not_completed" };
+
+	const next = nextClass(classId, last.class_year);
+	const choices = [
+		...(next ? [choice("promoted", `Προήχθη ${toClass(classId, next)}.`)] : []),
+		choice("stays", `Παραμένει ${toClass(classId, last.class_year)}.`),
+		notCompleted,
+	];
+	const chosen: ClosingId | "" = passed && next ? "promoted" : stopped ? "not_completed" : "";
+	return { choices, chosen };
+}
+
+/** `studyClosings` of the department's last enrollment (the editor's «Τελευταία πρόταση»); null without one. */
+export function studyClosingsOf(input: Pick<StudyInput, "classId" | "instrumentId" | "enrollments" | "pupil" | "currentYear">) {
+	const rows = departmentEnrollments(input.classId, input.instrumentId, input.enrollments);
+	const last = rows[rows.length - 1];
+	return last ? studyClosings(input, last) : null;
+}
+
+/** The line after the table: the ending `studyClosings` chooses ('' while the secretariat has to pick one). */
+function closingOf(input: StudyInput, last: CertificateEnrollment, warnings: string[]): string {
+	const { choices, chosen } = studyClosings(input, last);
+	if (chosen === "completed") warnings.push("Ελέγξτε ότι ολοκλήρωσε την τελευταία τάξη (τελευταία πρόταση)");
+	if (chosen === "not_completed" && !input.pupil.stopped_year)
+		warnings.push(`Δεν υπάρχει εγγραφή μετά το ${last.registration_year}: ελέγξτε την τελευταία πρόταση`);
+	if (!chosen)
+		warnings.push(
+			`Μετά το ${last.registration_year} δεν υπάρχει εγγραφή και δεν είναι σημειωμένο αν προήχθη: διαλέξτε την «Τελευταία πρόταση» (προήχθη ή παραμένει στην ίδια τάξη)`,
+		);
+	return choices.find((c) => c.id === chosen)?.text ?? "";
 }
 
 /** The «Βεβαίωση σπουδών» as the register has it, plus what to check before printing. */

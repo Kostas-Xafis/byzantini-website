@@ -9,6 +9,7 @@ import {
 	ministryOf,
 	pupilDepartments,
 	pupilPlacements,
+	studyClosingsOf,
 	studyYears,
 	todayIso,
 	withEdits,
@@ -140,8 +141,28 @@ describe("Βεβαίωση σπουδών", () => {
 		expect(certificate.table_intro).toBe("Ἐν συνεχείᾳ φοίτησε στὴ Σχολὴ μας ὡς κάτωθι:");
 		expect(certificate.rows.map((r) => `${r.year} ${r.level}`)).toEqual(["2017-2018 Β΄", "2018-2019 Γ΄", "2019-2020 Δ΄", "2020-2021 Δ΄", "2021-2022 Δ΄"]);
 		expect(certificate.am).toBe("216");
-		expect(certificate.closing).toBe("Ὡστόσο δὲν περάτωσε τὸ Δ΄ ἔτος.");
-		expect(warnings.some((w) => w.includes("2021-2022"))).toBe(true);
+		// Nothing says whether the last year was passed: no ending is assumed, the secretariat picks one.
+		expect(certificate.closing).toBe("");
+		expect(warnings.some((w) => w.includes("2021-2022") && w.includes("Τελευταία πρόταση"))).toBe(true);
+	});
+
+	test("the last line: «Προήχθη» names the next class, a pupil who stays keeps the same one, «Διέκοψε» did not complete", () => {
+		const rows = [enrollment("2023-2024", "Γ' Έτος"), enrollment("2024-2025", "Δ' Έτος")];
+		const closings = studyClosingsOf({
+			classId: 0,
+			instrumentId: 0,
+			enrollments: rows,
+			pupil: study({ enrollments: rows }).pupil,
+			currentYear: "2026-2027",
+		});
+		expect(closings?.chosen).toBe("");
+		expect(closings?.choices.map((c) => c.text)).toEqual(["Προήχθη στὸ Ε΄ ἔτος.", "Παραμένει στὸ Δ΄ ἔτος.", "Ὡστόσο δὲν περάτωσε τὸ Δ΄ ἔτος."]);
+
+		const passed = [rows[0]!, enrollment("2024-2025", "Δ' Έτος", { pass: 1 })];
+		expect(buildStudyCertificate(study({ enrollments: passed })).certificate.closing).toBe("Προήχθη στὸ Ε΄ ἔτος.");
+
+		const stopped = buildStudyCertificate(study({ pupil: { stopped_year: "2024-2025" }, enrollments: rows }));
+		expect(stopped.certificate.closing).toBe("Ὡστόσο δὲν περάτωσε τὸ Δ΄ ἔτος.");
 	});
 
 	test("a placement without the «Κατάταξη» mark is still one (first class above the start); a missing decision is a blank", () => {
@@ -194,7 +215,20 @@ describe("Βεβαίωση σπουδών", () => {
 		expect(certificate.gender).toBe("F");
 		expect(certificate.text).toBe("ἐνεγράφη στὴν Α΄ Προκαταρκτική τάξη τῆς Λαϊκῆς Κιθάρας τὸ σχολικὸ ἔτος 2024-2025.");
 		expect(certificate.rows.map((r) => r.level)).toEqual(["Α΄ Προκαταρκτική", "Α΄ Κατωτέρα"]);
-		expect(certificate.closing).toBe("Ὡστόσο δὲν περάτωσε τὴν Α΄ Κατωτέρα τάξη.");
+		expect(certificate.closing).toBe("");
+		const closings = studyClosingsOf({
+			classId: 1,
+			instrumentId: 28,
+			enrollments: [enrollment("2025-2026", "Α' Κατωτέρα", { class_id: 1, instrument_id: 28, pass: 1 })],
+			pupil: study({ enrollments: [] }).pupil,
+			currentYear: "2026-2027",
+		});
+		expect(closings?.chosen).toBe("promoted");
+		expect(closings?.choices.map((c) => c.text)).toEqual([
+			"Προήχθη στὴν Β΄ Κατωτέρα τάξη.",
+			"Παραμένει στὴν Α΄ Κατωτέρα τάξη.",
+			"Ὡστόσο δὲν περάτωσε τὴν Α΄ Κατωτέρα τάξη.",
+		]);
 	});
 
 	test("a traditional diploma: «Α΄ τάξη Διπλώματος», never «Α΄ Διπλώματος τάξη»", () => {

@@ -17,6 +17,7 @@ import {
 	type MinutesEntry,
 	type Run,
 } from "@lib/documents/minutes";
+import { polytonicMinutes, polytonicRuns } from "@lib/documents/minutesPolytonic";
 import { MINUTES_COLUMNS, MINUTES_SIGNATURES, PLACEMENT_COLUMNS, PLACEMENT_SIGNATURES } from "@lib/documents/minutesText";
 import { For, Index, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { DocumentPaper, orBlank } from "../documents/paperKit.solid";
@@ -29,7 +30,8 @@ import "./minutes.css";
  *
  * The rows are split by measuring the rendered pages (`rowsThatFit`): all rows start on page 1, then whatever crosses
  * the footer moves to the next page, page by page, until nothing overflows. The text keeps its size (no fit-to-page).
- * Used by the editor's preview (scaled) and by the print page (`Page` = one printed sheet).
+ * Used by the editor's preview (scaled) and by the print page (`Page` = one printed sheet). A Πρακτικό set to polytonic
+ * (`doc.polytonic`) has every text drawn through lib/documents/minutesPolytonic.ts.
  */
 
 type Props = {
@@ -137,6 +139,9 @@ export default function MinutesPaper(props: Props) {
 		document.fonts?.removeEventListener("loadingdone", schedule);
 	});
 
+	/** The text as printed: polytonic when the Πρακτικό is set to it, else as typed. */
+	const t = (text: string) => (props.doc.polytonic ? polytonicMinutes(text) : text);
+	const runs = (list: Run[]) => (props.doc.polytonic ? polytonicRuns(list) : list);
 	const placement = () => props.doc.kind === "placement";
 	const heading = () => (placement() ? placementHeading(props.doc) : minutesHeading(props.doc));
 	const president = () => props.doc.committee[0];
@@ -174,13 +179,13 @@ export default function MinutesPaper(props: Props) {
 					{(row) => (
 						<tr data-row>
 							<td>{row.index + 1}</td>
-							<td>{orBlank(row.entry.last_name)}</td>
-							<td>{row.entry.first_name}</td>
-							<td>{row.entry.father}</td>
+							<td>{orBlank(t(row.entry.last_name))}</td>
+							<td>{t(row.entry.first_name)}</td>
+							<td>{t(row.entry.father)}</td>
 							<Show when={props.doc.instrument.trim()}>
-								<td>{props.doc.instrument.trim()}</td>
+								<td>{t(props.doc.instrument.trim())}</td>
 							</Show>
-							<td>{row.entry.title}</td>
+							<td>{t(row.entry.title)}</td>
 						</tr>
 					)}
 				</For>
@@ -224,10 +229,10 @@ export default function MinutesPaper(props: Props) {
 					{(row) => (
 						<tr data-row>
 							<td>{row.index + 1}</td>
-							<td>{orBlank(entryName(row.entry, props.doc.name_order))}</td>
-							<td>{row.entry.father}</td>
-							<td>{row.entry.title}</td>
-							<td>{row.entry.grade}</td>
+							<td>{orBlank(t(entryName(row.entry, props.doc.name_order)))}</td>
+							<td>{t(row.entry.father)}</td>
+							<td>{t(row.entry.title)}</td>
+							<td>{t(row.entry.grade)}</td>
 						</tr>
 					)}
 				</For>
@@ -260,39 +265,39 @@ export default function MinutesPaper(props: Props) {
 								fallback={
 									<>
 										<p class="minutes__opening">
-											<Runs runs={openingRuns(props.doc)} />
+											<Runs runs={runs(openingRuns(props.doc))} />
 										</p>
 										<div class="minutes__committee">
 											<For each={committeeLines(props.doc.committee)}>
 												{(line) => (
 													<div>
-														<Runs runs={line} />
+														<Runs runs={runs(line)} />
 													</div>
 												)}
 											</For>
 										</div>
 										<p class="minutes__representative">
-											<Runs runs={representativeRuns(props.doc.representative)} />
+											<Runs runs={runs(representativeRuns(props.doc.representative))} />
 										</p>
 										<p class="minutes__legal">
-											<Runs runs={legalRuns(props.doc.department)} />
+											<Runs runs={runs(legalRuns(props.doc.department))} />
 										</p>
 									</>
 								}>
 								<p class="minutes__opening">
-									<Runs runs={placementOpeningRuns(props.doc)} />
+									<Runs runs={runs(placementOpeningRuns(props.doc))} />
 								</p>
-								<p class="minutes__section">{placementSectionLine(props.doc)}</p>
+								<p class="minutes__section">{t(placementSectionLine(props.doc))}</p>
 								<div class="minutes__committee placement">
 									<For each={placementCommitteeLines(props.doc.committee)}>
 										{(line) => (
 											<div>
-												<Runs runs={line} />
+												<Runs runs={runs(line)} />
 											</div>
 										)}
 									</For>
 								</div>
-								<p class="minutes__verdict">{placementVerdict(props.doc.department)}</p>
+								<p class="minutes__verdict">{t(placementVerdict(props.doc.department))}</p>
 							</Show>
 						</Show>
 
@@ -305,23 +310,23 @@ export default function MinutesPaper(props: Props) {
 								fallback={
 									<div class="minutes__signatures" data-tail>
 										<div class="side">
-											<div>{MINUTES_SIGNATURES.president}</div>
+											<div>{t(MINUTES_SIGNATURES.president)}</div>
 											<div class="space" />
 											<div>
-												<b>{orBlank(president()?.name ?? "")}</b>
+												<b>{orBlank(t(president()?.name ?? ""))}</b>
 											</div>
 											<div class="gap" />
-											<div>{MINUTES_SIGNATURES.representative[props.doc.representative.gender]}</div>
+											<div>{t(MINUTES_SIGNATURES.representative[props.doc.representative.gender])}</div>
 											<div class="space" />
-											<div>{orBlank(props.doc.representative.name)}</div>
+											<div>{orBlank(t(props.doc.representative.name))}</div>
 										</div>
 										<div class="side">
-											<div class="members-title">{MINUTES_SIGNATURES.members}</div>
+											<div class="members-title">{t(MINUTES_SIGNATURES.members)}</div>
 											<For each={members()}>
 												{(member, i) => (
 													<div class="member">
 														<span>
-															{i() + 1}. {orBlank(member.name)}
+															{i() + 1}. {orBlank(t(member.name))}
 														</span>
 														<span class="line" />
 													</div>
@@ -334,24 +339,24 @@ export default function MinutesPaper(props: Props) {
 								<div class="minutes__signatures placement" data-tail>
 									<div class="side">
 										<div class="signer">
-											<div>{PLACEMENT_SIGNATURES.president}</div>
+											<div>{t(PLACEMENT_SIGNATURES.president)}</div>
 											<div class="line" />
-											<b>{orBlank(president()?.name ?? "")}</b>
+											<b>{orBlank(t(president()?.name ?? ""))}</b>
 										</div>
 										<div class="signer">
-											<div>{PLACEMENT_SIGNATURES.representative[props.doc.representative.gender]}</div>
+											<div>{t(PLACEMENT_SIGNATURES.representative[props.doc.representative.gender])}</div>
 											<div class="line" />
-											<b>{orBlank(props.doc.representative.name)}</b>
+											<b>{orBlank(t(props.doc.representative.name))}</b>
 										</div>
 									</div>
 									<div class="side members">
-										<div class="members-title">{PLACEMENT_SIGNATURES.members}</div>
+										<div class="members-title">{t(PLACEMENT_SIGNATURES.members)}</div>
 										<For each={members()}>
 											{(member, i) => (
 												<div class="signer">
 													<div class="line" />
 													<b>
-														{i() + 1}. {orBlank(member.name)}
+														{i() + 1}. {orBlank(t(member.name))}
 													</b>
 												</div>
 											)}

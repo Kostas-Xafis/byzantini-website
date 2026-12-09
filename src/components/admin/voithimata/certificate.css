@@ -1,8 +1,8 @@
 /*
  * The «Βοηθήματα» certificates (Βεβαίωση σπουδών, Βεβαίωση κατάταξης) on the school's A4 page (`DocumentPaper`,
  * documents/paperKit.solid.tsx; its `.exam-sheet*` styles in examSheet.css): the layout of the principal's Word files,
- * a date line on the right, the title, one justified paragraph with wide lines, and the principal's signature with
- * the stamp to its left.
+ * a date line on the right, the title, one justified paragraph with wide lines, and the principal's signature in the
+ * centre with the stamp to its left.
  */
 
 /* A little larger than the candidate sheets' body text, as on the principal's certificates (still fitted: --sheet-font). */
@@ -60,10 +60,14 @@
 	vertical-align: middle;
 }
 
-/* The principal's signature on the right, the stamp just left of it (as on his certificates). */
+/*
+ * The principal's signature in the centre of the page, the stamp just left of it, touching the signature (the
+ * principal's request and his sample «Βεβαίωση πτυχίου»): the middle column holds the signature, so it stays centred
+ * whatever the stamp's size.
+ */
 .certificate__signoff {
 	display: grid;
-	grid-template-columns: 1fr 34mm 78mm;
+	grid-template-columns: 1fr 78mm 1fr;
 	align-items: center;
 	margin-top: 8mm;
 	text-align: center;
@@ -71,13 +75,16 @@
 
 .certificate__stamp {
 	grid-row: 1;
-	grid-column: 2;
+	grid-column: 1;
+	justify-self: end;
 	width: 32mm;
 	height: 32mm;
+	margin-right: -6mm;
 	object-fit: contain;
 	mix-blend-mode: multiply;
 }
 
 .certificate__signoff > .exam-sheet__signature {
-	grid-column: 3;
+	grid-row: 1;
+	grid-column: 2;
 }

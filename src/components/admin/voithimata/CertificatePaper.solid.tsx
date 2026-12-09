@@ -39,7 +39,7 @@ export function RichText(props: { text: string }) {
 }
 
 /** «Ἐν Μεταμορφώσει τῇ 15ῃ Ἰουλίου 2023», on the right. */
-function DateLine(props: { iso: string }) {
+export function DateLine(props: { iso: string }) {
 	const date = () => issueDateParts(props.iso);
 	return (
 		<div class="certificate__date">
@@ -55,8 +55,8 @@ function DateLine(props: { iso: string }) {
 	);
 }
 
-/** «Ὁ Διευθυντής τῆς Σχολῆς», his signature and name, the stamp to the left. */
-function SignOff(props: { director: Signer | null; stamp: string }) {
+/** «Ὁ Διευθυντής τῆς Σχολῆς», his signature and name, centred on the page, the stamp to the left (certificate.css). */
+export function SignOff(props: { director: Signer | null; stamp: string }) {
 	return (
 		<div class="certificate__signoff">
 			<StampImage file={props.stamp} class="certificate__stamp" />

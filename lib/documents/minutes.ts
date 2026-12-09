@@ -95,6 +95,8 @@ export type MinutesDoc = {
 	section: string;
 	/** Placement: the ΟΡΓΑΝΟ column («Βιολί»), '' = no such column. */
 	instrument: string;
+	/** Printed in polytonic (minutesPolytonic.ts); the stored text stays as typed. */
+	polytonic: boolean;
 };
 
 /** A pupil who can be listed: a ticked «Δελτίο Υποψηφίου» (final) or a placed enrollment (placement). */
@@ -331,7 +333,7 @@ export function newMinutes(input: {
 	department: string;
 	instrumentName?: string;
 	director?: { id: number; fullname: string } | null;
-	previous?: Pick<MinutesDoc, "decision" | "exam_time" | "representative"> | null;
+	previous?: (Pick<MinutesDoc, "decision" | "exam_time" | "representative"> & { polytonic?: boolean }) | null;
 }): MinutesDoc {
 	const placement = input.kind === "placement";
 	const president: CommitteeMember = {
@@ -355,6 +357,8 @@ export function newMinutes(input: {
 		entries: [],
 		section: placement ? sectionLetter(input.others ?? [], title, (placement && input.examDate) || "") : "",
 		instrument: placement ? instrumentColumn(input.department, input.instrumentName) : "",
+		// A new Πρακτικό is written like the year's last one.
+		polytonic: input.previous?.polytonic ?? false,
 	};
 }
 

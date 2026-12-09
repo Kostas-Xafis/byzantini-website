@@ -22,7 +22,7 @@ type Pupil = z.infer<typeof z_CertificatePupil>;
 type Signer = z.infer<typeof z_CertificateSigner>;
 
 const PUPIL_COLUMNS = "id, first_name, last_name, fathers_name, birth_date, am, orphan_code, transfer_year, transfer_from, stopped_year";
-const ENROLLMENT_COLUMNS = "registration_year, class_id, class_year, instrument_id, teacher_id, evaluation";
+const ENROLLMENT_COLUMNS = "registration_year, class_id, class_year, instrument_id, teacher_id, evaluation, pass";
 const PLACEMENT_DATE = "placement_date:";
 const DECISION = "decision:";
 

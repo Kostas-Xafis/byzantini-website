@@ -534,13 +534,18 @@ The person data that used to live on `registrations` is split into two tables
   the corrected certificates reach the print tab through `localStorage`, moved at once into that tab's
   `sessionStorage` (`certificatePrint.ts`). Text fields accept `**bold**`.
   - Study certificate: `history` (how the pupil came in: ἐνεγράφη / κατετάγη with the year's `decision:<year>` /
-    μετεγγράφη; the years table with the ΑΜ; a closing line: still attending, «Περάτωσε …» after the final class,
-    otherwise «Ὡστόσο δὲν περάτωσε …», `stopped_year` forcing the latter) or `year` (enrolled for one school year, no
-    table). Signed by the principal (`director_teacher_id`), the stamp to the left.
+    μετεγγράφη; the years table with the ΑΜ; a closing line, `studyClosings`: still attending, «Περάτωσε …» after the final class; otherwise
+    «Προήχθη στὸ <next class>» / «Παραμένει στὸ <same class>» / «Ὡστόσο δὲν περάτωσε …», picked in «Τελευταία πρόταση»:
+    the register cannot tell whether a pupil who left passed the last year (`pass` is marked only on the backfilled
+    years), so only `pass = 1` (promoted) and `stopped_year` (did not complete) choose by themselves, else the
+    secretariat must pick, principal's correction) or `year` (enrolled for one school year, no table). Signed by the
+    principal (`director_teacher_id`), centred on the page with the stamp just left of it (principal's request, as his
+    «Βεβαίωση πτυχίου» sample; `SignOff` in `CertificatePaper.solid.tsx`).
   - Placement certificate: placements are enrollments with `evaluation = 1` and a class (ticked), plus, on request, a
     department's first enrollment above its starting class without the mark (not diploma years, not the transfer
     year). Routes `Certificates.pupil` / `placements` / `savePlacementDate`; the exam day is the only stored value
-    (`exam_sheet_settings` key `placement_date:<school year>`); the decision comes from `decision:<year>` and can be
+    (`exam_sheet_settings` key `placement_date:<school year>`, also set next to the year's decision in «Υπογραφές και
+    αποφάσεις»: `ExamSheets.decisions` / `saveDecisions` rows carry `exam_date`, a row without it keeps the stored day); the decision comes from `decision:<year>` and can be
     changed for one print. The father's name in the genitive by `fatherGenitive` (best effort, editable).
 - **«Πρακτικό απολυτηρίων εξετάσεων»** (tab `praktiko-apolytirion`; migration 0018 `exam_minutes`; routes
   `ExamMinutes.*`; logic in `lib/documents/minutes.ts`, fixed text in `minutesText.ts`, monotonic, copied from the
@@ -565,8 +570,14 @@ The person data that used to live on `registrations` is split into two tables
   `decision:`. The table: α.α. / ΕΠΙΘΕΤΟ / ΟΝΟΜΑ / ΠΑΤΡΩΝΥΜΟ / (ΟΡΓΑΝΟ, instruments only) / ΕΤΟΣ ΚΑΤΑΤΑΞΗΣ; the committee
   is written «π. Όνομα Επώνυμο» (accusative guessed), the ministry's representative appears only at the signatures, and
   the pages carry no page numbers (as the samples).
-- Release: apply migrations 0018 and 0019 remotely BEFORE deploying the site (the minutes routes read their columns;
-  without them every `ExamMinutes.*` route answers 500).
+- **Polytonic Πρακτικά** (migration 0025 `exam_minutes.polytonic`, the editor's «Πολυτονικό κείμενο», principal's
+  request): the text is stored and assembled in monotonic and converted as it is drawn (`MinutesPaper` →
+  `lib/documents/minutesPolytonic.ts`): the fixed text of minutesText.ts through a hand-written polytonic dictionary
+  (`FIXED`: a new fixed sentence needs its polytonic entry), names and other values word by word through `toPolytonic`
+  (plus -οῦ / -ῶν, short words, graves). A value typed in polytonic stays as typed. A new Πρακτικό takes the setting of
+  the year's last one.
+- Release: apply migrations 0018, 0019 and 0025 remotely BEFORE deploying the site (the minutes routes read their
+  columns; without them every `ExamMinutes.*` route answers 500).
 
 ## Μαζικά email (campaigns from the admin panel)
 

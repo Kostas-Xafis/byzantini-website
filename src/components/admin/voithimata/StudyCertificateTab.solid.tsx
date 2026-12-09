@@ -5,9 +5,11 @@ import {
 	departmentId,
 	editsOf,
 	pupilDepartments,
+	studyClosingsOf,
 	studyYears,
 	todayIso,
 	withEdits,
+	type ClosingChoice,
 	type StudyCertificate,
 	type StudyVariant,
 } from "@lib/documents/certificates";
@@ -99,6 +101,21 @@ export default function StudyCertificateTab() {
 		});
 	});
 	const certificate = () => (built() ? withEdits(built()!.certificate, edits()) : null);
+	/** What to check; «διαλέξτε την Τελευταία πρόταση» goes once a last line is there. */
+	const warnings = () => (built()?.warnings ?? []).filter((w) => !(w.includes("«Τελευταία πρόταση»") && certificate()?.closing.trim()));
+	/** The endings that fit the department's last year (the history only): the secretariat picks when the register cannot tell. */
+	const closings = createMemo(() => {
+		const d = department();
+		const pupil = data();
+		if (!d || !pupil || variant() !== "history") return null;
+		return studyClosingsOf({
+			classId: d.class_id,
+			instrumentId: d.instrument_id,
+			enrollments: pupil.enrollments,
+			pupil: pupil.pupil,
+			currentYear: currentSchoolYear(),
+		});
+	});
 	const set = <K extends keyof StudyCertificate>(key: K, value: StudyCertificate[K]) => {
 		const defaults = built()?.certificate;
 		const current = certificate();
@@ -185,6 +202,13 @@ export default function StudyCertificateTab() {
 												<For each={Object.entries(VARIANT_LABELS)}>{([value, label]) => <option value={value}>{label}</option>}</For>
 											</select>
 										</label>
+										<Show when={(closings()?.choices.length ?? 0) > 1}>
+											<ClosingPicker
+												choices={closings()!.choices}
+												closing={certificate()?.closing ?? ""}
+												onPick={(text) => set("closing", text)}
+											/>
+										</Show>
 										<Show when={variant() === "year"}>
 											<label class={labelClass}>
 												Σχολικό έτος
@@ -201,9 +225,9 @@ export default function StudyCertificateTab() {
 											Δεν έχει οριστεί ο Διευθυντής που υπογράφει: ορίστε τον στις «Υπογραφές και αποφάσεις».
 										</p>
 									</Show>
-									<Show when={(built()?.warnings.length ?? 0) > 0}>
+									<Show when={warnings().length > 0}>
 										<ul class="grid list-disc gap-0.5 pl-5 text-sm text-amber-800 dark:text-amber-200">
-											<For each={built()!.warnings}>{(w) => <li>{w}</li>}</For>
+											<For each={warnings()}>{(w) => <li>{w}</li>}</For>
 										</ul>
 									</Show>
 
@@ -238,7 +262,7 @@ export default function StudyCertificateTab() {
 									open={editing() && !!certificate()}
 									title={`${pupil().pupil.last_name} ${pupil().pupil.first_name}`}
 									subtitle={`Βεβαίωση σπουδών · ${department()?.label ?? ""}`}
-									warnings={built()?.warnings ?? []}
+									warnings={warnings()}
 									edited={Object.keys(edits()).length > 0}
 									onReset={reset}
 									onPrint={print}
@@ -253,6 +277,31 @@ export default function StudyCertificateTab() {
 				</Show>
 			</Show>
 		</PanelCard>
+	);
+}
+
+/** «Τελευταία πρόταση»: how the certificate ends (promoted to the next class, stays in it, …); its text stays editable. */
+function ClosingPicker(props: { choices: ClosingChoice[]; closing: string; onPick: (text: string) => void }) {
+	const chosen = () => props.choices.find((c) => c.text === props.closing.trim())?.id ?? (props.closing.trim() ? "custom" : "");
+	return (
+		<label class={labelClass}>
+			Τελευταία πρόταση
+			<select
+				class={`${fieldClass} ${chosen() ? "" : "ring-2 ring-amber-500"}`}
+				value={chosen()}
+				onChange={(e) => {
+					const choice = props.choices.find((c) => c.id === e.currentTarget.value);
+					if (choice) props.onPick(choice.text);
+				}}>
+				<Show when={!chosen()}>
+					<option value="">Διαλέξτε…</option>
+				</Show>
+				<For each={props.choices}>{(c) => <option value={c.id}>{`${c.label}: ${c.text}`}</option>}</For>
+				<Show when={chosen() === "custom"}>
+					<option value="custom">Δική σας διατύπωση</option>
+				</Show>
+			</select>
+		</label>
 	);
 }
 

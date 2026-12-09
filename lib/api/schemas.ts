@@ -594,6 +594,8 @@ export const z_CertificateEnrollment = z.object({
 	instrument_id: z.number().int(),
 	teacher_id: z.number().int(),
 	evaluation: z.number().int(),
+	/** «Προήχθη» marked on that year (1); the certificate's last line offers «Προήχθη στὸ …» by it. */
+	pass: z.number().int(),
 });
 
 /** The principal who signs (the shape of `ExamSheets.list`'s signers). */
@@ -736,7 +738,19 @@ export const z_ExamSheetsIncluded = z.object({
 	included: z.boolean(),
 });
 
-export const z_ExamDecisions = z.array(z.object({ year: z_SchoolYear, decision: sheetText(60) })).max(40);
+/**
+ * Each school year's κατατακτήριες: the ministry decision and the exam day (yyyy-mm-dd; '' clears it). A row without
+ * `exam_date` leaves the stored day as it is (older callers send only the decisions).
+ */
+export const z_ExamDecisions = z
+	.array(
+		z.object({
+			year: z_SchoolYear,
+			decision: sheetText(60),
+			exam_date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Μη έγκυρη ημερομηνία")]).optional(),
+		}),
+	)
+	.max(40);
 
 /*
  * ---- «Πρακτικά» of the exams (ExamMinutes.*, lib/documents/minutes.ts, the «Βοηθήματα» page) ----
@@ -787,6 +801,8 @@ export const z_MinutesSave = z.object({
 	section: minutesText(4),
 	/** Placement: the ΟΡΓΑΝΟ column («Βιολί»), '' = no such column. */
 	instrument: minutesText(60),
+	/** Printed in polytonic (lib/documents/minutesPolytonic.ts); older clients send nothing: monotonic. */
+	polytonic: z.boolean().default(false),
 });
 
 export const z_Minutes = z_MinutesSave.extend({

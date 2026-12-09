@@ -280,6 +280,21 @@ function EditorBody(props: {
 								{placement() ? "Σχολή και τμήμα στο κείμενο" : "Τμήμα στο κείμενο (γενική πτώση)"}
 								<input class={field} value={d().department_title} onInput={(e) => set("department_title", e.currentTarget.value)} />
 							</label>
+							<label class="flex items-start gap-2 text-sm font-semibold sm:col-span-2">
+								<input
+									type="checkbox"
+									class="mt-0.5 size-4 cursor-pointer accent-brand"
+									checked={d().polytonic}
+									onChange={(e) => set("polytonic", e.currentTarget.checked)}
+								/>
+								<span>
+									Πολυτονικό κείμενο
+									<span class={`block font-normal ${hintClass}`}>
+										Το πρακτικό τυπώνεται σε πολυτονικό. Τα ονόματα μετατρέπονται αυτόματα: αν κάποιο δεν βγαίνει σωστά, γράψτε το εδώ σε
+										πολυτονικό.
+									</span>
+								</span>
+							</label>
 							<Show when={placement()}>
 								<label class={labelClass}>
 									Γράμμα ενότητας («Α.» πριν από την επιτροπή, κοινό για όργανα της ίδιας ομάδας)

@@ -38,7 +38,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"ExamSheets.save": "Επεξεργασία δελτίου υποψηφίου",
 	"ExamSheets.setIncluded": "Επιλογή υποψηφίων εξετάσεων",
 	"ExamSheets.saveBatch": "Στοιχεία πρωτοκόλλου δελτίων υποψηφίων",
-	"ExamSheets.saveDecisions": "Υπουργικές αποφάσεις κατατακτηρίων",
+	"ExamSheets.saveDecisions": "Υπουργικές αποφάσεις και ημερομηνίες κατατακτηρίων",
 	"Teachers.signatureUpload": "Ανέβασμα υπογραφής καθηγητή",
 	"Teachers.signatureDelete": "Διαγραφή υπογραφής καθηγητή",
 	"Teachers.signatureName": "Όνομα υπογραφής καθηγητή",

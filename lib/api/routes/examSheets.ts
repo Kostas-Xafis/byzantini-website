@@ -52,6 +52,8 @@ const settingKey = {
 	director: "director_teacher_id",
 	stamp: "stamp",
 	decision: (year: string) => `decision:${year}`,
+	/** The day of the year's κατατακτήριες (also saved from «Βεβαίωση κατάταξης», read by the certificates and minutes). */
+	placementDate: (year: string) => `placement_date:${year}`,
 	batch: (year: string, kind: ExamKind, department: string) => `batch:${year}:${kind}:${department}`,
 };
 
@@ -273,20 +275,35 @@ export const examSheetsRoutes = {
 	decisions: new APIServer({ method: "GET", path: "/exam-sheets/decisions", responseSchema: z_ExamDecisions }, [authenticateMiddleware], () =>
 		handlerResult(async () => {
 			const rows = await executeQuery<{ key: string; value: string }>(
-				"SELECT key, value FROM exam_sheet_settings WHERE key LIKE 'decision:%' ORDER BY key",
+				"SELECT key, value FROM exam_sheet_settings WHERE key LIKE 'decision:%' OR key LIKE 'placement_date:%'",
 			);
-			return rows.map((r) => ({ year: r.key.slice("decision:".length), decision: r.value }));
+			// One row per school year that has a decision or an exam day (the day is the certificates' `placement_date:`).
+			const years = new Map<string, { year: string; decision: string; exam_date: string }>();
+			for (const { key, value } of rows) {
+				const [prefix, year = ""] = key.split(/:(.*)/s);
+				const row = years.get(year) ?? { year, decision: "", exam_date: "" };
+				if (prefix === "decision") row.decision = value;
+				else row.exam_date = value;
+				years.set(year, row);
+			}
+			return [...years.values()].sort((a, b) => a.year.localeCompare(b.year));
 		}, "Σφάλμα κατά την ανάκτηση των αποφάσεων"),
 	),
 	saveDecisions: new APIServer({ method: "PUT", path: "/exam-sheets/decisions", schema: z_ExamDecisions }, [authenticateMiddleware], ({ body }) =>
 		handlerResult(async () => {
 			// One batch (D1 has no rollback): a failure halfway must not leave the decisions partly erased.
 			const db = getDb();
+			// The exam days are replaced only for the rows that carry one ('' clears it); the decisions all together.
+			const withDate = body.filter((row) => row.exam_date !== undefined);
 			await db.batch([
 				db.prepare("DELETE FROM exam_sheet_settings WHERE key LIKE 'decision:%'"),
 				...body
 					.filter(({ decision }) => decision.trim())
 					.map(({ year, decision }) => db.prepare(PUT_SETTING_SQL).bind(settingKey.decision(year), decision.trim())),
+				...withDate.map(({ year }) => db.prepare("DELETE FROM exam_sheet_settings WHERE key = ?").bind(settingKey.placementDate(year))),
+				...withDate
+					.filter(({ exam_date }) => exam_date)
+					.map(({ year, exam_date }) => db.prepare(PUT_SETTING_SQL).bind(settingKey.placementDate(year), exam_date!)),
 			]);
 			return "Οι αποφάσεις αποθηκεύτηκαν";
 		}, "Σφάλμα κατά την αποθήκευση των αποφάσεων"),

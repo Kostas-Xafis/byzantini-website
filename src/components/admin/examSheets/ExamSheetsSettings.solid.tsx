@@ -1,14 +1,18 @@
+import DateInput from "@components/input/DateInput.solid";
 import Icon from "@components/other/Icon.solid";
 import { apiCall } from "@hooks/apiCall";
 import { schoolYearOf } from "@lib/pupils/years";
-import { For, Show, createSignal, onMount } from "solid-js";
+import { parseDayMonthYear } from "@utilities/forms";
+import { For, Index, Show, createSignal, onMount } from "solid-js";
+import { dateToIso, isoToTime } from "../voithimata/certificatePrint";
 import { hintClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import { stampUrl, type Signer } from "./ExamSheetPaper.solid";
 
 /**
  * The settings behind the sheets:
- * - the ministry decision of each year's κατατακτήριες (quoted by «Κατετάγη …»; every admin);
+ * - the ministry decision and the exam day of each year's κατατακτήριες (quoted by «Κατετάγη …», the «Βεβαίωση
+ *   κατάταξης» and the «Πρακτικό κατατακτηρίων»; every admin);
  * - the principal, who signs every sheet. The teachers' signatures are uploaded on the «Καθηγητές» page;
  * - the school's stamp, printed between the two signatures.
  */
@@ -31,7 +35,7 @@ export default function ExamSheetsSettings(props: Props) {
 }
 
 function Decisions() {
-	const [rows, setRows] = createSignal<{ year: string; decision: string }[]>([]);
+	const [rows, setRows] = createSignal<{ year: string; decision: string; exam_date: string }[]>([]);
 	const [busy, setBusy] = createSignal(false);
 	// Saving replaces every stored decision: never before they have loaded, or it would erase them.
 	const [state, setState] = createSignal<"loading" | "ready" | "failed">("loading");
@@ -40,7 +44,7 @@ function Decisions() {
 		try {
 			const res = await apiCall("ExamSheets.decisions");
 			if (!("data" in res)) throw new Error("Δεν φορτώθηκαν οι αποφάσεις");
-			setRows(res.data);
+			setRows(res.data.map((r) => ({ ...r, exam_date: r.exam_date ?? "" })));
 			setState("ready");
 		} catch (error) {
 			setState("failed");
@@ -53,12 +57,12 @@ function Decisions() {
 			rows()
 				.map((r) => Number(r.year.slice(0, 4)))
 				.sort((a, b) => b - a)[0] ?? new Date().getFullYear() - 1;
-		setRows([...rows(), { year: schoolYearOf(last + 1), decision: "" }]);
+		setRows([...rows(), { year: schoolYearOf(last + 1), decision: "", exam_date: "" }]);
 	};
 	const save = async () => {
 		if (state() !== "ready") return;
 		// A row left completely empty is dropped; anything else must be a valid year, never silently lost.
-		const filled = rows().filter((r) => r.year || r.decision.trim());
+		const filled = rows().filter((r) => r.year || r.decision.trim() || r.exam_date);
 		const invalid = filled.find((r) => !isSchoolYear(r.year));
 		if (invalid)
 			return toast.error(
@@ -73,7 +77,7 @@ function Decisions() {
 		setBusy(true);
 		try {
 			await apiCall("ExamSheets.saveDecisions", { RequestObject: filled });
-			toast.success("Οι αποφάσεις αποθηκεύτηκαν: τα δελτία τις χρησιμοποιούν");
+			toast.success("Οι αποφάσεις και οι ημερομηνίες αποθηκεύτηκαν: τα έγγραφα τις χρησιμοποιούν");
 		} catch (error) {
 			toast.error(error, { title: "Αποτυχία αποθήκευσης" });
 		} finally {
@@ -82,30 +86,53 @@ function Decisions() {
 	};
 	return (
 		<section class="grid gap-3">
-			<h3 class="font-bold">Υπουργικές αποφάσεις κατατακτηρίων</h3>
+			<h3 class="font-bold">Κατατακτήριες εξετάσεις: αποφάσεις και ημερομηνίες</h3>
 			<p class={hintClass}>
-				Ο αριθμός και η ημερομηνία της απόφασης του Υπουργείου Πολιτισμού για τις κατατακτήριες κάθε σχολικού έτους, όπως γράφεται στο κείμενο «Κατετάγη
-				…» (π.χ. 430968/06.10.2025).
+				Για κάθε σχολικό έτος: ο αριθμός και η ημερομηνία της απόφασης του Υπουργείου Πολιτισμού για τις κατατακτήριες, όπως γράφεται στο κείμενο
+				«Κατετάγη …» (π.χ. 430968/06.10.2025), και η ημέρα των εξετάσεων. Τα χρησιμοποιούν οι βεβαιώσεις, τα δελτία και τα πρακτικά.
 			</p>
 			<div class="grid gap-2">
-				<For each={rows()}>
-					{(row, i) => (
-						<div class="flex gap-2">
-							<input
-								class={`${field} max-w-36`}
-								aria-label="Σχολικό έτος"
-								value={row.year}
-								onInput={(e) => setRows(rows().map((r, j) => (j === i() ? { ...r, year: e.currentTarget.value.trim() } : r)))}
-							/>
-							<input
-								class={field}
-								aria-label={`Απόφαση ${row.year}`}
-								value={row.decision}
-								onInput={(e) => setRows(rows().map((r, j) => (j === i() ? { ...r, decision: e.currentTarget.value } : r)))}
-							/>
-						</div>
-					)}
-				</For>
+				<Show when={rows().length > 0}>
+					<div class="hidden gap-2 text-xs font-semibold text-ink-muted sm:flex">
+						<span class="w-36 shrink-0">Σχολικό έτος</span>
+						<span class="flex-1">Υπουργική απόφαση</span>
+						<span class="w-56 shrink-0">Ημερομηνία εξετάσεων</span>
+					</div>
+				</Show>
+				{/* Index, not For: a row keeps its fields (and the focus) while it is typed into. */}
+				<Index each={rows()}>
+					{(row, i) => {
+						const update = (patch: Partial<{ year: string; decision: string; exam_date: string }>) =>
+							setRows(rows().map((r, j) => (j === i ? { ...r, ...patch } : r)));
+						/** The shared ηη/μμ/εεεε field: an impossible date is not taken (the field shows it as invalid). */
+						const readDate = (e: Event) => {
+							const text = (e.target as HTMLInputElement).value.trim();
+							if (!text) return update({ exam_date: "" });
+							const day = parseDayMonthYear(text);
+							if (day) update({ exam_date: dateToIso(day) });
+						};
+						return (
+							<div class="flex flex-wrap gap-2 sm:flex-nowrap">
+								<input
+									class={`${field} max-w-36`}
+									aria-label="Σχολικό έτος"
+									value={row().year}
+									onInput={(e) => update({ year: e.currentTarget.value.trim() })}
+								/>
+								<input
+									class={`${field} min-w-48 flex-1`}
+									aria-label={`Απόφαση ${row().year}`}
+									value={row().decision}
+									onInput={(e) => update({ decision: e.currentTarget.value })}
+								/>
+								{/* The date field positions its calendar button against this box (and has its own 0.5rem margin). */}
+								<div class="relative -m-2 w-60 shrink-0" title={`Ημερομηνία εξετάσεων ${row().year}`} onInput={readDate} onChange={readDate}>
+									<DateInput name={`placement-date-${i}`} prefix="decisions" value={isoToTime(row().exam_date)} />
+								</div>
+							</div>
+						);
+					}}
+				</Index>
 			</div>
 			<Show when={state() === "loading"}>
 				<p class={hintClass}>Φόρτωση…</p>
@@ -125,7 +152,7 @@ function Decisions() {
 				</button>
 				<button type="button" class={secondaryButtonClass} disabled={busy() || state() !== "ready"} onClick={save}>
 					<Icon name="check" />
-					Αποθήκευση αποφάσεων
+					Αποθήκευση
 				</button>
 			</div>
 		</section>
