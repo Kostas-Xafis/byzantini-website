@@ -186,6 +186,9 @@ export const APIEndpoints = {
 	"ExamMinutes.get": { method: "GET", path: "/exam-minutes/[id:number]", multipart: false, rawBlob: false },
 	"ExamMinutes.save": { method: "PUT", path: "/exam-minutes", multipart: false, rawBlob: false },
 	"ExamMinutes.delete": { method: "DELETE", path: "/exam-minutes/[id:number]", multipart: false, rawBlob: false },
+	"TeacherRanks.list": { method: "GET", path: "/teachers/upgrade", multipart: false, rawBlob: false },
+	"TeacherRanks.save": { method: "PUT", path: "/teachers/upgrade/ranks", multipart: false, rawBlob: false },
+	"TeacherRanks.promote": { method: "PUT", path: "/teachers/upgrade/promote", multipart: false, rawBlob: false },
 	"Health.get": { method: "GET", path: "/health", multipart: false, rawBlob: false },
 	"PupilRegister.list": { method: "GET", path: "/pupil-register", multipart: false, rawBlob: false },
 } as const satisfies Record<APIEndpointNames, APIContractEntry>;

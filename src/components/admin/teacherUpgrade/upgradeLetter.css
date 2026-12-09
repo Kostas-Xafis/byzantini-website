@@ -1,0 +1,56 @@
+/*
+ * The letter to the ministry for the «Αναδιαβάθμιση διδασκόντων» on the school's A4 page (`DocumentPaper`,
+ * documents/paperKit.solid.tsx; its `.exam-sheet*` styles in examSheet.css), as the principal's letters of 2026: the
+ * protocol number and the date on one line, the address block on the left, justified paragraphs with an indented first
+ * line, the principal's signature with the stamp (`SignOff`, voithimata/CertificatePaper.solid.tsx).
+ */
+
+.exam-sheet.upgrade-letter {
+	font-size: calc(var(--sheet-font, 11.5pt) * 1.1);
+	/* The preview sits in a button (which centres its text). */
+	text-align: left;
+}
+
+.upgrade-letter .exam-sheet__meta {
+	margin-top: 9mm;
+}
+
+.upgrade-letter__recipient {
+	margin: 11mm 0 0 2mm;
+	line-height: 1.4;
+	white-space: pre-wrap;
+}
+
+.upgrade-letter__intro,
+.upgrade-letter__text {
+	margin: 0;
+	text-align: justify;
+	text-indent: 10mm;
+	line-height: 1.6;
+	white-space: pre-wrap;
+}
+
+.upgrade-letter__intro {
+	margin-top: 9mm;
+}
+
+/* One teacher: the paragraph opens the letter («Διὰ τοῦ παρόντος …»). */
+.upgrade-letter__recipient + .upgrade-letter__text {
+	margin-top: 9mm;
+}
+
+.upgrade-letter__text + .upgrade-letter__text {
+	margin-top: 0.5mm;
+}
+
+.upgrade-letter__text.closing {
+	margin-top: 4mm;
+}
+
+.upgrade-letter b {
+	font-weight: 700;
+}
+
+.upgrade-letter__year {
+	white-space: nowrap;
+}

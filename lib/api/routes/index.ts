@@ -23,6 +23,7 @@ import { pupilRegisterRoutes } from "./pupilRegister";
 import { queryLogsRoutes } from "./queryLogs";
 import { settingsBackupRoutes } from "./settingsBackup";
 import { sysusersRoutes } from "./sysusers";
+import { teacherRanksRoutes } from "./teacherRanks";
 import { teachersRoutes } from "./teachers";
 import { viberChannelsRoutes } from "./viberChannels";
 import { wholesalersRoutes } from "./wholesalers";
@@ -67,6 +68,7 @@ export const routeGroups = {
 	ExamSheets: examSheetsRoutes,
 	Certificates: certificatesRoutes,
 	ExamMinutes: examMinutesRoutes,
+	TeacherRanks: teacherRanksRoutes,
 	Health: healthRoutes,
 	PupilRegister: pupilRegisterRoutes,
 } as const;

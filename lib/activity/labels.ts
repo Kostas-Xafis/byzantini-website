@@ -91,6 +91,9 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"EmailCampaigns.viberPost": "Δημοσίευση στο Viber",
 	"ViberChannels.connect": "Σύνδεση καναλιού Viber",
 	"ViberChannels.disconnect": "Αποσύνδεση καναλιού Viber",
+
+	"TeacherRanks.save": "Βαθμίδες και αποφάσεις διδάσκοντα",
+	"TeacherRanks.promote": "Αναδιαβάθμιση διδασκόντων σε Καθηγητές",
 };
 
 /** The page's category filter: endpoint group → Greek name. */
@@ -116,6 +119,7 @@ export const ACTIVITY_GROUPS: Record<string, string> = {
 	ExamSheets: "Έγγραφα Σχολής",
 	EmailCampaigns: "Μαζικά email",
 	ViberChannels: "Μαζικά email",
+	TeacherRanks: "Καθηγητές",
 };
 
 /** Endpoint groups behind one category name (e.g. «Βιβλία» → Books, Wholesalers). */

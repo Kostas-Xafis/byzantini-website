@@ -1,0 +1,18 @@
+---
+import UpgradePrint from "@components/admin/teacherUpgrade/UpgradePrint.solid.tsx";
+import PrintLayout from "@layouts/PrintLayout.astro";
+import { isSessionValid } from "@lib/auth/sessions";
+import { buildLoginUrl } from "@utilities/redirect";
+export const prerender = false;
+
+// «Αναδιαβάθμιση διδασκόντων» letter print page (`?doc=…`, «Έγγραφα Σχολής»): the letter alone, behind the same session gate as /admin.
+const sessionCookie = Astro.cookies.get("session_id")?.value;
+const toLogin = (await isSessionValid(sessionCookie))
+	? null
+	: Astro.redirect(buildLoginUrl(`${Astro.url.pathname}${Astro.url.search}`, { expired: !!sessionCookie }));
+if (toLogin) return toLogin;
+---
+
+<PrintLayout title="Αναδιαβάθμιση διδασκόντων">
+	<UpgradePrint client:only="solid-js" />
+</PrintLayout>
