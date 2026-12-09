@@ -605,6 +605,34 @@ The person data that used to live on `registrations` is split into two tables
   print date at the foot. The rows are measured once in a hidden copy of a page and split by `splitPages` (the whole
   register, about 60 pages, in a second or two), not page by page like the Πρακτικά.
 
+## Πτυχία και Διπλώματα (titles of studies, «Βεβαίωση πτυχίου»)
+
+- Tab «Πτυχία και Διπλώματα» (`?tab=ptyxia`, group «Τίτλοι σπουδών», `src/components/admin/degrees/`); migration 0023
+  `degrees`; routes `Degrees.*` (`lib/api/routes/degrees.ts`); logic in `lib/documents/degrees.ts` (client-safe,
+  unit-tested), fixed text in `degreesText.ts` (polytonic, from the principal's June 2026 titles and 2025 Word files).
+- **The three documents are linked**: a title exists for every candidate (linked to a pupil) of the year's «Πρακτικά
+  απολυτηρίων» (`exam_minutes` kind `final`): the Πρακτικό gives the kind (ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ), the grade (ΒΑΘΜΟΣ, blank
+  until typed there), the committee (president first; the members are the rest minus the special teacher), the
+  decision and the ministry's representative (genitive guessed, `representativeGenitive`); the pupil's «Δελτίο
+  Υποψηφίου» (`buildSheet` + its `exam_sheets` overrides) gives the name, father (genitive by `maleGenitive`), birth
+  year, gender, subject grades and the special teacher; the register gives the narrative (enrolled / placed with that
+  year's `decision:` / transferred; the school's old name before 2022-2023). `buildDegree` recomputes it on every list;
+  the title's own edits are `degrees.overrides` (only what differs), so a later change in the δελτίο or the πρακτικό
+  reaches every untouched field. «Επαναφορά» keeps the number and the birth place.
+- **Birth place** is not in the register: typed on the title (accusative, «Ἀμαρούσιον Ἀττικῆς»), always stored, and a
+  pupil's other titles take it as their default. **«Ἀρ. τίτλου»** is one running number across all titles (`degrees.number`,
+  unique): `Degrees.number` numbers the ticked titles in list order from a start (default: one above the highest; the
+  first time the secretariat types the next number of its book), 409 when a number belongs to a title not chosen.
+- Printing: `/admin/voithimata/ptyxia?year=&keys=` (`DegreePaper`: the titles' own letterhead, Βυζαντινή brown,
+  Παραδοσιακή red, GFS Neohellenic from Google Fonts, the uncial «Anna Byzant»), options in the tab and the address:
+  `letterhead=0` (pre-printed paper), `frame=1` (a plain double frame), `signatures=1` (scanned signatures and stamp;
+  by default signed and stamped by hand, as the titles are). «Word» builds one .docx of the ticked titles in the
+  browser (`degreeWord.ts`, the `docx` package, loaded on demand; fonts named, not embedded).
+- «Βεβαίωση πτυχίου» (`?tab=ptyxiou&year=&title=<key>`, under «Βεβαιώσεις»): from the merged title and its Πρακτικό
+  (`buildDegreeCertificate`), edited and printed like the other certificates (nothing stored; `kind: "degree"` in
+  `certificatePrint.ts`).
+- Release: apply migration 0023 remotely BEFORE deploying the site (every `Degrees.*` route reads the table).
+
 ## Μαζικά email (campaigns from the admin panel)
 
 - Admin page «Μαζικά email» (`/admin/emails`, every admin, `src/components/admin/emails/`; migrations 0020, 0021; routes

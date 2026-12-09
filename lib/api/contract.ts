@@ -189,6 +189,9 @@ export const APIEndpoints = {
 	"TeacherRanks.list": { method: "GET", path: "/teachers/upgrade", multipart: false, rawBlob: false },
 	"TeacherRanks.save": { method: "PUT", path: "/teachers/upgrade/ranks", multipart: false, rawBlob: false },
 	"TeacherRanks.promote": { method: "PUT", path: "/teachers/upgrade/promote", multipart: false, rawBlob: false },
+	"Degrees.list": { method: "GET", path: "/degrees/list/[year:string]", multipart: false, rawBlob: false },
+	"Degrees.save": { method: "PUT", path: "/degrees/degree", multipart: false, rawBlob: false },
+	"Degrees.number": { method: "PUT", path: "/degrees/numbers", multipart: false, rawBlob: false },
 	"Health.get": { method: "GET", path: "/health", multipart: false, rawBlob: false },
 	"PupilRegister.list": { method: "GET", path: "/pupil-register", multipart: false, rawBlob: false },
 } as const satisfies Record<APIEndpointNames, APIContractEntry>;

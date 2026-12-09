@@ -1,4 +1,5 @@
 import type { PlacementCertificate, StudyCertificate } from "@lib/documents/certificates";
+import type { DegreeCertificate } from "@lib/documents/degrees";
 import type { Signer } from "../documents/paperKit.solid";
 import { toast } from "../toast";
 
@@ -11,7 +12,9 @@ import { toast } from "../toast";
  */
 
 export type PrintPage =
-	{ kind: "study"; classId: number; certificate: StudyCertificate } | { kind: "placement"; classId: number; certificate: PlacementCertificate };
+	| { kind: "study"; classId: number; certificate: StudyCertificate }
+	| { kind: "placement"; classId: number; certificate: PlacementCertificate }
+	| { kind: "degree"; classId: number; certificate: DegreeCertificate };
 
 export type PrintPayload = { title: string; created_at: number; director: Signer | null; stamp: string; pages: PrintPage[] };
 

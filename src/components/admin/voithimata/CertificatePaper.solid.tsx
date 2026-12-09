@@ -8,6 +8,7 @@ import {
 	type PlacementCertificate,
 	type StudyCertificate,
 } from "@lib/documents/certificates";
+import type { DegreeCertificate } from "@lib/documents/degrees";
 import { issueDateParts } from "@lib/examSheets/build";
 import { BLANK, DIRECTOR_LABEL } from "@lib/examSheets/text";
 import { For, Show } from "solid-js";
@@ -132,6 +133,23 @@ export function PlacementCertificatePaper(props: Signing & { certificate: Placem
 				{c().father.trim() ? ` τοῦ ${c().father.trim()}` : ""} ἔλαβε μέρος στὶς κατατακτήριες ἐξετάσεις ποὺ διενεργήθησαν τὴν{" "}
 				{orBlank(examDateText(c().exam_date))} στὴ {SCHOOL_IN_TEXT}, σύμφωνα μὲ τὴν ὑπ’ ἀριθμ. πρωτ. <b>{orBlank(c().decision)}</b> ἀπόφαση τοῦ
 				Ὑπουργείου {c().ministry} καὶ κατετάγη <RichText text={c().placed} />.
+			</p>
+			<p class="certificate__line indent">{CERTIFICATE_USE}</p>
+			<SignOff director={props.director} stamp={props.stamp} />
+		</DocumentPaper>
+	);
+}
+
+/** «Βεβαίωση πτυχίου» (lib/documents/degrees.ts): the title a pupil was granted, while it waits for the ministry's stamp. */
+export function DegreeCertificatePaper(props: Signing & { certificate: DegreeCertificate }) {
+	const c = () => props.certificate;
+	return (
+		<DocumentPaper classId={props.classId} class="certificate" fitKey={() => JSON.stringify([props.certificate, props.director, props.stamp])}>
+			<DateLine iso={c().date} />
+			<div class="certificate__title">{orBlank(c().title)}</div>
+			<p class="certificate__text">
+				{CERTIFICATE_OPENING} {article(c().gender)} <b>{orBlank(c().name)}</b>
+				{c().father.trim() ? ` τοῦ ${c().father.trim()}` : ""} <RichText text={c().text} />
 			</p>
 			<p class="certificate__line indent">{CERTIFICATE_USE}</p>
 			<SignOff director={props.director} stamp={props.stamp} />

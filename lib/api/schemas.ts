@@ -1010,6 +1010,79 @@ export const z_ViberPost = z.object({
 export const z_EmailOptout = z.object({ email: z.string().trim().pipe(z.email("Μη έγκυρο email").max(254)) });
 
 /*
+ * ---- «Πτυχία και Διπλώματα» (Degrees.*, lib/documents/degrees.ts, migration 0023) ----
+ */
+
+const z_DegreeSigner = z.object({ name: sheetText(120), teacher_id: z.number().int().nullable() });
+const z_DegreeGrade = z.object({ subject: sheetText(), grade: sheetText(60) });
+
+export const z_Degree = z.object({
+	title: sheetText(120),
+	gender: z.enum(["M", "F"]),
+	name: sheetText(),
+	father: sheetText(),
+	birth_place: sheetText(),
+	birth_when: sheetText(60),
+	narrative: sheetText(4000),
+	grade: sheetText(60),
+	parts: z.array(z_DegreeGrade).max(6),
+	grades_intro: sheetText(),
+	grades: z.array(z_DegreeGrade).max(30),
+	president: z_DegreeSigner,
+	teacher: z_DegreeSigner,
+	teacher_label: sheetText(80),
+	members: z.array(z_DegreeSigner).max(15),
+});
+
+/** One title of the year: who, from which Πρακτικό, its number, the computed title and the secretariat's edits. */
+export const z_DegreeEntry = z.object({
+	key: z.string(),
+	kind: z_ExamKind,
+	pupil_id: positiveInt(),
+	instrument_id: z.number().int(),
+	class_id: z.number().int(),
+	/** «Βυζαντινή Μουσική» or the instrument. */
+	department_label: z.string(),
+	/** The Πρακτικό the title comes from, and its day and decision (the «Βεβαίωση πτυχίου» prints them). */
+	minutes_id: positiveInt(),
+	exam_date: z.string(),
+	decision: z.string(),
+	number: z.number().int().nullable(),
+	defaults: z_Degree,
+	overrides: z_Degree.partial(),
+	warnings: z.array(z.string()),
+});
+
+export const z_DegreesList = z.object({
+	degrees: z.array(z_DegreeEntry),
+	/** The year's Πρακτικά απολυτηρίων, in exam order: one group of titles each. */
+	minutes: z.array(z.object({ id: positiveInt(), department: z.string(), department_label: z.string(), exam_date: z.string(), titles: positiveInt() })),
+	/** Candidates of the Πρακτικά not linked to a pupil of the register (typed by hand): no title for them. */
+	unlinked: positiveInt(),
+	/** One above the highest «Ἀρ. τίτλου» given so far (any year), null before the first. */
+	next_number: z.number().int().nullable(),
+	signers: z.array(z_ExamSheetSigner),
+	director: z_CertificateSigner.nullable(),
+	stamp: z.string(),
+});
+
+const z_DegreeTitle = z.object({ kind: z_ExamKind, pupil_id: positiveInt(), instrument_id: z.number().int().min(0) });
+const z_DegreeNumber = z.number().int().min(1, "Μη έγκυρος αριθμός τίτλου").max(999999, "Μη έγκυρος αριθμός τίτλου");
+
+export const z_DegreeSave = z_DegreeTitle.extend({
+	school_year: z_SchoolYear,
+	number: z_DegreeNumber.nullable(),
+	overrides: z_Degree.partial(),
+});
+
+/** Numbers the titles in the given order from `start` (null: takes their numbers away). */
+export const z_DegreesNumber = z.object({
+	school_year: z_SchoolYear,
+	start: z_DegreeNumber.nullable(),
+	titles: z.array(z_DegreeTitle).min(1).max(300),
+});
+
+/*
  * ---- «Αναδιαβάθμιση διδασκόντων» (TeacherRanks.*, lib/teachers/upgrade.ts, migration 0024) ----
  */
 

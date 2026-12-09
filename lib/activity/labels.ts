@@ -82,6 +82,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 
 	"ExamMinutes.save": "Αποθήκευση πρακτικού εξετάσεων",
 	"ExamMinutes.delete": "Διαγραφή πρακτικού εξετάσεων",
+	"Degrees.save": "Επεξεργασία τίτλου σπουδών (πτυχίο, δίπλωμα)",
+	"Degrees.number": "Αρίθμηση τίτλων σπουδών",
 
 	"EmailCampaigns.send": "Αποστολή μαζικού email",
 	"EmailCampaigns.action": "Παύση, συνέχιση ή ακύρωση μαζικού email",
@@ -117,6 +119,7 @@ export const ACTIVITY_GROUPS: Record<string, string> = {
 	Certificates: "Έγγραφα Σχολής",
 	ExamMinutes: "Έγγραφα Σχολής",
 	ExamSheets: "Έγγραφα Σχολής",
+	Degrees: "Έγγραφα Σχολής",
 	EmailCampaigns: "Μαζικά email",
 	ViberChannels: "Μαζικά email",
 	TeacherRanks: "Καθηγητές",

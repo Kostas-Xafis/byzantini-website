@@ -3,6 +3,8 @@ import { documentsGuideUrl } from "@lib/content/adminGuides";
 import type { IconName } from "@lib/icons";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { For, Match, Switch } from "solid-js";
+import DegreeCertificateTab from "../degrees/DegreeCertificateTab.solid";
+import DegreesTab from "../degrees/DegreesTab.solid";
 import ExamSheetsTab from "../examSheets/ExamSheetsTab.solid";
 import RegisterTab from "../register/RegisterTab.solid";
 import FinalMinutesTab from "../voithimata/FinalMinutesTab.solid";
@@ -28,6 +30,7 @@ const GROUPS: { title: string; tabs: Tab[] }[] = [
 		tabs: [
 			{ id: "spoudon", label: "Βεβαίωση σπουδών", hint: "Τα έτη φοίτησης ενός μαθητή", icon: "scroll" },
 			{ id: "kataxis", label: "Βεβαίωση κατάταξης", hint: "Μετά τις κατατακτήριες", icon: "graduation-cap" },
+			{ id: "ptyxiou", label: "Βεβαίωση πτυχίου", hint: "Ώσπου να θεωρηθεί ο τίτλος", icon: "file-text" },
 		],
 	},
 	{
@@ -39,16 +42,20 @@ const GROUPS: { title: string; tabs: Tab[] }[] = [
 		],
 	},
 	{
+		title: "Τίτλοι σπουδών",
+		tabs: [{ id: "ptyxia", label: "Πτυχία και Διπλώματα", hint: "Από πρακτικό και δελτίο", icon: "star" }],
+	},
+	{
 		title: "Διδάσκοντες",
 		tabs: [{ id: "anavathmisi", label: "Αναδιαβάθμιση διδασκόντων", hint: "Πενταετία, επιστολή στο Υπουργείο", icon: "teacher" }],
 	},
 	{
-		title: "Ρυθμίσεις",
-		tabs: [{ id: "rythmiseis", label: "Υπογραφές και αποφάσεις", hint: "Διευθυντής, σφραγίδα, αποφάσεις", icon: "feather" }],
-	},
-	{
 		title: "Μητρώο",
 		tabs: [{ id: "mitroo", label: "Μητρώο σπουδαστών", hint: "Το Γενικό Μητρώο, προβολή και εκτύπωση", icon: "book" }],
+	},
+	{
+		title: "Ρυθμίσεις",
+		tabs: [{ id: "rythmiseis", label: "Υπογραφές και αποφάσεις", hint: "Διευθυντής, σφραγίδα, αποφάσεις", icon: "feather" }],
 	},
 ];
 
@@ -154,6 +161,12 @@ export default function DocumentsPage() {
 							</Match>
 							<Match when={tab() === "anavathmisi"}>
 								<TeacherUpgradeTab />
+							</Match>
+							<Match when={tab() === "ptyxiou"}>
+								<DegreeCertificateTab />
+							</Match>
+							<Match when={tab() === "ptyxia"}>
+								<DegreesTab />
 							</Match>
 							<Match when={tab() === "rythmiseis"}>
 								<DocumentSettingsTab />
