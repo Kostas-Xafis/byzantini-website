@@ -1,4 +1,14 @@
-import { isInlineType, isPublicBucketKey, isSafeFileName, isThumbSourceType, isUploadImageType, thumbnailKey, thumbnailWidth } from "@lib/bucket/publicFiles";
+import {
+	FORM_PAGE_CSP,
+	isFormPage,
+	isInlineType,
+	isPublicBucketKey,
+	isSafeFileName,
+	isThumbSourceType,
+	isUploadImageType,
+	thumbnailKey,
+	thumbnailWidth,
+} from "@lib/bucket/publicFiles";
 import { expect, test } from "bun:test";
 
 test("public bucket keys: root files and the public folders only", () => {
@@ -10,6 +20,7 @@ test("public bucket keys: root files and the public folders only", () => {
 		"anakoinoseis/images/12/a.jpg",
 		"kathigites/cv/Χ.pdf",
 		"emails/files/x.pdf",
+		"forms/erotiseis-1a2b.html",
 	])
 		expect(isPublicBucketKey(key), key).toBe(true);
 	for (const key of [
@@ -30,6 +41,24 @@ test("only raster images, PDFs and fonts are shown inline", () => {
 	for (const type of ["image/jpeg", "image/png", "application/pdf", "font/ttf", "IMAGE/JPEG; x=1"]) expect(isInlineType(type), type).toBe(true);
 	for (const type of ["image/svg+xml", "text/html", "text/html; charset=utf-8", "application/xml", "application/octet-stream", "", undefined])
 		expect(isInlineType(type), String(type)).toBe(false);
+});
+
+test("forms/: only an HTML file directly in the folder opens as a page, in a sandbox without the site's origin", () => {
+	expect(isFormPage("forms/erotiseis-1a2b.html", "text/html; charset=utf-8")).toBe(true);
+	for (const [key, type] of [
+		["forms/x.pdf", "application/pdf"],
+		["forms/x.svg", "image/svg+xml"],
+		["forms/sub/x.html", "text/html"],
+		["forms/../html_templates/x.html", "text/html"],
+		["forms/", "text/html"],
+		["html_templates/x.html", "text/html"],
+		["x.html", "text/html"],
+		["forms/x.html", undefined],
+	] as const)
+		expect(isFormPage(key, type), `${key} ${type}`).toBe(false);
+	expect(FORM_PAGE_CSP).toStartWith("sandbox ");
+	expect(FORM_PAGE_CSP).not.toContain("allow-same-origin");
+	expect(FORM_PAGE_CSP).toContain("default-src 'none'");
 });
 
 test("uploads: raster images only, safe file names", () => {

@@ -969,9 +969,13 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
 - **Public files** (`src/pages/[...slug].ts`, rules in `lib/bucket/publicFiles.ts`):
   the catch-all serves only bucket-root files and `PUBLIC_BUCKET_PREFIXES`
   (`anakoinoseis/images/`, `kathigites/`, `spoudastiria/`, `choir/`,
-  `emails/files/`) — `html_templates/` / `pdf_templates/` and anything new are
+  `emails/files/`, `forms/`) — `html_templates/` / `pdf_templates/` and anything new are
   404 until added there. Stored Content-Type + `nosniff`; only raster images,
-  PDFs and fonts inline, everything else a sandboxed attachment. Admin uploads
+  PDFs and fonts inline, everything else a sandboxed attachment, except an HTML page
+  put by hand in `forms/` (`wrangler r2 object put … --content-type "text/html; charset=utf-8"`,
+  a link to share where a file cannot go, e.g. Viber): it opens in the browser inside a
+  sandbox without `allow-same-origin` (`FORM_PAGE_CSP`: no cookies, storage or API of the
+  site), never cached or indexed; delete it once it is done. Admin uploads
   accept JPEG/PNG/WebP/GIF (+ PDF for CVs) up to 10 MB — no SVG.
 - **Security headers** (`lib/utilities/securityHeaders.ts`, applied in
   `src/middleware.ts`; prerendered pages get the same from `public/_headers`,

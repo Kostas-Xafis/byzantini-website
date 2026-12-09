@@ -8,11 +8,47 @@
  *
  * Files are served with their stored Content-Type and `nosniff`. Only raster images, PDFs and fonts are shown
  * inline; any other type (HTML, SVG, XML, unknown) is a sandboxed download, so an uploaded file can never run
- * script on the site's origin.
+ * script on the site's origin. The one exception is `forms/` (see `isFormPage`): HTML pages put there by hand open in
+ * the browser, inside a sandbox that cuts them off from the site.
  */
 
 /** Folders whose files are public (keys at the bucket root are public too). */
-export const PUBLIC_BUCKET_PREFIXES = ["anakoinoseis/images/", "kathigites/picture/", "kathigites/cv/", "spoudastiria/", "choir/", "emails/files/"] as const;
+export const PUBLIC_BUCKET_PREFIXES = [
+	"anakoinoseis/images/",
+	"kathigites/picture/",
+	"kathigites/cv/",
+	"spoudastiria/",
+	"choir/",
+	"emails/files/",
+	"forms/",
+] as const;
+
+/**
+ * Pages put in the bucket by hand (`wrangler r2 object put`, e.g. a questionnaire for the principal, shared as a link
+ * because Viber refuses .html files): `forms/<name>.html`, stored as `text/html`. No route writes there. They open in
+ * the browser, but sandboxed WITHOUT `allow-same-origin`: the page gets an opaque origin, so its script reaches nothing
+ * of the site (no cookies, no storage, no API call with an admin's session). Its own inline script and styles, data:
+ * images and Google Fonts load, downloads work; nothing else. Never cached or indexed. Delete the file once it is done.
+ */
+export const FORMS_PREFIX = "forms/";
+export const FORM_PAGE_CSP = [
+	"sandbox allow-scripts allow-downloads allow-modals",
+	"default-src 'none'",
+	"script-src 'unsafe-inline'",
+	"style-src 'unsafe-inline' https://fonts.googleapis.com",
+	"font-src https://fonts.gstatic.com",
+	"img-src data:",
+	"base-uri 'none'",
+	"form-action 'none'",
+	"frame-ancestors 'none'",
+].join("; ");
+
+/** Whether a stored file is a hand-placed page of `forms/` (shown inline in the sandbox above). */
+export function isFormPage(key: string, contentType: string | undefined): boolean {
+	const type = (contentType ?? "").split(";")[0].trim().toLowerCase();
+	const name = key.slice(FORMS_PREFIX.length);
+	return key.startsWith(FORMS_PREFIX) && name.length > 0 && !name.includes("/") && type === "text/html" && isPublicBucketKey(key);
+}
 
 /** Types served inline. */
 const INLINE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "application/pdf"]);

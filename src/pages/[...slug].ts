@@ -2,7 +2,7 @@ import { COOKIE } from "@lib/api/routes/cookies";
 import { isSessionValid } from "@lib/auth/sessions";
 import { Bucket } from "@lib/bucket";
 import { canonicalLinkHeader, CV_PREFIX, cvCanonicalPath, isServableTeacherFile, PICTURE_PREFIX, type CvTeacher } from "@lib/bucket/cvCanonical";
-import { isInlineType, isPublicBucketKey, isThumbSourceType, thumbnailKey, thumbnailWidth } from "@lib/bucket/publicFiles";
+import { FORM_PAGE_CSP, isFormPage, isInlineType, isPublicBucketKey, isThumbSourceType, thumbnailKey, thumbnailWidth } from "@lib/bucket/publicFiles";
 import { resizeImageToWidth } from "@lib/images";
 import { executeQuery } from "@lib/utils.server";
 import { SCHOOL } from "@utilities/schema";
@@ -60,7 +60,13 @@ export async function GET(ctx: APIContext) {
 		file.writeHttpMetadata(headers);
 		headers.set("ETag", file.httpEtag);
 		headers.set("X-Content-Type-Options", "nosniff");
-		if (!isInlineType(file.httpMetadata?.contentType)) {
+		if (isFormPage(url, file.httpMetadata?.contentType)) {
+			// A hand-placed page: shown, but in an opaque-origin sandbox (lib/bucket/publicFiles.ts).
+			headers.set("Content-Security-Policy", FORM_PAGE_CSP);
+			headers.set("Cache-Control", "no-store");
+			headers.set("X-Robots-Tag", "noindex, nofollow");
+			headers.set("Referrer-Policy", "no-referrer");
+		} else if (!isInlineType(file.httpMetadata?.contentType)) {
 			headers.set("Content-Disposition", "attachment");
 			headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
 		}
