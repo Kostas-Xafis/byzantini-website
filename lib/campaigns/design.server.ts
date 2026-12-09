@@ -24,7 +24,11 @@ type Input = z.infer<typeof z_CampaignDesignInput>;
 type Output = z.infer<typeof z_CampaignDesign>;
 type Answer = { design: Record<string, unknown>; neurons: number };
 
-const AUDIENCE = { students: "μαθητές και γονείς", teachers: "καθηγητές", newsletter: "φίλοι της Σχολής (λίστα ενημερώσεων)" } as const;
+const AUDIENCE = {
+	students: "μαθητές κάθε ηλικίας, παιδιά και ενήλικες (για τους ανήλικους, και οι γονείς τους)",
+	teachers: "καθηγητές",
+	newsletter: "φίλοι της Σχολής (λίστα ενημερώσεων)",
+} as const;
 /** Pages the secretariat may ask for by name in the chat. */
 const SCHOOL_LINKS = { ιστοσελίδα: `${SITE_URL}/`, εγγραφές: `${SITE_URL}/eggrafes/`, επικοινωνία: `${SITE_URL}/epikoinonia/` };
 

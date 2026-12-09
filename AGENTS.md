@@ -1066,6 +1066,11 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
   `text_templates`), SMS, `public/llms*.txt`, alt/title texts. Write a comma, a colon,
   parentheses or a full stop instead, and `-` for an empty value. Code comments and
   docs are not covered.
+- **Pupils are of every age: never «οικογένεια» / «οικογένειες»** for the people who
+  register or write to the school (owner's rule, 2026-12-09): write «ο μαθητής», «ο
+  ενδιαφερόμενος», «όποιος γράφεται», and «γονέας ή κηδεμόνας» only where the text is about
+  a minor (the registration form, the privacy policy). The email assistant's brief says the
+  same (`designPrompt.ts`, `AUDIENCE` in `lib/campaigns/design.server.ts`).
 - Solid components use `.solid.tsx`, Astro components use `.astro`.
 - **Date fields** (`type: "date"` → `src/components/input/DateInput.solid.tsx`)
   are a ηη/μμ/εεεε text field (auto slashes, impossible dates refused through

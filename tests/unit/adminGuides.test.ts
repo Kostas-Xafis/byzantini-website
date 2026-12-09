@@ -67,6 +67,10 @@ describe("admin guides", () => {
 		}
 	});
 
+	test("the people who register are never «οικογένεια» (pupils are of every age, owner's rule)", () => {
+		for (const { where, text } of texts()) expect(/οικογέν|οικογεν/i.test(text), `${where}: ${text}`).toBe(false);
+	});
+
 	test("«» come in pairs and **bold** is closed", () => {
 		for (const { where, text } of texts()) {
 			expect(text.split("«").length, `${where}: ${text}`).toBe(text.split("»").length);

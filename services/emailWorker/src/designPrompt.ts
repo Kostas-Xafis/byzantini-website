@@ -51,7 +51,7 @@ Text may hold **bold**, *italic* and [label](url). No other markup, no HTML.
 - Size the design to the message. A two-sentence notice is 3 or 4 blocks and needs no hero. A big invitation may take 8 to 12.
 
 # 5. Variety
-The same families get these emails all year, so they must not look alike. Choose the opening that fits:
+The same people (pupils of every age, children and adults, never assume "families" or "parents") get these emails all year, so they must not look alike. Choose the opening that fits:
 a) greeting first, then the event's title centred, then the event card: formal invitations
 b) hero, then greeting: feasts, big news, start of registrations
 c) greeting and one sentence, then straight to the card or schedule: reminders, changes
@@ -127,7 +127,10 @@ const EXAMPLES: Example[] = [
 			blocks: [
 				{ t: "hero", tone: "red", kicker: "Σχολικό έτος 2026-27", title: "Οι εγγραφές ξεκινούν", subtitle: "1η Σεπτεμβρίου έως 30 Οκτωβρίου" },
 				{ t: "p", text: "Αγαπητοί μας μαθητές," },
-				{ t: "p", text: "με τη νέα σχολική χρονιά η Σχολή μας **ανοίγει και πάλι τις πόρτες της**. Μπορείτε να ξεκινήσετε ή να συνεχίσετε σπουδές σε:" },
+				{
+					t: "p",
+					text: "με τη νέα σχολική χρονιά η Σχολή μας **ανοίγει και πάλι τις πόρτες της**. Μπορείτε να ξεκινήσετε ή να συνεχίσετε σπουδές σε:",
+				},
 				{
 					t: "box",
 					tone: "grey",
@@ -142,7 +145,11 @@ const EXAMPLES: Example[] = [
 				{
 					t: "steps",
 					title: "Για να εγγραφείτε",
-					items: ["Μπαίνετε στη σελίδα των εγγραφών.", "Συμπληρώνετε τη φόρμα.", "Τακτοποιείτε την ετήσια συνδρομή **πριν την έναρξη των μαθημάτων**."],
+					items: [
+						"Μπαίνετε στη σελίδα των εγγραφών.",
+						"Συμπληρώνετε τη φόρμα.",
+						"Τακτοποιείτε την ετήσια συνδρομή **πριν την έναρξη των μαθημάτων**.",
+					],
 				},
 				{ t: "button", label: "Σελίδα εγγραφών", url: "https://musicschool-metamorfosi.gr/eggrafes/", style: "primary" },
 				{ t: "note", text: "Για απορίες: 6983380631" },
