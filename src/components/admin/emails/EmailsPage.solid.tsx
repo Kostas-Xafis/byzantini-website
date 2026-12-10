@@ -1,6 +1,7 @@
 import Icon from "@components/other/Icon.solid";
 import { apiCall } from "@hooks/apiCall";
 import { groupDetails, type AudienceGroup, type AudienceNames } from "@lib/campaigns/audience";
+import type { MailLimitsView } from "@lib/campaigns/limits";
 import { SITE_URL, renderCampaignHtml } from "@lib/campaigns/render";
 import type { IconName } from "@lib/icons";
 import type { APIResponse } from "@routes/index.client";
@@ -11,6 +12,7 @@ import { toast } from "../toast";
 import type { CampaignOptions } from "./AudienceEditor.solid";
 import EmailEditor, { type Draft } from "./EmailEditor.solid";
 import EmailPreview from "./EmailPreview.solid";
+import MailLimits from "./MailLimits.solid";
 import ViberChannels, { type ViberChannel } from "./ViberChannels.solid";
 import ViberPost from "./ViberPost.solid";
 
@@ -43,6 +45,7 @@ const sentHtml = (campaign: Campaign) =>
 		? campaign.html.replaceAll(`"${SITE_URL}/emails/files/`, `"${window.location.origin}/emails/files/`)
 		: renderCampaignHtml(campaign, window.location.origin);
 
+const waitUntil = (ms: number) => new Date(ms).toLocaleString("el-GR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 const dateTime = (ms: number) => new Date(ms).toLocaleString("el-GR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 const GROUP_ICONS: Record<AudienceGroup["type"], IconName> = { students: "student", teachers: "teacher", newsletter: "mail-open" };
@@ -92,7 +95,14 @@ function Progress(props: { campaign: Summary }) {
 				{props.campaign.skipped ? `, ${props.campaign.skipped} παραλείφθηκαν` : ""}
 			</p>
 			<Show when={props.campaign.status === "sending" && props.campaign.not_before > Date.now()}>
-				<p class={hintClass}>Συμπληρώθηκε το όριο της υπηρεσίας email. Η αποστολή συνεχίζεται μόνη της.</p>
+				<p class={hintClass}>
+					{props.campaign.pause_reason === "period"
+						? "Συμπληρώθηκε το πακέτο των 30 ημερών του MailerSend."
+						: props.campaign.pause_reason === "daily"
+							? "Συμπληρώθηκε το σημερινό όριο του MailerSend."
+							: "Το MailerSend ζήτησε μια μικρή παύση."}{" "}
+					Η αποστολή συνεχίζεται μόνη της, {waitUntil(props.campaign.not_before)}, χωρίς χρέωση.
+				</p>
 			</Show>
 			<Show when={props.campaign.dry_run}>
 				<p class="font-bold text-danger">Δοκιμαστική εκτέλεση: δεν έφυγε κανένα email.</p>
@@ -112,6 +122,12 @@ export default function EmailsPage() {
 	const [opened, setOpened] = createSignal<Campaign | null>(null);
 	const [optouts, setOptouts] = createSignal<string[]>([]);
 	const [channels, setChannels] = createSignal<ViberChannel[]>([]);
+	const [limits, setLimits] = createSignal<MailLimitsView>();
+	const loadLimits = () =>
+		apiCall("EmailCampaigns.limits").then(
+			(res) => "data" in res && setLimits(res.data),
+			(error) => toast.error(error, { title: "Αποτυχία φόρτωσης των ορίων αποστολής", id: "mail-limits" }),
+		);
 	const loadChannels = () =>
 		apiCall("ViberChannels.list").then(
 			(res) => "data" in res && setChannels(res.data),
@@ -134,6 +150,7 @@ export default function EmailsPage() {
 		void load();
 		void loadOptouts().catch(() => {});
 		void loadChannels();
+		void loadLimits();
 		void apiCall("EmailCampaigns.options").then(
 			(res) => "data" in res && setOptions(res.data),
 			(error) => toast.error(error, { title: "Αποτυχία φόρτωσης των επιλογών" }),
@@ -167,7 +184,10 @@ export default function EmailsPage() {
 				if (id !== "new") setDraft(null);
 				else if (!draft()) setDraft(NEW_DRAFT);
 				if (id && id !== "new") void open(Number(id));
-				if (!id) void load();
+				if (!id) {
+					void load();
+					void loadLimits();
+				}
 			},
 		),
 	);
@@ -235,6 +255,7 @@ export default function EmailsPage() {
 								draft={current}
 								options={options()!}
 								channels={channels()}
+								limits={limits()}
 								onClose={() => setParams({ id: undefined })}
 								onSent={() => setParams({ id: undefined })}
 							/>
@@ -330,6 +351,7 @@ export default function EmailsPage() {
 				</Show>
 
 				<Show when={!params.id}>
+					<MailLimits view={limits()} onChange={() => void loadLimits()} />
 					<Show when={campaigns()} fallback={<p class={hintClass}>Φόρτωση…</p>}>
 						<Show
 							when={campaigns()!.length}

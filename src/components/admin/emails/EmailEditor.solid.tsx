@@ -19,6 +19,7 @@ import EmailBlocks from "./EmailBlocks.solid";
 import EmailPreview from "./EmailPreview.solid";
 import type { ViberChannel } from "./ViberChannels.solid";
 import ViberPost, { type ViberPostRow } from "./ViberPost.solid";
+import { describePlan, sendingPlan, type MailLimitsView } from "@lib/campaigns/limits";
 
 /**
  * One draft of «Μαζικά email»: recipients, text, files, and the email as it will arrive. The text is plain until the
@@ -33,7 +34,14 @@ const SAVE_DELAY_MS = 1200;
 const fileSize = (bytes: number) =>
 	bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toLocaleString("el-GR", { maximumFractionDigits: 1 })} MB`;
 
-export default function EmailEditor(props: { draft: Draft; options: CampaignOptions; channels: ViberChannel[]; onClose: () => void; onSent: () => void }) {
+export default function EmailEditor(props: {
+	draft: Draft;
+	options: CampaignOptions;
+	channels: ViberChannel[];
+	limits?: MailLimitsView;
+	onClose: () => void;
+	onSent: () => void;
+}) {
 	const [draft, setDraft] = createStore<Draft>(structuredClone(unwrap(props.draft)));
 	const [audience, setAudience] = createSignal<APIResponse["EmailCampaigns.audience"] | null>(null);
 	const [state, setState] = createSignal<"saved" | "changed" | "saving" | "error">("saved");
@@ -203,6 +211,13 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 			const res = await apiCall("EmailCampaigns.test", { RequestObject: { id: draft.id! } });
 			if ("message" in res) toast.success(res.message);
 		});
+	/** When the emails will go, with MailerSend's limits. */
+	const plan = createMemo(() => {
+		const total = audience()?.total;
+		const view = props.limits;
+		if (!total || !view?.limits) return null;
+		return describePlan(total, sendingPlan(total, view.limits, view.settings, view.pending));
+	});
 	const send = () =>
 		run("send", "Η αποστολή δεν ξεκίνησε", async () => {
 			await save();
@@ -218,6 +233,7 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 								.join("\n")}`,
 						]
 					: []),
+				...(plan() ? [plan()!] : []),
 				"Όσα email φύγουν δεν παίρνονται πίσω.",
 			];
 			if (!window.confirm(lines.join("\n\n"))) return;
@@ -441,6 +457,7 @@ export default function EmailEditor(props: { draft: Draft; options: CampaignOpti
 							Δοκιμή σε εμένα
 						</button>
 					</div>
+					<Show when={plan()}>{(text) => <p class={hintClass}>{text()}</p>}</Show>
 				</section>
 			</div>
 		</div>

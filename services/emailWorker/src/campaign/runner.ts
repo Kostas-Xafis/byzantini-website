@@ -6,6 +6,7 @@ import { assertPlaceholdersFilled, renderSmsText, resolveSmsFrom, smsService } f
 import type { SmsCategory } from "../sms/bird";
 import { maskPhone } from "../sms/phone";
 import { estimateSegments } from "../sms/segments";
+import { computeLimits, DEFAULT_LIMITS, fetchQuota, fetchSentDays, periodWindow, sentSince } from "../mailLimits";
 import { filterBlacklisted, filterBlacklistedPhones } from "./blacklist";
 import { loadState, recordKey, saveState } from "./state";
 import {
@@ -174,6 +175,27 @@ export async function collectRecipients(
 	return { recipients, skippedNoAddress: noAddress };
 }
 
+/** How many emails MailerSend's limits leave now (the default plan numbers; the panel's own settings are in D1). */
+async function mailerSendRoom(): Promise<number> {
+	const key = process.env.MAILERSEND_API_KEY;
+	if (!key) return Infinity;
+	const now = Date.now();
+	const window = periodWindow(DEFAULT_LIMITS, now);
+	const [quota, days] = await Promise.all([fetchQuota(key), fetchSentDays(key, window.start, now)]);
+	const limits = computeLimits(
+		DEFAULT_LIMITS,
+		{ quota, used: days ? sentSince(days, window.start) : null, days: days ?? [], localToday: 0, localPeriod: 0 },
+		now,
+	);
+	const room = Math.min(limits.daily.room, days ? limits.period.room : Infinity);
+	console.log(
+		`MailerSend: ${limits.daily.remaining} of ${limits.daily.quota} requests left today, ` +
+			(days ? `${limits.period.used} of ${limits.period.allowance} emails used in the last 30 days` : "the 30 days' count unavailable") +
+			` → room for ${room === Infinity ? "any number" : room}`,
+	);
+	return room;
+}
+
 export async function runCampaign(cfg: CampaignConfig, collected: CollectedRecipients, opts: RunOptions): Promise<CampaignSummary> {
 	return opts.channel === "sms" ? runSmsCampaign(cfg, collected, opts) : runEmailCampaign(cfg, collected, opts);
 }
@@ -225,6 +247,8 @@ async function runEmailCampaign(cfg: CampaignConfig, collected: CollectedRecipie
 	let sentToday = state.sent.filter((s) => new Date(s.at).getTime() >= dayStart).length;
 	console.log(`Campaign "${cfg.id}": ${pending.length} to send, ${state.sent.length} already sent, ${sentToday} sent today (cap ${dailyCap}/day)`);
 
+	// What MailerSend still allows, whoever sent the rest (the panel's campaigns, the site): see mailLimits.ts.
+	const room = opts.emailSend ? Infinity : await mailerSendRoom();
 	const attachments = cfg.getAttachments && opts.attachment !== false ? await cfg.getAttachments() : undefined;
 	let sentNow = 0;
 	let failed = 0;
@@ -238,6 +262,11 @@ async function runEmailCampaign(cfg: CampaignConfig, collected: CollectedRecipie
 		if (sentToday >= dailyCap) {
 			pausedAtDailyCap = true;
 			console.log(`Daily cap of ${dailyCap} reached — stopping. Re-run to resume after midnight.`);
+			break;
+		}
+		if (sentNow >= room) {
+			pausedAtDailyCap = true;
+			console.log(`MailerSend's limits reached (the day's requests or the 30 days' emails) — stopping. Re-run later to resume.`);
 			break;
 		}
 		if (!quiet) console.log(`[${i + 1}/${pending.length}] ${r.email}`);

@@ -14,6 +14,8 @@ import {
 	z_Audience,
 	z_Design,
 	z_EmailOptout,
+	z_MailLimitSettings,
+	z_MailLimitsView,
 	z_ViberPost,
 	z_ViberPostRow,
 	z_Id,
@@ -31,7 +33,7 @@ import { postCampaign } from "@lib/viber/post.server";
 import { APIError } from "./APIError";
 import { APIServer, handlerResult, HTTP } from "./APIServer";
 import { callCampaignService } from "./emailService";
-import { authenticateMiddleware, currentSession } from "./middleware/authenticate";
+import { authenticateMiddleware, currentSession, requirePermission } from "./middleware/authenticate";
 
 /**
  * «Μαζικά email» (migrations 0020 and 0021, every admin): write an email, pick who gets it, have it designed, send it.
@@ -43,6 +45,8 @@ import { authenticateMiddleware, currentSession } from "./middleware/authenticat
  * - `send` freezes the email and its recipients in one batch. The emails worker's cron sends them
  *   (services/emailWorker/src/campaignQueue.ts); `action` pauses, resumes, cancels or retries the failed ones.
  * - `viberPost` posts it to the school's Viber channels at once (lib/viber/post.server.ts), a draft or a sent one alike.
+ * - `limits` shows MailerSend's limits (the emails worker asks MailerSend, mailLimits.ts); `saveLimits` sets the plan's
+ *   numbers (owner, sysadmin). The worker's queue never sends past them.
  * - `optouts*`: the addresses that never get a campaign, whatever group they are in.
  */
 
@@ -299,6 +303,41 @@ export const emailCampaignsRoutes = {
 				retry: "Νέα προσπάθεια για όσα απέτυχαν",
 			}[action];
 		}, "Σφάλμα κατά την αλλαγή της αποστολής"),
+	),
+	limits: new APIServer({ method: "GET", path: "/email-campaigns/limits", responseSchema: z_MailLimitsView }, [authenticateMiddleware], ({ env }) =>
+		handlerResult(async () => {
+			const [[settings], [queued], limits] = await Promise.all([
+				executeQuery<z.infer<typeof z_MailLimitSettings>>("SELECT allowance, period_start, reserve, daily_reserve FROM mail_limits WHERE id = 1"),
+				executeQuery<{ n: number }>(
+					"SELECT COUNT(*) AS n FROM email_campaign_recipients r JOIN email_campaigns c ON c.id = r.campaign_id WHERE r.status = 'pending' AND c.status IN ('sending', 'paused')",
+				),
+				callCampaignService(env, "/usage", {})
+					.then((response) => (response.ok ? response.json() : null))
+					.catch((error) => {
+						console.error("[mail-limits]", error);
+						return null;
+					}),
+			]);
+			return {
+				limits: limits ? z_MailLimitsView.shape.limits.parse(limits) : null,
+				settings: settings ?? { allowance: 5000, period_start: "", reserve: 300, daily_reserve: 100 },
+				pending: queued?.n ?? 0,
+			};
+		}, "Σφάλμα κατά την ανάκτηση των ορίων αποστολής"),
+	),
+	saveLimits: new APIServer(
+		{ method: "POST", path: "/email-campaigns/limits", schema: z_MailLimitSettings },
+		[authenticateMiddleware, requirePermission("mailLimits")],
+		({ body, cookies }) =>
+			handlerResult(async () => {
+				const { email } = await currentSession(cookies);
+				// checked_at = 0: the worker reads MailerSend's count again for the new window.
+				await executeQuery(
+					"UPDATE mail_limits SET allowance = ?, period_start = ?, reserve = ?, daily_reserve = ?, checked_at = 0, updated_by = ?, updated_at = ? WHERE id = 1",
+					[body.allowance, body.period_start, body.reserve, body.daily_reserve, email, Date.now()],
+				);
+				return "Τα όρια αποστολής αποθηκεύτηκαν";
+			}, "Σφάλμα κατά την αποθήκευση των ορίων"),
 	),
 	optouts: new APIServer(
 		{ method: "GET", path: "/email-campaigns/optouts", responseSchema: z.array(z.object({ email: z.string() })) },

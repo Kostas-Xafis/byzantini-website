@@ -61,7 +61,11 @@ export async function sendAutomatedEmail(env: Record<string, any> | undefined, p
  * The emails worker's calls for the «Μαζικά email» page: `/review` (proofread a draft) and `/campaign-test` (one copy to
  * its author). On preview the copy is a dry run, like every other email.
  */
-export async function callCampaignService(env: Record<string, any> | undefined, path: "/design" | "/campaign-test", payload: object): Promise<Response> {
+export async function callCampaignService(
+	env: Record<string, any> | undefined,
+	path: "/design" | "/campaign-test" | "/usage",
+	payload: object,
+): Promise<Response> {
 	const service = (env ?? {})["EMAIL_SERVICE"] as Fetcher | undefined;
 	const siteEnv = getEnv();
 	const authToken = siteEnv.AUTOMATED_EMAILS_SERVICE_AUTH_TOKEN;

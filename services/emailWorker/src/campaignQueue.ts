@@ -2,8 +2,9 @@
  * The admin panel's «Μαζικά email»: sends what the site queued in D1 (site migration 0020).
  *
  * The site freezes a campaign (its HTML, its text, one row per recipient) and this worker's cron, every minute, sends the
- * next few pending rows: slowly enough for MailerSend's rate limit and at most DAILY_CAP in 24 hours, so the site's own
- * emails (registrations, invites) always have room.
+ * next few pending rows: slowly enough for MailerSend's rate limit, and never more than MailerSend's limits leave
+ * (`room`, mailLimits.ts: the day's requests and the 30 days' emails, minus what is kept for the site's own emails). A
+ * campaign that has no room waits with the reason in `pause_reason` ('daily' | 'period') and goes on by itself.
  *
  * Never twice: a row is claimed ('sending') before MailerSend is called and goes back to 'pending' only when MailerSend
  * certainly refused it (rate limit, account). Anything unclear is 'failed', and only an admin retries it.
@@ -40,6 +41,8 @@ export interface QueueOptions {
 	loadFile: (key: string) => Promise<ArrayBuffer | null>;
 	/** Nothing really leaves (no send switch): recorded on the campaign, so the panel says so. */
 	dryRun: boolean;
+	/** How many may go now, else when to try again (mailLimits.ts). Without it: DAILY_CAP a UTC day, our own count. */
+	room?: () => Promise<{ room: number; at: number; reason: "daily" | "period" }>;
 	now?: () => number;
 	sleep?: (ms: number) => Promise<void>;
 }
@@ -47,7 +50,7 @@ export interface QueueOptions {
 /** With the pace, half a minute per run. */
 export const BATCH = 35;
 export const PACE_MS = 800;
-/** MailerSend allows 1,000 API calls a day. */
+/** Only when MailerSend cannot be asked: its 1,000 requests a day, less the site's own emails. */
 export const DAILY_CAP = 900;
 /** So many failures in a row are not about the recipients: stop and tell the secretariat. */
 export const MAX_FAILURES_IN_A_ROW = 5;
@@ -110,8 +113,18 @@ export interface QueueRun {
 export async function runCampaignQueue(db: QueueDb, options: QueueOptions): Promise<QueueRun> {
 	const now = options.now ?? Date.now;
 	const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-	const all = async <T>(sql: string, ...args: unknown[]) => (await db.prepare(sql).bind(...args).all<T>()).results;
-	const run = (sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args).run();
+	const all = async <T>(sql: string, ...args: unknown[]) =>
+		(
+			await db
+				.prepare(sql)
+				.bind(...args)
+				.all<T>()
+		).results;
+	const run = (sql: string, ...args: unknown[]) =>
+		db
+			.prepare(sql)
+			.bind(...args)
+			.run();
 
 	// One campaign at a time, one run at a time: the lease of a run that died ends by itself.
 	const [campaign] = await all<Campaign>(
@@ -136,15 +149,22 @@ export async function runCampaignQueue(db: QueueDb, options: QueueOptions): Prom
 			campaign.id,
 			now() - STUCK_MS,
 		);
-		const [{ sent: today }] = (await all<{ sent: number }>(
-			"SELECT COUNT(*) AS sent FROM email_campaign_recipients WHERE status = 'sent' AND updated_at > ?",
-			now() - DAY_MS,
-		)) as [{ sent: number }];
-		const room = Math.min(BATCH, DAILY_CAP - today);
+		const allowed = options.room
+			? await options.room()
+			: await (async () => {
+					const dayStart = now() - (now() % DAY_MS);
+					const [{ sent: today }] = (await all<{ sent: number }>(
+						"SELECT COUNT(*) AS sent FROM email_campaign_recipients WHERE status = 'sent' AND updated_at >= ?",
+						dayStart,
+					)) as [{ sent: number }];
+					return { room: DAILY_CAP - today, at: dayStart + DAY_MS + 2 * 60 * 1000, reason: "daily" as const };
+				})();
+		const room = Math.min(BATCH, allowed.room);
 		if (room <= 0) {
-			await run("UPDATE email_campaigns SET not_before = ? WHERE id = ?", now() + 15 * 60 * 1000, campaign.id);
+			await run("UPDATE email_campaigns SET not_before = ?, pause_reason = ? WHERE id = ?", allowed.at, allowed.reason, campaign.id);
 			return result;
 		}
+		await run("UPDATE email_campaigns SET pause_reason = '' WHERE id = ? AND status = 'sending' AND pause_reason <> ''", campaign.id);
 		// The unsubscribe link is read now, not when the campaign was queued: whoever left meanwhile gets nothing.
 		const rows = await all<{ email: string; kind: string; token: string | null; blocked: number }>(
 			`SELECT r.email, r.kind, es.unsubscribe_token AS token, EXISTS (SELECT 1 FROM email_optouts o WHERE o.email = r.email) AS blocked

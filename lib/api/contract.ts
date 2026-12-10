@@ -115,6 +115,8 @@ export const APIEndpoints = {
 	"EmailCampaigns.send": { method: "POST", path: "/email-campaigns/send", multipart: false, rawBlob: false },
 	"EmailCampaigns.viberPost": { method: "POST", path: "/email-campaigns/viber", multipart: false, rawBlob: false },
 	"EmailCampaigns.action": { method: "POST", path: "/email-campaigns/action", multipart: false, rawBlob: false },
+	"EmailCampaigns.limits": { method: "GET", path: "/email-campaigns/limits", multipart: false, rawBlob: false },
+	"EmailCampaigns.saveLimits": { method: "POST", path: "/email-campaigns/limits", multipart: false, rawBlob: false },
 	"EmailCampaigns.optouts": { method: "GET", path: "/email-campaigns/optouts", multipart: false, rawBlob: false },
 	"EmailCampaigns.optoutAdd": { method: "POST", path: "/email-campaigns/optouts", multipart: false, rawBlob: false },
 	"EmailCampaigns.optoutDelete": { method: "DELETE", path: "/email-campaigns/optouts", multipart: false, rawBlob: false },

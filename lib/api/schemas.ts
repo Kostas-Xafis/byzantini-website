@@ -1009,6 +1009,34 @@ export const z_ViberPost = z.object({
 	id: z.number().int().positive(),
 	channel_ids: z.array(z.number().int().positive()).min(1, "Διαλέξτε τουλάχιστον ένα κανάλι").max(20),
 });
+/** MailerSend's plan as the school has it (migration 0026, services/emailWorker/src/mailLimits.ts). */
+export const z_MailLimitSettings = z.object({
+	allowance: z.number().int().min(100, "Τουλάχιστον 100 email").max(1_000_000),
+	period_start: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Μη έγκυρη ημερομηνία")]),
+	reserve: z.number().int().min(0).max(100_000),
+	daily_reserve: z.number().int().min(0).max(1000),
+});
+export const z_MailLimitsView = z.object({
+	/** MailerSend's numbers now; null when the emails worker did not answer. */
+	limits: z
+		.object({
+			daily: z.object({ quota: z.number(), remaining: z.number(), reset: z.string(), room: z.number(), exact: z.boolean() }),
+			period: z.object({
+				allowance: z.number(),
+				reserve: z.number(),
+				used: z.number(),
+				room: z.number(),
+				start: z.number(),
+				end: z.number().nullable(),
+				exact: z.boolean(),
+			}),
+			days: z.array(z.object({ date: z.string(), sent: z.number() })),
+		})
+		.nullable(),
+	settings: z_MailLimitSettings,
+	/** Campaign emails waiting in the queue. */
+	pending: z.number().int(),
+});
 export const z_EmailOptout = z.object({ email: z.string().trim().pipe(z.email("Μη έγκυρο email").max(254)) });
 
 /*

@@ -91,6 +91,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	"EmailCampaigns.optoutAdd": "Προσθήκη στη λίστα «δεν λαμβάνουν email»",
 	"EmailCampaigns.optoutDelete": "Αφαίρεση από τη λίστα «δεν λαμβάνουν email»",
 	"EmailCampaigns.viberPost": "Δημοσίευση στο Viber",
+	"EmailCampaigns.saveLimits": "Αλλαγή ορίων αποστολής email",
 	"ViberChannels.connect": "Σύνδεση καναλιού Viber",
 	"ViberChannels.disconnect": "Αποσύνδεση καναλιού Viber",
 

@@ -29,6 +29,8 @@ export const PERMISSIONS = {
 	 * and every stored file, private ones too (signatures, contacts backups).
 	 */
 	backup: ["sysadmin", "owner"],
+	/** MailerSend's plan numbers in «Μαζικά email» (EmailCampaigns.saveLimits): what campaigns may use. */
+	mailLimits: ["sysadmin", "owner"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Permission = keyof typeof PERMISSIONS;
 

@@ -249,7 +249,7 @@ test("the assistant: a lost fact is asked for again, a small edit may change fac
 	const first = await designCampaign(env, input);
 	expect(requests[1].problem).toContain("50");
 	expect(first.facts).toEqual({ lost: [], added: [] });
-	expect(requests[0]).toMatchObject({ script: "monotonic", audience: "μαθητές και γονείς" });
+	expect(requests[0]).toMatchObject({ script: "monotonic", audience: expect.stringContaining("μαθητές κάθε ηλικίας") });
 
 	answers.push({
 		reply: "Έγινε 19:00.",

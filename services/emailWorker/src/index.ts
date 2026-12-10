@@ -4,6 +4,7 @@ import { designEmail, type DesignAi } from "./design";
 import type { DesignRequest } from "./designPrompt";
 import { decideDryRun, type DryRunDecision } from "./dryRun";
 import { runErrorDigest } from "./errorDigest";
+import { nextTry, readLimits } from "./mailLimits";
 import { logRequest, toErrorMessage, NONE, type RequestOutcome } from "./observability";
 
 export interface Env {
@@ -51,10 +52,11 @@ interface MailRequest {
 	dryRun?: boolean;
 }
 
-/** `POST /design`: lay a draft out as a designed email. */
+/** `POST /design`: lay a draft out as a designed email. `POST /usage` (`fresh`): MailerSend's limits now (mailLimits.ts). */
 interface DesignBody {
 	authToken?: string;
 	request?: DesignRequest;
+	fresh?: boolean;
 }
 
 /** `POST /campaign-test`: one copy of a campaign, as it would leave, to the admin who wrote it. */
@@ -149,6 +151,13 @@ export default {
 				dryRun: queueDryRun.on,
 				send: (email) => sendCampaignEmail(env, email, queueDryRun),
 				loadFile: (key) => campaignFile(env, key),
+				// A dry run sends nothing, so MailerSend's limits do not apply (and a local run has no key).
+				room: queueDryRun.on
+					? undefined
+					: async () => {
+							const limits = await readLimits(env.DB!, env.MAILERSEND_API_KEY);
+							return { room: Math.min(limits.daily.room, limits.period.room), ...nextTry(limits, Date.now()) };
+						},
 			}).catch((error) => console.error("[campaign] queue failed", error));
 			return;
 		}
@@ -174,10 +183,10 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 			error: "auth_token_not_configured",
 		};
 
-	// Only the site's EMAIL_SERVICE binding calls: `/` sends a template, the other two serve the «Μαζικά email» page.
+	// Only the site's EMAIL_SERVICE binding calls: `/` sends a template, the others serve the «Μαζικά email» page.
 	// (`POST /html-templates` is gone: the templates are published with `wrangler r2 object put`, scripts/buildTemplates.ts.)
 	const { pathname } = new URL(request.url);
-	if (pathname === "/design" || pathname === "/campaign-test") {
+	if (pathname === "/design" || pathname === "/campaign-test" || pathname === "/usage") {
 		meta.endpoint = pathname.slice(1);
 		return handleCampaignRequest(request, env, meta);
 	}
@@ -232,6 +241,15 @@ async function handleCampaignRequest(request: Request, env: Env, meta: RequestMe
 		return { response: new Response("Failed request", { status: 502 }), outcome: "error", error: toErrorMessage(error) };
 	};
 
+	if (meta.endpoint === "usage") {
+		if (!env.DB) return failed(new Error("no DB binding"));
+		try {
+			return { response: Response.json(await readLimits(env.DB, env.MAILERSEND_API_KEY, Date.now(), fetch, body?.fresh === true)), outcome: "ok" };
+		} catch (error) {
+			return failed(error);
+		}
+	}
+
 	if (meta.endpoint === "design") {
 		if (!body?.request?.draft && !body?.request?.current)
 			return { response: new Response("Malformed request", { status: 400 }), outcome: "bad_request", error: "malformed_body" };
@@ -252,7 +270,13 @@ async function handleCampaignRequest(request: Request, env: Env, meta: RequestMe
 		const result = await sendCampaignEmail(
 			env,
 			// The admin's copy: the footer shows, its link leads nowhere.
-			{ to, subject, html: personalise(html, "test"), text: personalise(text, "test"), attachments: await attachmentsJson(files, (key) => campaignFile(env, key)) },
+			{
+				to,
+				subject,
+				html: personalise(html, "test"),
+				text: personalise(text, "test"),
+				attachments: await attachmentsJson(files, (key) => campaignFile(env, key)),
+			},
 			decision,
 		);
 		if (!result.ok) return failed(new Error(`MailerSend responded ${result.status}: ${result.detail}`));
@@ -270,7 +294,9 @@ const campaignFile = async (env: Env, key: string): Promise<ArrayBuffer | null> 
 /** One email of a campaign. Never throws on MailerSend's answer: the queue decides by its status. */
 async function sendCampaignEmail(env: Env, email: CampaignEmail, dryRun: DryRunDecision): Promise<SendResult> {
 	if (dryRun.on) {
-		console.log(`[dry-run:${dryRun.reason}] would send to=${maskEmail(email.to)} campaign html=${email.html.length}b attachments=${email.attachments.length}b`);
+		console.log(
+			`[dry-run:${dryRun.reason}] would send to=${maskEmail(email.to)} campaign html=${email.html.length}b attachments=${email.attachments.length}b`,
+		);
 		return { ok: true };
 	}
 	const sender = { email: SENDER_EMAIL, name: SENDER_NAME };
@@ -284,7 +310,12 @@ async function sendCampaignEmail(env: Env, email: CampaignEmail, dryRun: DryRunD
 		await res.body?.cancel();
 		return { ok: true };
 	}
-	return { ok: false, status: res.status, detail: maskAddresses(await res.text().catch(() => "")).slice(0, 180), retryAfterMs: Number(res.headers.get("retry-after")) * 1000 || undefined };
+	return {
+		ok: false,
+		status: res.status,
+		detail: maskAddresses(await res.text().catch(() => "")).slice(0, 180),
+		retryAfterMs: Number(res.headers.get("retry-after")) * 1000 || undefined,
+	};
 }
 
 /** Renders the template and sends the email (mirrors email/src/mailserend.ts mailService). */
