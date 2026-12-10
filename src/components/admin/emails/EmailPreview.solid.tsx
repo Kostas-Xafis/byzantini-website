@@ -2,9 +2,9 @@ import { createEffect, createSignal, on } from "solid-js";
 
 /**
  * The email as it will arrive, in a frame without scripts. The frame is same-origin so that the page can redraw it in place
- * (it stays scrolled where it was) and open the part that is clicked.
+ * (it stays scrolled where it was) and open the part that is clicked. Without `onSelect` (a sent email) it only shows it.
  */
-export default function EmailPreview(props: { html: string; selected: number | null; onSelect: (block: number | null) => void }) {
+export default function EmailPreview(props: { html: string; selected?: number | null; onSelect?: (block: number | null) => void }) {
 	let frame!: HTMLIFrameElement;
 	const [loaded, setLoaded] = createSignal<Document>();
 
@@ -33,7 +33,7 @@ export default function EmailPreview(props: { html: string; selected: number | n
 				doc.addEventListener("click", (e) => {
 					e.preventDefault();
 					const part = (e.target as Element).closest<HTMLElement>("[data-block]");
-					if (part) props.onSelect(Number(part.dataset.block));
+					if (part) props.onSelect?.(Number(part.dataset.block));
 				});
 				setLoaded(doc);
 			}}

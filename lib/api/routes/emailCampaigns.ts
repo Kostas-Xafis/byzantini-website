@@ -54,7 +54,7 @@ const FROM = "FROM email_campaigns c LEFT JOIN email_campaign_recipients r ON r.
 
 async function campaignOr404(id: number) {
 	const [row] = await executeQuery<Row>(
-		`SELECT ${SUMMARY}, c.body, c.button_label, c.button_url, c.audience, c.files, c.design ${FROM} WHERE c.id = ? GROUP BY c.id`,
+		`SELECT ${SUMMARY}, c.body, c.button_label, c.button_url, c.audience, c.files, c.design, c.html ${FROM} WHERE c.id = ? GROUP BY c.id`,
 		[id],
 	);
 	if (!row) throw APIError.notFound("Το email δεν βρέθηκε");

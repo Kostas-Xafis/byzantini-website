@@ -938,6 +938,8 @@ export const z_Campaign = z_CampaignSummary.extend({
 	audience: z_Audience,
 	files: z.array(z_CampaignFile),
 	design: z_Design.nullable(),
+	/** The email as it was sent, frozen by `send` ('' for a draft): the sent email's preview shows it. */
+	html: z.string(),
 	/** Every post of it to a Viber channel, newest first. */
 	viber: z.array(z_ViberPostRow),
 	/** The addresses that did not get it, with the reason. */

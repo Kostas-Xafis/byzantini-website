@@ -1,7 +1,8 @@
 import Icon from "@components/other/Icon.solid";
 import { apiCall } from "@hooks/apiCall";
-import { describeGroup } from "@lib/campaigns/audience";
-import { designText } from "@lib/campaigns/design";
+import { groupDetails, type AudienceGroup, type AudienceNames } from "@lib/campaigns/audience";
+import { SITE_URL, renderCampaignHtml } from "@lib/campaigns/render";
+import type { IconName } from "@lib/icons";
 import type { APIResponse } from "@routes/index.client";
 import { useSearchParams } from "@solidjs/router";
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
@@ -9,6 +10,7 @@ import { Badge, PanelCollapsible, cardClass, hintClass, inputClass, primaryButto
 import { toast } from "../toast";
 import type { CampaignOptions } from "./AudienceEditor.solid";
 import EmailEditor, { type Draft } from "./EmailEditor.solid";
+import EmailPreview from "./EmailPreview.solid";
 import ViberChannels, { type ViberChannel } from "./ViberChannels.solid";
 import ViberPost from "./ViberPost.solid";
 
@@ -32,7 +34,45 @@ const PAUSE_REASONS: Record<string, string> = {
 const PROBLEMS: Record<string, string> = { optout: "δεν λαμβάνει ποτέ μαζικά email", unsubscribed: "απεγγράφηκε στο μεταξύ", interrupted: "άγνωστο αν έφυγε" };
 const REFRESH_MS = 10_000;
 
+/**
+ * The sent email exactly as it was frozen. Its pictures point at the site's address: they load from this one, so the
+ * preview site and local dev show their own files (the same address in production).
+ */
+const sentHtml = (campaign: Campaign) =>
+	campaign.html
+		? campaign.html.replaceAll(`"${SITE_URL}/emails/files/`, `"${window.location.origin}/emails/files/`)
+		: renderCampaignHtml(campaign, window.location.origin);
+
 const dateTime = (ms: number) => new Date(ms).toLocaleString("el-GR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+const GROUP_ICONS: Record<AudienceGroup["type"], IconName> = { students: "student", teachers: "teacher", newsletter: "mail-open" };
+
+/** One group of recipients, each of its choices under its own label. */
+function GroupCard(props: { group: AudienceGroup; names: AudienceNames }) {
+	const details = () => groupDetails(props.group, props.names);
+	return (
+		<li class="grid content-start gap-2 rounded-lg border border-line bg-surface-muted p-3">
+			<p class="flex items-center gap-2 font-bold">
+				<Icon name={GROUP_ICONS[props.group.type]} class="text-accent-ink" />
+				{details().title}
+			</p>
+			<Show when={details().rows.length} fallback={<p class="text-sm">{details().summary}</p>}>
+				<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+					<For each={details().rows}>
+						{(row) => (
+							<>
+								<dt class="text-ink-muted">{row.label}</dt>
+								<dd class="min-w-0 wrap-anywhere">
+									<For each={row.value}>{(line) => <span class="block">{line}</span>}</For>
+								</dd>
+							</>
+						)}
+					</For>
+				</dl>
+			</Show>
+		</li>
+	);
+}
 
 function Progress(props: { campaign: Summary }) {
 	const done = () => props.campaign.sent + props.campaign.failed + props.campaign.skipped;
@@ -217,9 +257,20 @@ export default function EmailsPage() {
 								<p class={hintClass}>
 									{dateTime(campaign().started_at ?? campaign().updated_at)}, από {campaign().sent_by}
 								</p>
-								<ul class="list-disc pl-5">
-									<For each={campaign().audience}>{(group) => <li>{describeGroup(group, names())}</li>}</For>
-								</ul>
+								<div class="grid gap-2">
+									<h3 class="font-bold">
+										Παραλήπτες{" "}
+										<span class="font-normal text-ink-muted">
+											({campaign().total} {campaign().total === 1 ? "διεύθυνση" : "διευθύνσεις"})
+										</span>
+									</h3>
+									<Show when={campaign().audience.length > 1}>
+										<p class={hintClass}>Όποιος ανήκει σε περισσότερες ομάδες το λαμβάνει μία φορά.</p>
+									</Show>
+									<ul class="grid gap-2 sm:grid-cols-2">
+										<For each={campaign().audience}>{(group) => <GroupCard group={group} names={names()} />}</For>
+									</ul>
+								</div>
 								<Progress campaign={campaign()} />
 								<div class="flex flex-wrap gap-3">
 									<Show when={campaign().status === "sending"}>
@@ -248,9 +299,6 @@ export default function EmailsPage() {
 										Αντίγραφο
 									</button>
 								</div>
-								<p class="rounded-lg bg-surface-muted px-3 py-2 whitespace-pre-wrap wrap-anywhere">
-									{campaign().design ? designText(campaign().design!) : campaign().body}
-								</p>
 								<Show when={campaign().problems.length}>
 									<details>
 										<summary class="cursor-pointer font-bold">Δεν το έλαβαν ({campaign().problems.length})</summary>
@@ -265,6 +313,10 @@ export default function EmailsPage() {
 										</ul>
 									</details>
 								</Show>
+								<div class="grid gap-2">
+									<h3 class="font-bold">Το email όπως στάλθηκε</h3>
+									<EmailPreview html={sentHtml(campaign())} />
+								</div>
 							</section>
 							<ViberPost
 								content={campaign()}

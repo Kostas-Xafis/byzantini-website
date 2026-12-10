@@ -54,23 +54,39 @@ export type AudienceNames = { teachers: Map<number, string>; instruments: Map<nu
 
 const named = (ids: number[], names: Map<number, string>) => ids.map((id) => names.get(id) ?? `#${id}`).join(", ");
 
-/** One group in words, as the list and the confirmation show it. */
-export function describeGroup(group: AudienceGroup, names: AudienceNames): string {
+/** One group, labelled: what it is, and each choice that narrows it down (a value is one or more lines). */
+export type GroupDetails = { title: string; rows: { label: string; value: string[] }[]; summary: string };
+
+export function groupDetails(group: AudienceGroup, names: AudienceNames): GroupDetails {
 	if (group.type === "teachers") {
-		const parts = ["Καθηγητές"];
-		if (group.class_ids.length) parts.push(group.class_ids.map((id) => DEPARTMENT_LABELS[id]).join(", "));
-		if (group.teacher_ids.length) parts.push(named(group.teacher_ids, names.teachers));
-		return parts.length === 1 ? "Όλοι οι καθηγητές" : parts.join(" · ");
+		const rows: GroupDetails["rows"] = [];
+		if (group.class_ids.length) rows.push({ label: "Διδάσκουν", value: [group.class_ids.map((id) => DEPARTMENT_LABELS[id]).join(", ")] });
+		if (group.teacher_ids.length) rows.push({ label: "Μόνο οι", value: [named(group.teacher_ids, names.teachers)] });
+		return { title: "Καθηγητές", rows, summary: "Όλοι οι καθηγητές" };
 	}
-	if (group.type === "newsletter")
-		return group.not_enrolled_since ? `Λίστα ενημερώσεων, χωρίς εγγραφή από το ${group.not_enrolled_since} και μετά` : "Όλη η λίστα ενημερώσεων";
-	const parts = [group.years.length ? `Μαθητές ${[...group.years].sort().join(", ")}` : "Μαθητές όλων των ετών"];
+	if (group.type === "newsletter") {
+		const rows = group.not_enrolled_since
+			? [{ label: "Χωρίς", value: [`όσους έχουν εγγραφεί στη Σχολή από το ${group.not_enrolled_since} και μετά`] }]
+			: [];
+		return { title: "Λίστα ενημερώσεων", rows, summary: "Όλη η λίστα ενημερώσεων" };
+	}
+	const rows: GroupDetails["rows"] = [{ label: "Σχολικά έτη", value: [group.years.length ? [...group.years].sort().join(", ") : "όλα τα έτη"] }];
 	if (group.departments.length)
-		parts.push(group.departments.map((d) => DEPARTMENT_LABELS[d.class_id] + (d.class_years.length ? ` (${d.class_years.join(", ")})` : "")).join(", "));
-	if (group.instrument_ids.length) parts.push(named(group.instrument_ids, names.instruments));
-	if (group.teacher_ids.length) parts.push(`του/της ${named(group.teacher_ids, names.teachers)}`);
-	if (group.not_enrolled_in) parts.push(`χωρίς εγγραφή στο ${group.not_enrolled_in}`);
-	return parts.join(" · ");
+		rows.push({
+			label: "Είδος μουσικής",
+			value: group.departments.map((d) => DEPARTMENT_LABELS[d.class_id] + (d.class_years.length ? `: ${d.class_years.join(", ")}` : ", όλες οι τάξεις")),
+		});
+	if (group.instrument_ids.length) rows.push({ label: "Όργανο ή μάθημα", value: [named(group.instrument_ids, names.instruments)] });
+	if (group.teacher_ids.length) rows.push({ label: "Καθηγητές", value: [named(group.teacher_ids, names.teachers)] });
+	if (group.not_enrolled_in) rows.push({ label: "Χωρίς", value: [`όσους έχουν ήδη εγγραφεί στο ${group.not_enrolled_in}`] });
+	return { title: "Μαθητές", rows, summary: "Όλοι οι μαθητές" };
+}
+
+/** One group in words, for the send confirmation: its title, then one line per choice. */
+export function describeGroup(group: AudienceGroup, names: AudienceNames): string {
+	const { title, rows, summary } = groupDetails(group, names);
+	if (!rows.length) return summary;
+	return [title, ...rows.map((row) => `   ${row.label}: ${row.value.join("; ")}`)].join("\n");
 }
 
 export { EVALUATION_LABEL };

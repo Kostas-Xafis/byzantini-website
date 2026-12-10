@@ -7,7 +7,7 @@ import { getRoute, type APIEndpointNames } from "@lib/api/routes";
 import { APIServer } from "@lib/api/routes/APIServer";
 import { ServerCookies } from "@lib/api/routes/cookies";
 import * as sessions from "@lib/auth/sessions";
-import { emptyGroup, type AudienceGroup, type StudentsGroup } from "@lib/campaigns/audience";
+import { describeGroup, emptyGroup, groupDetails, type AudienceGroup, type StudentsGroup } from "@lib/campaigns/audience";
 import { resolveAudience } from "@lib/campaigns/audience.server";
 import { changedFacts, checkCampaign, wrongWeekdays } from "@lib/campaigns/checks";
 import { designText, eventDate, isPolytonic, plainDesign, readDesign, wordChanges } from "@lib/campaigns/design";
@@ -122,6 +122,34 @@ test("teachers: the current ones, by department; the newsletter without the rece
 	pupil("old@example.com", [{ year: "2019-2020" }]);
 	pupil("now@example.com", [{ year: "2026-2027" }]);
 	expect(await reached({ type: "newsletter", not_enrolled_since: "2024-2025" })).toEqual(["old@example.com"]);
+});
+
+test("each group's choices under their own label, the same in the send confirmation", () => {
+	const names = { teachers: new Map([[3, "Παπαδόπουλος Γιώργος"]]), instruments: new Map([[7, "Λαούτο"]]) };
+	const students: AudienceGroup = {
+		...emptyGroup.students("2026-2027"),
+		departments: [
+			{ class_id: 0, class_years: ["Α' Έτος", "Β' Έτος"] },
+			{ class_id: 1, class_years: [] },
+		],
+		teacher_ids: [3],
+		instrument_ids: [7],
+		not_enrolled_in: "2027-2028",
+	};
+	expect(groupDetails(students, names)).toEqual({
+		title: "Μαθητές",
+		summary: "Όλοι οι μαθητές",
+		rows: [
+			{ label: "Σχολικά έτη", value: ["2026-2027"] },
+			{ label: "Είδος μουσικής", value: ["Βυζαντινή Μουσική: Α' Έτος, Β' Έτος", "Παραδοσιακή Μουσική, όλες οι τάξεις"] },
+			{ label: "Όργανο ή μάθημα", value: ["Λαούτο"] },
+			{ label: "Καθηγητές", value: ["Παπαδόπουλος Γιώργος"] },
+			{ label: "Χωρίς", value: ["όσους έχουν ήδη εγγραφεί στο 2027-2028"] },
+		],
+	});
+	expect(describeGroup(emptyGroup.teachers(), names)).toBe("Όλοι οι καθηγητές");
+	expect(describeGroup(emptyGroup.newsletter(), names)).toBe("Όλη η λίστα ενημερώσεων");
+	expect(describeGroup({ ...emptyGroup.teachers(), class_ids: [0] }, names)).toBe("Καθηγητές\n   Διδάσκουν: Βυζαντινή Μουσική");
 });
 
 test("weekdays that do not match their date", () => {
