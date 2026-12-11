@@ -547,6 +547,10 @@ The person data that used to live on `registrations` is split into two tables
     (`exam_sheet_settings` key `placement_date:<school year>`, also set next to the year's decision in «Υπογραφές και
     αποφάσεις»: `ExamSheets.decisions` / `saveDecisions` rows carry `exam_date`, a row without it keeps the stored day); the decision comes from `decision:<year>` and can be
     changed for one print. The father's name in the genitive by `fatherGenitive` (best effort, editable).
+  - **Genitives are learned in every document** (principal's answer, 2026-12): «τοῦ Ἰωάννου», «Παναγιώτου», «Ζαχαρίου»,
+    «Ἀνδρέου», «Σωκράτους»; everyday names and surnames keep the ending without ς («Παντελῆ», «Σωτήρη», «Ἠλία»,
+    «Ὑπαλληλίδη»). One helper, `fatherGenitive` (`GENITIVE_EXCEPTIONS` in `certificates.ts`); the titles' `maleGenitive`
+    is it on a polytonic name.
 - **«Πρακτικό απολυτηρίων εξετάσεων»** (tab `praktiko-apolytirion`; migration 0018 `exam_minutes`; routes
   `ExamMinutes.*`; logic in `lib/documents/minutes.ts`, fixed text in `minutesText.ts`, monotonic, copied from the
   principal's files): one Πρακτικό per exam day and department (Βυζαντινή or one traditional instrument). A
@@ -625,16 +629,22 @@ The person data that used to live on `registrations` is split into two tables
   year, gender, subject grades and the special teacher; the register gives the narrative (enrolled / placed with that
   year's `decision:` / transferred; the school's old name before 2022-2023). `buildDegree` recomputes it on every list;
   the title's own edits are `degrees.overrides` (only what differs), so a later change in the δελτίο or the πρακτικό
-  reaches every untouched field. «Επαναφορά» keeps the number and the birth place.
+  reaches every untouched field. «Επαναφορά» keeps the number and the birth place. Βυζαντινή's «Πρακτικό» and
+  «Θεωρητικό» (`parts`) default to the Πρακτικό's ΒΑΘΜΟΣ and are edited one by one (they may differ, principal's
+  answer): `overrides.parts` holds `null` for a part as computed (`diffDegree` / `mergeDegree`).
 - **Birth place** is not in the register: typed on the title (accusative, «Ἀμαρούσιον Ἀττικῆς»), always stored, and a
   pupil's other titles take it as their default. **«Ἀρ. τίτλου»** is one running number across all titles (`degrees.number`,
   unique): `Degrees.number` numbers the ticked titles in list order from a start (default: one above the highest; the
-  first time the secretariat types the next number of its book), 409 when a number belongs to a title not chosen.
+  first time the secretariat types the next number of its book), 409 when a number belongs to a title not chosen. The
+  list order (principal's answer): Βυζαντινή first, then the instruments (by name), then the singing; a department's
+  Πρακτικά by exam day and hour (`sortDegreeMinutes`); the route re-sorts the titles it gets by it (`degreeOrder`).
 - Printing: `/admin/voithimata/ptyxia?year=&keys=` (`DegreePaper`: the titles' own letterhead, Βυζαντινή brown,
   Παραδοσιακή red, GFS Neohellenic from Google Fonts, the uncial «Anna Byzant»), options in the tab and the address:
-  `letterhead=0` (pre-printed paper), `frame=1` (a plain double frame), `signatures=1` (scanned signatures and stamp;
-  by default signed and stamped by hand, as the titles are). «Word» builds one .docx of the ticked titles in the
-  browser (`degreeWord.ts`, the `docx` package, loaded on demand; fonts named, not embedded).
+  `letterhead=0` (pre-printed paper), `frame=0` (no double frame), `signatures=1` (scanned signatures and stamp;
+  by default signed and stamped by hand, as the titles are). Letterhead and frame are on by default: the school prints
+  everything on blank paper (one paper for Βυζαντινή, another for Παραδοσιακή; principal's answer). «Word» builds one
+  .docx of the ticked titles in the browser (`degreeWord.ts`, the `docx` package, loaded on demand; fonts named, not
+  embedded; the frame as a Word page border).
 - «Βεβαίωση πτυχίου» (`?tab=ptyxiou&year=&title=<key>`, under «Βεβαιώσεις»): from the merged title and its Πρακτικό
   (`buildDegreeCertificate`), edited and printed like the other certificates (nothing stored; `kind: "degree"` in
   `certificatePrint.ts`).

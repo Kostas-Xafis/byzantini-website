@@ -31,7 +31,7 @@ import {
 	TITLE_WORD,
 	TITLE_WORD_TEXT,
 } from "./degreesText";
-import { capitals, committeeName, toMonotonic, type CommitteeMember, type Representative } from "./minutes";
+import { capitals, committeeName, instrumentOfDepartment, isSinging, toMonotonic, type CommitteeMember, type Representative } from "./minutes";
 
 /**
  * «Πτυχία και Διπλώματα»: the titles the school grants after the June exams, and the «Βεβαίωση πτυχίου» the
@@ -84,7 +84,12 @@ export type Degree = {
 	members: CommitteeSigner[];
 };
 
-export type DegreeOverrides = Partial<Degree>;
+/**
+ * A title's edits: the fields that differ from the computed title. The parts of a Βυζαντινή exam («Πρακτικό» /
+ * «Θεωρητικό») are edited one by one: `null` = that part as computed (it follows the Πρακτικό's ΒΑΘΜΟΣ), so the two
+ * can take different grades and a part nobody touched still follows a later grade.
+ */
+export type DegreeOverrides = Omit<Partial<Degree>, "parts"> & { parts?: (DegreeGrade | null)[] };
 
 /** What a title takes from its «Πρακτικό απολυτηρίων». */
 export type DegreeMinutes = { decision: string; exam_date: string; committee: CommitteeMember[]; representative: Representative };
@@ -149,20 +154,12 @@ export function degreeTitle(kind: ExamKind, classId: number, instrumentId: numbe
 	return title.length > TITLE_ONE_LINE ? `${TITLE_WORD[kind]}\n${subject}` : title;
 }
 
-/** Genitives the titles write in the old form, unlike the certificates' rule («τοῦ Ἰωάννου», as on the principal's titles). */
-const GENITIVE_EXCEPTIONS: Record<string, string> = { ιωαννης: "Ἰωάννου" };
-
 /**
- * A man's name in the genitive, polytonic («Νικολάου», «Παντελῆ», «Ἰωάννου»). The δελτίο keeps names in polytonic, so
- * the name goes back to monotonic first (the certificates' rule reads monotonic accents).
+ * A man's name in the genitive, polytonic («Νικολάου», «Παντελῆ», «Ἰωάννου»): the certificates' learned genitive
+ * (`fatherGenitive`). The δελτίο keeps names in polytonic, so the name goes back to monotonic first (the rule reads
+ * monotonic accents).
  */
-export function maleGenitive(name: string): string {
-	return name
-		.trim()
-		.split(/(\s+)/)
-		.map((word) => (word.trim() ? (GENITIVE_EXCEPTIONS[plain(word)] ?? fatherGenitive(toMonotonic(word))) : word))
-		.join("");
-}
+export const maleGenitive = (name: string): string => fatherGenitive(toMonotonic(name));
 
 /** A female name's word in the genitive: the given name takes «-ς» (Ἀγγελικῆς, Μαρίας), the surname stays (Δοκιμαλῆ). */
 function femaleGenitive(word: string, given: boolean): string {
@@ -378,15 +375,27 @@ export function buildDegree(input: DegreeInput): { degree: Degree; warnings: str
 }
 
 /** The title as printed: the computed one with the secretariat's edits on top. */
-export const mergeDegree = (defaults: Degree, overrides: DegreeOverrides | null | undefined): Degree => withEdits(defaults, overrides);
+export function mergeDegree(defaults: Degree, overrides: DegreeOverrides | null | undefined): Degree {
+	const { parts, ...rest } = overrides ?? {};
+	const merged = withEdits(defaults, rest);
+	if (!parts) return merged;
+	const length = Math.max(parts.length, defaults.parts.length);
+	merged.parts = Array.from({ length }, (_, i) => parts[i] ?? defaults.parts[i]).filter((p): p is DegreeGrade => !!p);
+	return merged;
+}
 
 /**
  * What gets stored of an edited title: the fields that differ from the computed one, and the birth place whenever it
  * is given (the pupil's other titles take it from there, so it must not vanish when it happens to equal their value).
  */
 export function diffDegree(defaults: Degree, edited: Degree): DegreeOverrides {
-	const overrides = editsOf(defaults, edited);
+	const overrides: DegreeOverrides = editsOf(defaults, edited);
+	delete overrides.parts;
 	if (edited.birth_place.trim()) overrides.birth_place = edited.birth_place;
+	// Each part on its own: only the one whose subject or grade was changed is stored.
+	const same = (a: DegreeGrade | undefined, b: DegreeGrade | undefined) => !!a && !!b && a.subject === b.subject && a.grade === b.grade;
+	const parts = edited.parts.map((part, i) => (same(part, defaults.parts[i]) ? null : part));
+	if (parts.some((p) => p !== null) || edited.parts.length !== defaults.parts.length) return { ...overrides, parts };
 	return overrides;
 }
 
@@ -403,6 +412,33 @@ export function degreeGaps(degree: Degree, number: number | null): string[] {
 /*
  * ---- «Ἀρ. τίτλου» ----
  */
+
+/** A Πρακτικό απολυτηρίων as far as the order of the titles goes. */
+export type DegreeMinutesOrder = { id: number; department: string; exam_date: string; exam_time?: string };
+
+const departmentRank = (department: string, instrumentName: string) => (department === "byz" ? 0 : isSinging(department, instrumentName) ? 2 : 1);
+
+/**
+ * The order the titles are listed, numbered and printed in (the principal's answer of December 2026): Βυζαντινή first,
+ * then the instruments (by name), then the singing; a department's Πρακτικά by exam day (one without a day last), hour
+ * and the order they were made. Within a Πρακτικό the titles keep its list order.
+ */
+export function sortDegreeMinutes<T extends DegreeMinutesOrder>(rows: T[], instrumentName: (instrumentId: number) => string): T[] {
+	const nameOf = (row: T) => (row.department === "byz" ? "" : instrumentName(instrumentOfDepartment(row.department)));
+	return [...rows].sort((a, b) => {
+		const nameA = nameOf(a);
+		const nameB = nameOf(b);
+		return (
+			departmentRank(a.department, nameA) - departmentRank(b.department, nameB) ||
+			nameA.localeCompare(nameB, "el") ||
+			instrumentOfDepartment(a.department) - instrumentOfDepartment(b.department) ||
+			Number(!a.exam_date) - Number(!b.exam_date) ||
+			a.exam_date.localeCompare(b.exam_date) ||
+			(a.exam_time ?? "").padStart(5, "0").localeCompare((b.exam_time ?? "").padStart(5, "0")) ||
+			a.id - b.id
+		);
+	});
+}
 
 /** The next free number: one above the highest given, or null when none was given yet. */
 export function nextNumber(numbers: (number | null | undefined)[]): number | null {
@@ -422,6 +458,27 @@ export function planNumbers(start: number, keys: string[], taken: Map<number, st
 		return holder !== undefined && !selected.has(holder);
 	});
 	return { numbers, conflicts };
+}
+
+/**
+ * Each title's place in that order (its key → 0, 1, …): the Πρακτικά sorted by `sortDegreeMinutes`, each one's candidates
+ * in its list order; a candidate in two Πρακτικά counts once, from the first (as the list). `Degrees.number` numbers the
+ * chosen titles by it, whatever order they were sent in.
+ */
+export function degreeOrder(
+	minutes: (DegreeMinutesOrder & { entries: { pupil_id: number | null; exam: string }[] })[],
+	instrumentName: (instrumentId: number) => string,
+): Map<string, number> {
+	const order = new Map<string, number>();
+	for (const m of sortDegreeMinutes(minutes, instrumentName)) {
+		const instrumentId = instrumentOfDepartment(m.department);
+		for (const entry of m.entries) {
+			if (!entry.pupil_id || (entry.exam !== "ptyxio" && entry.exam !== "diploma")) continue;
+			const key = degreeKey(entry.exam, entry.pupil_id, instrumentId);
+			if (!order.has(key)) order.set(key, order.size);
+		}
+	}
+	return order;
 }
 
 /*

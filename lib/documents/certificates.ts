@@ -88,8 +88,11 @@ export function withGenitiveArticle(genitive: string): string {
 const ACUTE = "́";
 const isVowel = (letter: string) => "αεηιουω".includes(letter.normalize("NFD")[0]?.toLowerCase() ?? "");
 /**
- * Names whose genitive the rules cannot give: -ιος names whose ι is not a syllable of its own keep their accent
- * (Στέλιος → Στέλιου, unlike Δημήτριος → Δημητρίου), and Χαράλαμπος.
+ * Names whose genitive the rules cannot give. The documents write the learned genitive («τοῦ Ἰωάννου», principal's
+ * answer of December 2026, for every document): the -ης / -ας given names of the Church and of antiquity take -ου,
+ * -ους or -έους, while the everyday ones and the surnames keep the ending without ς (Παντελῆ, Σωτήρη, Ἠλία,
+ * Παρασκευᾶ, Ὑπαλληλίδη). -ιος names whose ι is
+ * not a syllable of its own keep their accent (Στέλιος → Στέλιου, unlike Δημήτριος → Δημητρίου).
  */
 const GENITIVE_EXCEPTIONS: Record<string, string> = {
 	χαραλαμπος: "Χαραλάμπους",
@@ -97,7 +100,34 @@ const GENITIVE_EXCEPTIONS: Record<string, string> = {
 	στελλιος: "Στέλλιου",
 	βαιος: "Βάιου",
 	μανωλιος: "Μανώλιου",
+	ιωαννης: "Ἰωάννου",
+	παναγιωτης: "Παναγιώτου",
+	ζαχαριας: "Ζαχαρίου",
+	ανανιας: "Ἀνανίου",
+	ιερεμιας: "Ἱερεμίου",
+	ησαιας: "Ἠσαΐου",
+	τοβιας: "Τοβίου",
+	ανδρεας: "Ἀνδρέου",
+	λεωνιδας: "Λεωνίδου",
+	αριστειδης: "Ἀριστείδου",
+	μιλτιαδης: "Μιλτιάδου",
+	ευριπιδης: "Εὐριπίδου",
+	αλκιβιαδης: "Ἀλκιβιάδου",
+	σωκρατης: "Σωκράτους",
+	αριστοτελης: "Ἀριστοτέλους",
+	διογενης: "Διογένους",
+	ερμογενης: "Ἑρμογένους",
+	δημοσθενης: "Δημοσθένους",
+	περικλης: "Περικλέους",
+	ηρακλης: "Ἡρακλέους",
+	θεμιστοκλης: "Θεμιστοκλέους",
+	σοφοκλης: "Σοφοκλέους",
+	αχιλλεας: "Ἀχιλλέως",
+	οδυσσεας: "Ὀδυσσέως",
 };
+
+/** Capitals carry no accents or breathings («Ἰωάννου» → «ΙΩΑΝΝΟΥ»). */
+const bareCapitals = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().normalize("NFC");
 
 /** One word of a name in -ος → -ου, the accent on the last vowel of the stem (Νικόλαος → Νικολάου, Σταύρος → Σταύρου). */
 function genitiveInOs(word: string): string {
@@ -113,8 +143,10 @@ function genitiveInOs(word: string): string {
 }
 
 /**
- * The father's name in the genitive, in polytonic («τοῦ Νικολάου», «τοῦ Ἰωάννη», «τοῦ Ζαχαρία»): a best effort for
- * the common Greek names (-ος, -ης, -ας); anything else is left as it is. The certificate keeps it editable.
+ * A man's name in the learned genitive, in polytonic («τοῦ Νικολάου», «τοῦ Ἰωάννου», «τοῦ Ἠλία»),
+ * the form every document of the school writes (the father on the certificates and titles, the ministry's
+ * representative): a best effort for the common Greek names (-ος, -ης, -ας); anything else is left as it is. The
+ * documents keep it editable.
  */
 export function fatherGenitive(nominative: string): string {
 	return nominative
@@ -122,16 +154,17 @@ export function fatherGenitive(nominative: string): string {
 		.split(/(\s+|-)/)
 		.map((word) => {
 			if (!word.trim() || word === "-") return word;
+			const plain = word.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 			const letters = word.replace(/[^\p{L}]/gu, "");
 			if (letters.length > 1 && letters === letters.toUpperCase()) {
 				// Capitals carry no accents: only the ending changes.
+				if (GENITIVE_EXCEPTIONS[plain]) return bareCapitals(GENITIVE_EXCEPTIONS[plain]);
 				if (/ΟΣ$/.test(word)) return `${word.slice(0, -2)}ΟΥ`;
 				return /(ΗΣ|ΑΣ)$/.test(word) ? word.slice(0, -1) : word;
 			}
-			const plain = word.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 			if (GENITIVE_EXCEPTIONS[plain]) return GENITIVE_EXCEPTIONS[plain];
 			if (/ος$/.test(plain)) return toPolytonic(genitiveInOs(word));
-			// -ης, -ας, -ής, -άς: the polytonic nominative without its ς (Παρασκευᾶς → Παρασκευᾶ).
+			// -ης, -ας, -ής, -άς: the polytonic nominative without its ς (Παντελῆς → Παντελῆ, Παρασκευᾶς → Παρασκευᾶ).
 			if (/(ης|ας)$/.test(plain)) return toPolytonic(word).slice(0, -1);
 			return toPolytonic(word);
 		})

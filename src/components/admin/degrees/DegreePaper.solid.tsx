@@ -16,13 +16,14 @@ import "./degree.css";
 export type DegreeOptions = {
 	/** The emblem and the school's name (off: paper with the letterhead printed on it). */
 	letterhead: boolean;
-	/** A double frame round the page (off: paper with its own border, as the school's titles). */
+	/** A double frame round the page (off: paper with its own border). On by default: the school prints its titles on blank paper. */
 	frame: boolean;
 	/** The committee's scanned signatures and the school's stamp (off: signed and stamped by hand). */
 	signatures: boolean;
 };
 
-export const DEFAULT_DEGREE_OPTIONS: DegreeOptions = { letterhead: true, frame: false, signatures: false };
+/** The principal's answer of December 2026: the titles are printed whole on blank paper, signed and stamped by hand. */
+export const DEFAULT_DEGREE_OPTIONS: DegreeOptions = { letterhead: true, frame: true, signatures: false };
 
 type Props = {
 	degree: Degree;
