@@ -13,10 +13,10 @@ import { authenticateMiddleware } from "./middleware/authenticate";
  * - `list`: every current teacher (not «Πρώην») with the school years they had pupils, per music type (the register),
  *   and their stored ranks (`teacher_ranks`), plus the principal and the stamp for the letter. The page computes the
  *   rest (years, five-year hint, the letter); nothing of the letter is stored.
- * - `save`: a teacher's rank today (`teachers.title`) and the ranks of one music type (from which school year, by
- *   which ministry decision), in one batch.
+ * - `save`: a teacher's rank today (`teachers.title`) and the ranks of one music type (per approval `track`, one per
+ *   degree, migration 0029: from which school year, by which ministry decision), in one batch.
  * - `promote`: «Ορισμός ως Καθηγητές» after the ministry's approval: `teachers.title = 0` and the Καθηγητής rank (from
- *   the school year, with the decision), for every picked teacher in one batch.
+ *   the school year, with the decision) in every approval the teacher holds there, for every picked teacher in one batch.
  * Every admin.
  */
 
@@ -61,7 +61,7 @@ export const teacherRanksRoutes = {
 					 GROUP BY e.teacher_id, e.class_id, e.registration_year`,
 				),
 				executeQuery<RankRow & { teacher_id: number }>(
-					"SELECT teacher_id, class_id, title, from_year, decision FROM teacher_ranks ORDER BY teacher_id, class_id, from_year",
+					"SELECT teacher_id, class_id, track, track_label, title, from_year, decision FROM teacher_ranks ORDER BY teacher_id, class_id, track, from_year",
 				),
 				signing(),
 			]);
@@ -81,8 +81,10 @@ export const teacherRanksRoutes = {
 					title: asTitle(t.title ?? 0),
 					classes: (classesOf.get(t.id) ?? []).map((c) => c.class_id),
 					years: (yearsOf.get(t.id) ?? []).map(({ class_id, year, pupils }) => ({ class_id, year, pupils })),
-					ranks: (ranksOf.get(t.id) ?? []).map(({ class_id, title, from_year, decision }) => ({
+					ranks: (ranksOf.get(t.id) ?? []).map(({ class_id, track, track_label, title, from_year, decision }) => ({
 						class_id,
+						track,
+						track_label,
 						title: asTitle(title),
 						from_year,
 						decision,
@@ -98,14 +100,18 @@ export const teacherRanksRoutes = {
 			if (!teacher) throw APIError.notFound("Ο διδάσκων δεν βρέθηκε");
 			for (const rank of body.ranks) yearOr400(rank.from_year);
 			const invalid = rankOrderError(body.ranks);
+			// Tracks are numbered 0, 1, … with no gap («Ορισμός ως Καθηγητές» adds to track 0), one label each.
+			const tracks = [...new Set(body.ranks.map((r) => r.track))].sort((a, b) => a - b);
+			const labels = tracks.map((track) => body.ranks.find((r) => r.track === track && r.track_label)?.track_label ?? "");
+			const ranks = body.ranks.map((r) => ({ ...r, track: tracks.indexOf(r.track), track_label: labels[tracks.indexOf(r.track)]! }));
 			if (invalid) throw APIError.badRequest(invalid);
 			const now = Date.now();
 			await executeBatch([
 				["UPDATE teachers SET title = ? WHERE id = ?", [body.title, body.teacher_id]],
 				["DELETE FROM teacher_ranks WHERE teacher_id = ? AND class_id = ?", [body.teacher_id, body.class_id]],
-				...body.ranks.map((rank): BatchStatement => [
-					"INSERT INTO teacher_ranks (teacher_id, class_id, title, from_year, decision, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-					[body.teacher_id, body.class_id, rank.title, rank.from_year, rank.decision, now],
+				...ranks.map((rank): BatchStatement => [
+					"INSERT INTO teacher_ranks (teacher_id, class_id, track, track_label, title, from_year, decision, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+					[body.teacher_id, body.class_id, rank.track, rank.track_label, rank.title, rank.from_year, rank.decision, now],
 				]),
 			]);
 			return "Οι βαθμίδες αποθηκεύτηκαν";
@@ -120,10 +126,12 @@ export const teacherRanksRoutes = {
 			const now = Date.now();
 			await executeBatch([
 				["UPDATE teachers SET title = 0 WHERE id IN (???)", ids],
+				// Every approval (track) the teacher holds in the music type, or the first one when none is stored.
 				...ids.map((id): BatchStatement => [
-					`INSERT INTO teacher_ranks (teacher_id, class_id, title, from_year, decision, updated_at) VALUES (?, ?, 0, ?, ?, ?)
-						 ON CONFLICT (teacher_id, class_id, title) DO UPDATE SET from_year = excluded.from_year, decision = excluded.decision, updated_at = excluded.updated_at`,
-					[id, body.class_id, year, body.decision, now],
+					`INSERT INTO teacher_ranks (teacher_id, class_id, track, title, from_year, decision, updated_at)
+						 SELECT ?, ?, t.track, 0, ?, ?, ? FROM (SELECT 0 AS track UNION SELECT track FROM teacher_ranks WHERE teacher_id = ? AND class_id = ?) t WHERE true
+						 ON CONFLICT (teacher_id, class_id, track, title) DO UPDATE SET from_year = excluded.from_year, decision = excluded.decision, updated_at = excluded.updated_at`,
+					[id, body.class_id, year, body.decision, now, id, body.class_id],
 				]),
 			]);
 			return "Η αναβάθμιση καταχωρίστηκε";

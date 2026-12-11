@@ -739,8 +739,9 @@ export const z_ExamSheetsIncluded = z.object({
 });
 
 /**
- * Each school year's κατατακτήριες: the ministry decision and the exam day (yyyy-mm-dd; '' clears it). A row without
- * `exam_date` leaves the stored day as it is (older callers send only the decisions).
+ * Each school year's κατατακτήριες: the ministry decision and the exam day (yyyy-mm-dd; '' clears it), and the day of
+ * the απολυτήριες (`final_date`, the default day of a new «Πρακτικό απολυτηρίων»). A row without `exam_date` /
+ * `final_date` leaves that stored day as it is (older callers send only the decisions).
  */
 export const z_ExamDecisions = z
 	.array(
@@ -748,6 +749,7 @@ export const z_ExamDecisions = z
 			year: z_SchoolYear,
 			decision: sheetText(60),
 			exam_date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Μη έγκυρη ημερομηνία")]).optional(),
+			final_date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Μη έγκυρη ημερομηνία")]).optional(),
 		}),
 	)
 	.max(40);
@@ -832,7 +834,10 @@ export const z_MinutesList = z.object({
 	teachers: z.array(z.object({ id: z.number().int(), fullname: z.string(), gender: z_Gender, former: z.boolean() })),
 	/** The principal («Δελτία Υποψηφίων» → «Διευθυντής και αποφάσεις»), who presides. */
 	director_id: z.number().int().nullable(),
-	/** Placement: the year's exam day (yyyy-mm-dd) and ministry decision, as stored for the certificates; '' otherwise. */
+	/**
+	 * The year's exam day (yyyy-mm-dd) from «Υπογραφές και αποφάσεις» (`placement_date:` / `final_date:`), and for the
+	 * κατατακτήριες the ministry decision, as stored for the certificates; '' when not set.
+	 */
 	exam_date: z.string(),
 	decision: z.string(),
 });
@@ -1113,15 +1118,29 @@ export const z_DegreesNumber = z.object({
 });
 
 /*
- * ---- «Αναδιαβάθμιση διδασκόντων» (TeacherRanks.*, lib/teachers/upgrade.ts, migration 0024) ----
+ * ---- «Αναδιαβάθμιση διδασκόντων» (TeacherRanks.*, lib/teachers/upgrade.ts, migrations 0024 and 0029) ----
  */
 
 export const z_RankTitle = z.union([z.literal(0), z.literal(1), z.literal(2)], { message: "Μη έγκυρη βαθμίδα" }); // as teachers.title
 const z_RankClass = z.number().int().min(0, "Μη έγκυρο τμήμα").max(2, "Μη έγκυρο τμήμα");
 const z_RankDecision = z.string().trim().max(120, "Η απόφαση είναι πολύ μεγάλη (έως 120 χαρακτήρες)");
 
-/** One rank of a teacher in one music type: from which school year, approved by which ministry decision. */
-export const z_TeacherRank = z.object({ class_id: z_RankClass, title: z_RankTitle, from_year: z_SchoolYear, decision: z_RankDecision });
+/** The teacher's approvals in one music type, one per degree (`MAX_TRACKS`, lib/teachers/upgrade.ts). */
+const z_RankTrack = z.number().int().min(0, "Μη έγκυρο πτυχίο").max(2, "Έως 3 πτυχία");
+const z_RankTrackLabel = z.string().trim().max(80, "Η περιγραφή του πτυχίου είναι πολύ μεγάλη (έως 80 χαρακτήρες)");
+
+/**
+ * One rank of a teacher in one music type and approval (`track`, one per degree; `track_label` names it for the
+ * secretariat): from which school year, approved by which ministry decision.
+ */
+export const z_TeacherRank = z.object({
+	class_id: z_RankClass,
+	track: z_RankTrack,
+	track_label: z_RankTrackLabel,
+	title: z_RankTitle,
+	from_year: z_SchoolYear,
+	decision: z_RankDecision,
+});
 
 /** The current teachers with their register years (pupils per year and music type) and stored ranks. */
 export const z_TeacherRanksList = z.object({
@@ -1146,7 +1165,7 @@ export const z_TeacherRanksSave = z.object({
 	teacher_id: positiveInt(),
 	class_id: z_RankClass,
 	title: z_RankTitle,
-	ranks: z.array(z_TeacherRank.omit({ class_id: true })).max(3),
+	ranks: z.array(z_TeacherRank.omit({ class_id: true })).max(9),
 });
 
 /** «Ορισμός ως Καθηγητές»: the ministry approved the upgrade of these teachers from a school year, by a decision. */

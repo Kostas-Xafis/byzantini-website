@@ -12,7 +12,8 @@ import { stampUrl, type Signer } from "./ExamSheetPaper.solid";
 /**
  * The settings behind the sheets:
  * - the ministry decision and the exam day of each year's κατατακτήριες (quoted by «Κατετάγη …», the «Βεβαίωση
- *   κατάταξης» and the «Πρακτικό κατατακτηρίων»; every admin);
+ *   κατάταξης» and the «Πρακτικό κατατακτηρίων»; every admin), and the day of the απολυτήριες (the default day of a
+ *   new «Πρακτικό απολυτηρίων»; each Πρακτικό keeps its own, the exams span several days);
  * - the principal, who signs every sheet. The teachers' signatures are uploaded on the «Καθηγητές» page;
  * - the school's stamp, printed between the two signatures.
  */
@@ -34,8 +35,10 @@ export default function ExamSheetsSettings(props: Props) {
 	);
 }
 
+type DecisionRow = { year: string; decision: string; exam_date: string; final_date: string };
+
 function Decisions() {
-	const [rows, setRows] = createSignal<{ year: string; decision: string; exam_date: string }[]>([]);
+	const [rows, setRows] = createSignal<DecisionRow[]>([]);
 	const [busy, setBusy] = createSignal(false);
 	// Saving replaces every stored decision: never before they have loaded, or it would erase them.
 	const [state, setState] = createSignal<"loading" | "ready" | "failed">("loading");
@@ -44,7 +47,7 @@ function Decisions() {
 		try {
 			const res = await apiCall("ExamSheets.decisions");
 			if (!("data" in res)) throw new Error("Δεν φορτώθηκαν οι αποφάσεις");
-			setRows(res.data.map((r) => ({ ...r, exam_date: r.exam_date ?? "" })));
+			setRows(res.data.map((r) => ({ ...r, exam_date: r.exam_date ?? "", final_date: r.final_date ?? "" })));
 			setState("ready");
 		} catch (error) {
 			setState("failed");
@@ -57,12 +60,12 @@ function Decisions() {
 			rows()
 				.map((r) => Number(r.year.slice(0, 4)))
 				.sort((a, b) => b - a)[0] ?? new Date().getFullYear() - 1;
-		setRows([...rows(), { year: schoolYearOf(last + 1), decision: "", exam_date: "" }]);
+		setRows([...rows(), { year: schoolYearOf(last + 1), decision: "", exam_date: "", final_date: "" }]);
 	};
 	const save = async () => {
 		if (state() !== "ready") return;
 		// A row left completely empty is dropped; anything else must be a valid year, never silently lost.
-		const filled = rows().filter((r) => r.year || r.decision.trim() || r.exam_date);
+		const filled = rows().filter((r) => r.year || r.decision.trim() || r.exam_date || r.final_date);
 		const invalid = filled.find((r) => !isSchoolYear(r.year));
 		if (invalid)
 			return toast.error(
@@ -86,33 +89,35 @@ function Decisions() {
 	};
 	return (
 		<section class="grid gap-3">
-			<h3 class="font-bold">Κατατακτήριες εξετάσεις: αποφάσεις και ημερομηνίες</h3>
+			<h3 class="font-bold">Εξετάσεις: αποφάσεις και ημερομηνίες</h3>
 			<p class={hintClass}>
 				Για κάθε σχολικό έτος: ο αριθμός και η ημερομηνία της απόφασης του Υπουργείου Πολιτισμού για τις κατατακτήριες, όπως γράφεται στο κείμενο
-				«Κατετάγη …» (π.χ. 430968/06.10.2025), και η ημέρα των εξετάσεων. Τα χρησιμοποιούν οι βεβαιώσεις, τα δελτία και τα πρακτικά.
+				«Κατετάγη …» (π.χ. 430968/06.10.2025), η ημέρα των κατατακτηρίων και η ημέρα των απολυτηρίων. Τα χρησιμοποιούν οι βεβαιώσεις, τα δελτία και τα
+				πρακτικά. Η ημέρα των απολυτηρίων μπαίνει σε κάθε νέο Πρακτικό απολυτηρίων και αλλάζει μέσα σε αυτό, όταν οι εξετάσεις γίνονται σε περισσότερες
+				ημέρες.
 			</p>
 			<div class="grid gap-2">
 				<Show when={rows().length > 0}>
-					<div class="hidden gap-2 text-xs font-semibold text-ink-muted sm:flex">
+					<div class="hidden gap-2 text-xs font-semibold text-ink-muted lg:flex">
 						<span class="w-36 shrink-0">Σχολικό έτος</span>
-						<span class="flex-1">Υπουργική απόφαση</span>
-						<span class="w-44 shrink-0">Ημερομηνία εξετάσεων</span>
+						<span class="flex-1">Υπουργική απόφαση (κατατακτήριες)</span>
+						<span class="w-44 shrink-0">Κατατακτήριες</span>
+						<span class="w-44 shrink-0">Απολυτήριες</span>
 					</div>
 				</Show>
 				{/* Index, not For: a row keeps its fields (and the focus) while it is typed into. */}
 				<Index each={rows()}>
 					{(row, i) => {
-						const update = (patch: Partial<{ year: string; decision: string; exam_date: string }>) =>
-							setRows(rows().map((r, j) => (j === i ? { ...r, ...patch } : r)));
+						const update = (patch: Partial<DecisionRow>) => setRows(rows().map((r, j) => (j === i ? { ...r, ...patch } : r)));
 						/** The shared ηη/μμ/εεεε field: an impossible date is not taken (the field shows it as invalid). */
-						const readDate = (e: Event) => {
+						const readDate = (key: "exam_date" | "final_date") => (e: Event) => {
 							const text = (e.target as HTMLInputElement).value.trim();
-							if (!text) return update({ exam_date: "" });
+							if (!text) return update({ [key]: "" });
 							const day = parseDayMonthYear(text);
-							if (day) update({ exam_date: dateToIso(day) });
+							if (day) update({ [key]: dateToIso(day) });
 						};
 						return (
-							<div class="flex flex-wrap gap-2 sm:flex-nowrap">
+							<div class="flex flex-wrap gap-2 lg:flex-nowrap">
 								<input
 									class={`${field} max-w-36`}
 									aria-label="Σχολικό έτος"
@@ -125,12 +130,20 @@ function Decisions() {
 									value={row().decision}
 									onInput={(e) => update({ decision: e.currentTarget.value })}
 								/>
-								<div class="w-44 shrink-0" onInput={readDate} onChange={readDate}>
+								<div class="w-44 shrink-0" onInput={readDate("exam_date")} onChange={readDate("exam_date")}>
 									<DateInput
 										name={`placement-date-${i}`}
 										prefix="decisions"
 										value={isoToTime(row().exam_date)}
-										ariaLabel={`Ημερομηνία εξετάσεων ${row().year}`}
+										ariaLabel={`Ημερομηνία κατατακτηρίων ${row().year}`}
+									/>
+								</div>
+								<div class="w-44 shrink-0" onInput={readDate("final_date")} onChange={readDate("final_date")}>
+									<DateInput
+										name={`final-date-${i}`}
+										prefix="decisions"
+										value={isoToTime(row().final_date)}
+										ariaLabel={`Ημερομηνία απολυτηρίων ${row().year}`}
 									/>
 								</div>
 							</div>

@@ -7,14 +7,15 @@ import { shortSchoolYear } from "@lib/teachers/activity";
 import {
 	UPGRADE_DEPARTMENTS,
 	UPGRADE_YEARS,
-	departmentRanks,
+	departmentTracks,
 	departmentYears,
 	joinAnd,
 	teachesIn,
+	trackName,
 	upgradeLetter,
 	upgradeStatus,
 	type DepartmentYears,
-	type RankRow,
+	type RankTrack,
 	type UpgradeLetter,
 	type UpgradeStatus,
 	type UpgradeTeacher,
@@ -34,16 +35,17 @@ import { openUpgradePrint } from "./upgradePrint";
  * «Αναδιαβάθμιση διδασκόντων» tab of «Έγγραφα Σχολής» (`?tab=anavathmisi`, every admin). A Δάσκαλος or Ἐπιμελητής who
  * completes five school years of teaching is upgraded to Καθηγητής by the ministry, on the school's letter:
  *
- * - the list: per department, every current teacher who is not yet Καθηγητής, with the school years they had pupils in
- *   the register (completed, running, years without pupils between), how many completed years (five or more
- *   highlighted: only a hint, the secretariat decides) and their stored ranks and decisions («Βαθμίδες»);
+ * - the list: Βυζαντινή only (the teachers of Παραδοσιακή are «Καθηγητές Παραδοσιακής Μουσικής», the principal's
+ *   answer), every current teacher who is not yet Καθηγητής, with the school years they had pupils in the register
+ *   (completed, running, years without pupils between), how many completed years (five or more highlighted: only a
+ *   hint, the secretariat decides) and their stored ranks and decisions per approval («Βαθμίδες»);
  * - the letter to the ministry for the teachers picked (nothing picked by default), computed (lib/teachers/upgrade.ts),
  *   corrected in the editor and printed on the letterhead with the principal's signature (nothing of it is stored);
  * - «Ορισμός ως Καθηγητές» once the ministry approves (`TeacherRanks.promote`).
  */
 
 type ListData = APIResponse["TeacherRanks.list"];
-type Row = { teacher: UpgradeTeacher; years: DepartmentYears; status: UpgradeStatus; ranks: RankRow[] };
+type Row = { teacher: UpgradeTeacher; years: DepartmentYears; status: UpgradeStatus; tracks: RankTrack[] };
 
 const STATUS_ORDER: UpgradeStatus[] = ["eligible", "soon", "not_yet"];
 const surname = (fullname: string) => fullname.trim().split(/\s+/).at(-1) ?? "";
@@ -61,7 +63,8 @@ export default function TeacherUpgradeTab() {
 		}
 	});
 
-	const [classId, setClassId] = createSignal(0);
+	// One department today (UPGRADE_DEPARTMENTS): the code keeps the music type as a value.
+	const [classId] = createSignal<number>(UPGRADE_DEPARTMENTS[0].class_id);
 	const [showAll, setShowAll] = createSignal(false);
 	const [picked, setPicked] = createSignal<number[]>([]);
 	const [editingRanks, setEditingRanks] = createSignal<UpgradeTeacher | null>(null);
@@ -79,7 +82,7 @@ export default function TeacherUpgradeTab() {
 			.filter((t) => teachesIn(t, classId()) && (showAll() || t.title !== 0))
 			.map((teacher) => {
 				const years = departmentYears(teacher.years, classId(), currentYear);
-				return { teacher, years, status: upgradeStatus(years, currentYear), ranks: departmentRanks(teacher.ranks, classId()) };
+				return { teacher, years, status: upgradeStatus(years, currentYear), tracks: departmentTracks(teacher.ranks, classId()) };
 			})
 			.sort(
 				(a, b) =>
@@ -146,20 +149,17 @@ export default function TeacherUpgradeTab() {
 					title="Αναδιαβάθμιση διδασκόντων"
 					description={`Όποιος Δάσκαλος ή Επιμελητής συμπληρώνει ${UPGRADE_YEARS} σχολικά έτη διδασκαλίας αναδιαβαθμίζεται σε Καθηγητή, με επιστολή της Σχολής προς το Υπουργείο. Τα έτη έρχονται από το Μαθητολόγιο (όσα είχε μαθητές)· η βαθμίδα κάθε περιόδου και η απόφαση του Υπουργείου καταχωρίζονται εδώ, στις «Βαθμίδες».`}>
 					<div class="flex flex-wrap items-end gap-4">
-						<label class={labelClass}>
-							Τμήμα
-							<select class={fieldClass} value={classId()} onChange={(e) => setClassId(Number(e.currentTarget.value))}>
-								<For each={UPGRADE_DEPARTMENTS}>{(d) => <option value={d.class_id}>{d.label}</option>}</For>
-							</select>
-						</label>
-						<label class="flex items-center gap-2 pb-2.5 text-sm font-semibold">
+						<label class="flex items-center gap-2 text-sm font-semibold">
 							<input type="checkbox" class="size-4 accent-red-800" checked={showAll()} onChange={(e) => setShowAll(e.currentTarget.checked)} />
 							Και όσοι είναι ήδη Καθηγητές
 						</label>
 					</div>
 					<p class={hintClass}>
-						Μετράνε τα ολοκληρωμένα σχολικά έτη (πριν από το {currentYear}) με μαθητές στο τμήμα. Η ένδειξη είναι βοήθημα: ελέγξτε τα έτη και
-						αποφασίστε.
+						Μετράνε τα ολοκληρωμένα σχολικά έτη (πριν από το {currentYear}) με μαθητές στη Βυζαντινή Μουσική. Η ένδειξη είναι βοήθημα: ελέγξτε τα
+						έτη και αποφασίστε.
+					</p>
+					<p class={hintClass}>
+						Μόνο για τη Βυζαντινή Μουσική: οι διδάσκοντες της Παραδοσιακής είναι «Καθηγητές Παραδοσιακής Μουσικής» και δεν αναδιαβαθμίζονται.
 					</p>
 				</PanelCard>
 
@@ -404,21 +404,30 @@ function TeacherRow(props: { row: Row; currentYear: string; picked: boolean; onP
 					</Show>
 				</div>
 				<Show
-					when={props.row.ranks.length > 0}
+					when={props.row.tracks.length > 0}
 					fallback={<span class="text-sm text-amber-700 dark:text-amber-300">Δεν έχουν καταχωριστεί βαθμίδες και αποφάσεις.</span>}>
-					<span class={`${hintClass} wrap-anywhere`}>
-						<For each={props.row.ranks}>
-							{(rank, i) => (
-								<>
-									{i() > 0 ? " · " : ""}
-									{rankLabel(rank.title)} από <span class="whitespace-nowrap">{rank.from_year}</span>{" "}
-									<Show when={rank.decision} fallback={<span class="font-semibold text-amber-700 dark:text-amber-300">(χωρίς απόφαση)</span>}>
-										(απόφ. {rank.decision})
-									</Show>
-								</>
-							)}
-						</For>
-					</span>
+					<For each={props.row.tracks}>
+						{(track) => (
+							<span class={`${hintClass} wrap-anywhere`}>
+								<Show when={props.row.tracks.length > 1}>
+									<span class="font-semibold">{trackName(track)}: </span>
+								</Show>
+								<For each={track.ranks}>
+									{(rank, i) => (
+										<>
+											{i() > 0 ? " · " : ""}
+											{rankLabel(rank.title)} από <span class="whitespace-nowrap">{rank.from_year}</span>{" "}
+											<Show
+												when={rank.decision}
+												fallback={<span class="font-semibold text-amber-700 dark:text-amber-300">(χωρίς απόφαση)</span>}>
+												(απόφ. {rank.decision})
+											</Show>
+										</>
+									)}
+								</For>
+							</span>
+						)}
+					</For>
 				</Show>
 			</div>
 			<button type="button" class={`${secondaryButtonClass} shrink-0`} onClick={props.onRanks} aria-label={`Βαθμίδες: ${t().fullname}`}>
