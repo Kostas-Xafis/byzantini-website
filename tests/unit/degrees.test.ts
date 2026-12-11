@@ -11,6 +11,8 @@ import {
 	mergeDegree,
 	nextNumber,
 	planNumbers,
+	sortDegreeMinutes,
+	degreeOrder,
 	regenderDegree,
 	representativeGenitive,
 	type DegreeInput,
@@ -299,6 +301,11 @@ describe("names", () => {
 		expect(maleGenitive("Παντελῆς")).toBe("Παντελῆ");
 		expect(maleGenitive("Ἰωάννης")).toBe("Ἰωάννου");
 		expect(maleGenitive("Νικόλαος")).toBe("Νικολάου");
+		expect(maleGenitive("Παναγιώτης")).toBe("Παναγιώτου");
+		expect(maleGenitive("Ζαχαρίας")).toBe("Ζαχαρίου");
+		expect(maleGenitive("Εὐάγγελος")).toBe("Εὐαγγέλου");
+		expect(maleGenitive("Χαράλαμπος")).toBe("Χαραλάμπους");
+		expect(maleGenitive("Γεώργιος-Νικόλαος")).toBe("Γεωργίου-Νικολάου");
 	});
 
 	test("the representative in the genitive, given name first", () => {
@@ -342,6 +349,25 @@ describe("edits and gaps", () => {
 		expect(mergeDegree(degree, { grade: "ΚΑΛΩΣ" }).grade).toBe("ΚΑΛΩΣ");
 	});
 
+	test("Βυζαντινή: «Πρακτικό» and «Θεωρητικό» take their grades separately", () => {
+		expect(degree.parts.map((p) => p.grade)).toEqual(["ΑΡΙΣΤΑ", "ΑΡΙΣΤΑ"]);
+		const edited = { ...degree, parts: [degree.parts[0]!, { ...degree.parts[1]!, grade: "ΛΙΑΝ ΚΑΛΩΣ" }] };
+		const overrides = diffDegree(degree, edited);
+		// Only the part that was changed is stored: the other one follows the Πρακτικό's ΒΑΘΜΟΣ.
+		expect(overrides).toEqual({ parts: [null, { subject: "Θεωρητικό", grade: "ΛΙΑΝ ΚΑΛΩΣ" }] });
+		expect(mergeDegree(degree, overrides).parts.map((p) => p.grade)).toEqual(["ΑΡΙΣΤΑ", "ΛΙΑΝ ΚΑΛΩΣ"]);
+		const regraded = degreeOf({ enrollments: BYZ_YEARS("2015-2016"), grade: "ΚΑΛΩΣ" }).degree;
+		expect(mergeDegree(regraded, overrides).parts.map((p) => p.grade)).toEqual(["ΚΑΛΩΣ", "ΛΙΑΝ ΚΑΛΩΣ"]);
+		// Back to the computed grades: nothing stored. A title saved before keeps its whole list.
+		expect(diffDegree(degree, mergeDegree(degree, overrides)).parts).toBeDefined();
+		expect(diffDegree(degree, { ...degree })).toEqual({});
+		const old = [
+			{ subject: "Πρακτικό", grade: "ΚΑΛΩΣ" },
+			{ subject: "Θεωρητικό", grade: "ΑΡΙΣΤΑ" },
+		];
+		expect(mergeDegree(degree, { parts: old }).parts).toEqual(old);
+	});
+
 	test("a later title takes the birth place of an earlier one", () => {
 		expect(degreeOf({ enrollments: BYZ_YEARS("2015-2016"), birthPlace: "Ἀθήνας" }).degree.birth_place).toBe("Ἀθήνας");
 	});
@@ -357,6 +383,48 @@ describe("edits and gaps", () => {
 });
 
 describe("«Ἀρ. τίτλου»", () => {
+	test("Βυζαντινή first, then the instruments, then the singing; a department by exam day", () => {
+		const names: Record<number, string> = { 14: "Κλαρίνο", 1: "Ούτι", 44: "Παραδοσιακό Τραγούδι" };
+		const minutes = [
+			{ id: 1, department: "par-44", exam_date: "2026-06-10", exam_time: "", entries: [{ pupil_id: 1, exam: "ptyxio" }] },
+			{ id: 2, department: "par-14", exam_date: "2026-06-12", exam_time: "", entries: [{ pupil_id: 2, exam: "ptyxio" }] },
+			{ id: 3, department: "byz", exam_date: "2026-06-20", exam_time: "9:00", entries: [{ pupil_id: 3, exam: "diploma" }] },
+			{
+				id: 4,
+				department: "byz",
+				exam_date: "2026-06-20",
+				exam_time: "18:00",
+				entries: [
+					{ pupil_id: 5, exam: "ptyxio" },
+					{ pupil_id: null, exam: "ptyxio" },
+					{ pupil_id: 4, exam: "ptyxio" },
+				],
+			},
+			{ id: 5, department: "par-1", exam_date: "2026-06-11", exam_time: "", entries: [{ pupil_id: 6, exam: "ptyxio" }] },
+			{
+				id: 6,
+				department: "byz",
+				exam_date: "",
+				exam_time: "",
+				entries: [
+					{ pupil_id: 7, exam: "ptyxio" },
+					{ pupil_id: 3, exam: "diploma" },
+				],
+			},
+		];
+		const nameOf = (id: number) => names[id] ?? "";
+		expect(sortDegreeMinutes(minutes, nameOf).map((m) => m.id)).toEqual([3, 4, 6, 2, 5, 1]);
+		expect([...degreeOrder(minutes, nameOf).keys()]).toEqual([
+			"diploma:3:0",
+			"ptyxio:5:0",
+			"ptyxio:4:0",
+			"ptyxio:7:0",
+			"ptyxio:2:14",
+			"ptyxio:6:1",
+			"ptyxio:1:44",
+		]);
+	});
+
 	test("the next free number", () => {
 		expect(nextNumber([])).toBeNull();
 		expect(nextNumber([null, undefined])).toBeNull();

@@ -9,7 +9,7 @@ import DegreePaper, { type DegreeOptions } from "./DegreePaper.solid";
  * Print page of the «Πτυχία και Διπλώματα» (`/admin/voithimata/ptyxia?year=…&keys=…`, opened in a new tab by the
  * «Τίτλοι σπουδών» tab): the chosen titles in the order given, one A4 page each, and the browser's print dialog once
  * the fonts (and any printed signature) have loaded (`PrintShell`). The options are in the address too
- * (`letterhead=0`, `frame=1`, `signatures=1`); `&preview=1` shows the pages without the dialog.
+ * (`letterhead=0`, `frame=0`, `signatures=1`: the defaults are letterhead and frame, signed by hand); `&preview=1` shows the pages without the dialog.
  */
 
 type ListData = APIResponse["Degrees.list"];
@@ -18,7 +18,7 @@ type ListData = APIResponse["Degrees.list"];
 export const degreesPrintUrl = (year: string, keys: string[], options: DegreeOptions) => {
 	const params = new URLSearchParams({ year, keys: keys.join(",") });
 	if (!options.letterhead) params.set("letterhead", "0");
-	if (options.frame) params.set("frame", "1");
+	if (!options.frame) params.set("frame", "0");
 	if (options.signatures) params.set("signatures", "1");
 	return `/admin/voithimata/ptyxia?${params.toString()}`;
 };
@@ -29,7 +29,7 @@ export default function DegreesPrint() {
 	const keys = (params.get("keys") ?? "").split(",").filter(Boolean);
 	const options: DegreeOptions = {
 		letterhead: params.get("letterhead") !== "0",
-		frame: params.get("frame") === "1",
+		frame: params.get("frame") !== "0",
 		signatures: params.get("signatures") === "1",
 	};
 	const [data, setData] = createSignal<ListData | null>(null);

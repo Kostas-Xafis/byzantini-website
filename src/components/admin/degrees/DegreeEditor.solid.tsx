@@ -224,6 +224,10 @@ export default function DegreeEditor(props: Props) {
 						<Show when={props.entry!.class_id === 0}>
 							<fieldset class="grid gap-2">
 								<legend class="text-sm font-semibold">Μέρη της εξέτασης</legend>
+								<p class={hintClass}>
+									Παίρνουν τον βαθμό του πρακτικού. Όταν το «Πρακτικό» και το «Θεωρητικό» πήραν διαφορετικό βαθμό, γράψτε εδώ τον βαθμό του
+									καθενός: το μέρος που δεν αλλάξατε ακολουθεί τον βαθμό του πρακτικού.
+								</p>
 								<Index each={draft()!.parts}>
 									{(part, i) => (
 										<div class="flex gap-2">

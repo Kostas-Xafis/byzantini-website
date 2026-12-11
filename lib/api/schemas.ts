@@ -1064,6 +1064,12 @@ export const z_Degree = z.object({
 	members: z.array(z_DegreeSigner).max(15),
 });
 
+/** A title's edits (lib/documents/degrees.ts `DegreeOverrides`): a part left `null` follows the computed one. */
+export const z_DegreeOverrides = z_Degree
+	.omit({ parts: true })
+	.partial()
+	.extend({ parts: z.array(z_DegreeGrade.nullable()).max(6).optional() });
+
 /** One title of the year: who, from which Πρακτικό, its number, the computed title and the secretariat's edits. */
 export const z_DegreeEntry = z.object({
 	key: z.string(),
@@ -1079,7 +1085,7 @@ export const z_DegreeEntry = z.object({
 	decision: z.string(),
 	number: z.number().int().nullable(),
 	defaults: z_Degree,
-	overrides: z_Degree.partial(),
+	overrides: z_DegreeOverrides,
 	warnings: z.array(z.string()),
 });
 
@@ -1102,7 +1108,7 @@ const z_DegreeNumber = z.number().int().min(1, "Μη έγκυρος αριθμό
 export const z_DegreeSave = z_DegreeTitle.extend({
 	school_year: z_SchoolYear,
 	number: z_DegreeNumber.nullable(),
-	overrides: z_Degree.partial(),
+	overrides: z_DegreeOverrides,
 });
 
 /** Numbers the titles in the given order from `start` (null: takes their numbers away). */

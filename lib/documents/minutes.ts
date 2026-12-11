@@ -370,7 +370,8 @@ export const signedName = (fullname: string) => fullname.replace(/\s+/g, " ").tr
 /** How the files name an instrument («Πανδουρίδα - Ταμπουράς» → «Ταμπουράς»). */
 export const instrumentShortName = (instrumentId: number, name: string) => INSTRUMENT_SHORT_NAMES[instrumentId] ?? name.trim();
 
-const isSinging = (department: string, instrumentName = "") => instrumentOfDepartment(department) === SINGING_INSTRUMENT || /τραγούδ/i.test(instrumentName);
+export const isSinging = (department: string, instrumentName = "") =>
+	instrumentOfDepartment(department) === SINGING_INSTRUMENT || /τραγούδ/i.test(instrumentName);
 
 /**
  * The school examined for, as the opening and the committee block name it: «Σχολή Βυζαντινής Μουσικής», «Σχολή

@@ -62,9 +62,28 @@ describe("helpers", () => {
 		expect(fatherGenitive("Κωνσταντίνος")).toBe("Κωνσταντίνου");
 		expect(fatherGenitive("Δημήτριος")).toBe("Δημητρίου");
 		expect(fatherGenitive("Σταύρος")).toBe("Σταύρου");
-		expect(fatherGenitive("Ιωάννης")).toBe("Ἰωάννη");
-		expect(fatherGenitive("Παναγιώτης")).toBe("Παναγιώτη");
-		expect(fatherGenitive("Ζαχαρίας")).toBe("Ζαχαρία");
+		// The learned genitive in every document (principal's answer): τοῦ Ἰωάννου, not τοῦ Ἰωάννη.
+		expect(fatherGenitive("Ιωάννης")).toBe("Ἰωάννου");
+		expect(fatherGenitive("Παναγιώτης")).toBe("Παναγιώτου");
+		expect(fatherGenitive("Ζαχαρίας")).toBe("Ζαχαρίου");
+		expect(fatherGenitive("Ανδρέας")).toBe("Ἀνδρέου");
+		expect(fatherGenitive("Αριστείδης")).toBe("Ἀριστείδου");
+		expect(fatherGenitive("Μιλτιάδης")).toBe("Μιλτιάδου");
+		expect(fatherGenitive("Σωκράτης")).toBe("Σωκράτους");
+		expect(fatherGenitive("Περικλής")).toBe("Περικλέους");
+		expect(fatherGenitive("Γεώργιος")).toBe("Γεωργίου");
+		expect(fatherGenitive("Αθανάσιος")).toBe("Ἀθανασίου");
+		// The everyday -ης / -ας names keep their ending without ς.
+		expect(fatherGenitive("Ηλίας")).toBe("Ἠλία");
+		expect(fatherGenitive("Παντελής")).toBe("Παντελῆ");
+		expect(fatherGenitive("Σωτήρης")).toBe("Σωτήρη");
+		expect(fatherGenitive("Γιάννης")).toBe("Γιάννη");
+		expect(fatherGenitive("Θωμάς")).toBe("Θωμᾶ");
+		expect(fatherGenitive("ΙΩΑΝΝΗΣ")).toBe("ΙΩΑΝΝΟΥ");
+		expect(fatherGenitive("ΑΡΙΣΤΕΙΔΗΣ")).toBe("ΑΡΙΣΤΕΙΔΟΥ");
+		// A surname in -ίδης keeps the everyday genitive.
+		expect(fatherGenitive("Υπαλληλίδης")).toBe("Ὑπαλληλίδη");
+		expect(fatherGenitive("ΣΩΤΗΡΗΣ")).toBe("ΣΩΤΗΡΗ");
 		expect(fatherGenitive("Παρασκευάς")).toBe("Παρασκευᾶ");
 		expect(fatherGenitive("Χαράλαμπος")).toBe("Χαραλάμπους");
 		// -ιος: a syllable of its own (Δημητρίου) or not (Στέλιου, an exception); ει is a diphthong.

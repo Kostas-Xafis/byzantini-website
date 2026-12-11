@@ -46,7 +46,21 @@ async function emblemPng(): Promise<Uint8Array | null> {
 /** The titles as a .docx, downloaded as `filename`. */
 export async function downloadDegreesWord(titles: WordTitle[], options: DegreeOptions, filename: string) {
 	const docx = await import("docx");
-	const { AlignmentType, BorderStyle, Document, ImageRun, Packer, Paragraph, Table, TableBorders, TableCell, TableRow, TextRun, WidthType } = docx;
+	const {
+		AlignmentType,
+		BorderStyle,
+		Document,
+		ImageRun,
+		Packer,
+		PageBorderOffsetFrom,
+		Paragraph,
+		Table,
+		TableBorders,
+		TableCell,
+		TableRow,
+		TextRun,
+		WidthType,
+	} = docx;
 	const mm = docx.convertMillimetersToTwip;
 	const emblem = options.letterhead ? await emblemPng() : null;
 
@@ -177,13 +191,28 @@ export async function downloadDegreesWord(titles: WordTitle[], options: DegreeOp
 		return children;
 	};
 
+	const frameOf = (color: string) => {
+		const side = { style: BorderStyle.DOUBLE, size: 24, color, space: 25 };
+		return {
+			pageBorders: { offsetFrom: PageBorderOffsetFrom.PAGE },
+			pageBorderTop: side,
+			pageBorderRight: side,
+			pageBorderBottom: side,
+			pageBorderLeft: side,
+		};
+	};
 	const doc = new Document({
 		creator: "Σχολή Βυζαντινής και Παραδοσιακής Μουσικής",
 		title: "Πτυχία και Διπλώματα",
 		styles: { default: { document: { run: { font: BODY, size: pt(11) } } } },
 		sections: titles.map((title) => ({
 			properties: {
-				page: { size: { width: mm(210), height: mm(297) }, margin: { top: mm(10), bottom: mm(10), left: mm(16), right: mm(16) } },
+				page: {
+					size: { width: mm(210), height: mm(297) },
+					margin: { top: mm(10), bottom: mm(10), left: mm(16), right: mm(16) },
+					// «Πλαίσιο»: the printed page's double frame, 9 mm from the edge (Word counts the space in points).
+					...(options.frame ? { borders: frameOf(INK[title.classId] ?? INK[0]!) } : {}),
+				},
 			},
 			children: page(title),
 		})),

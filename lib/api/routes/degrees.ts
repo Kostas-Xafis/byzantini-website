@@ -1,6 +1,6 @@
 import { z } from "astro/zod";
 import { z_CertificateSigner, z_DegreeSave, z_DegreesList, z_DegreesNumber, z_ExamSheetSigner, z_MinutesSave, type z_DegreeEntry } from "@lib/api/schemas";
-import { buildDegree, degreeKey, nextNumber, planNumbers, type DegreeOverrides } from "@lib/documents/degrees";
+import { buildDegree, degreeKey, degreeOrder, nextNumber, planNumbers, sortDegreeMinutes, type DegreeOverrides } from "@lib/documents/degrees";
 import { instrumentOfDepartment } from "@lib/documents/minutes";
 import { buildSheet, mergeSheet, sheetKey, type BuildEnrollment, type BuildPupil, type ExamKind, type SheetOverrides } from "@lib/examSheets/build";
 import { executeBatch, executeQuery, type BatchStatement } from "@lib/utils.server";
@@ -11,13 +11,15 @@ import { authenticateMiddleware } from "./middleware/authenticate";
 /**
  * «Πτυχία και Διπλώματα» (migration 0023, lib/documents/degrees.ts, «Έγγραφα Σχολής» → «Τίτλοι σπουδών»). Every admin.
  *
- * - `list`: the year's titles, one per candidate of the year's «Πρακτικά απολυτηρίων» (in exam order) who is linked to a
- *   pupil. Each is computed from that Πρακτικό (title, grade, committee, decision, representative), the pupil's
+ * - `list`: the year's titles, one per candidate of the year's «Πρακτικά απολυτηρίων» who is linked to a pupil, Βυζαντινή
+ *   first, then the instruments and the singing (`sortDegreeMinutes`: the order they are numbered in). Each is computed
+ *   from that Πρακτικό (title, grade, committee, decision, representative), the pupil's
  *   «Δελτίο Υποψηφίου» (computed from the register + the secretariat's edits in `exam_sheets`) and the register; the
  *   title's own edits (`degrees.overrides`) and number come with it. Also the next free «Ἀρ. τίτλου», the teachers'
  *   signatures, the principal and the stamp (for the printed signatures and the «Βεβαίωση πτυχίου»).
  * - `save`: one title's edits and number (409 when another title has the number). Nothing left = the row goes.
- * - `number`: numbers the chosen titles in their order from a start (409 when one of the numbers belongs to a title not
+ * - `number`: numbers the chosen titles from a start in the list's order (`degreeOrder`: Βυζαντινή first, then the
+ *   instruments and the singing, whatever order they were sent in) (409 when one of the numbers belongs to a title not
  *   chosen), or takes their numbers away (`start: null`).
  */
 
@@ -54,18 +56,19 @@ export const degreesRoutes = {
 	list: new APIServer({ method: "GET", path: "/degrees/list/[year:string]", responseSchema: z_DegreesList }, [authenticateMiddleware], ({ params }) =>
 		handlerResult(async () => {
 			const year = yearOr400(params.year);
-			const [minutesRows, pupils, enrollments, sheets, stored, [highest], instruments, settings, teachers] = await Promise.all([
+			const [minutesUnsorted, pupils, enrollments, sheets, stored, [highest], instruments, settings, teachers] = await Promise.all([
 				executeQuery<{
 					id: number;
 					department: string;
 					exam_date: string;
+					exam_time: string;
 					decision: string;
 					committee: string;
 					representative: string;
 					entries: string;
 				}>(
-					`SELECT id, department, exam_date, decision, committee, representative, entries FROM exam_minutes
-					 WHERE kind = 'final' AND school_year = ? ORDER BY exam_date = '', exam_date, exam_time, department, id`,
+					`SELECT id, department, exam_date, exam_time, decision, committee, representative, entries FROM exam_minutes
+					 WHERE kind = 'final' AND school_year = ?`,
 					[year],
 				),
 				executeQuery<BuildPupil & { id: number }>(
@@ -103,6 +106,8 @@ export const degreesRoutes = {
 			const enrollmentsOf = new Map<number, BuildEnrollment[]>();
 			for (const e of enrollments) enrollmentsOf.set(e.pupil_id, [...(enrollmentsOf.get(e.pupil_id) ?? []), e]);
 			const instrumentName = new Map(instruments.map((i) => [i.id, i.name]));
+			// Βυζαντινή first, then the instruments, then the singing: the order the titles are numbered in.
+			const minutesRows = sortDegreeMinutes(minutesUnsorted, (id) => instrumentName.get(id) ?? "");
 			const sheetOverrides = new Map(sheets.map((s) => [`${s.kind}:${sheetKey(s.pupil_id, s.instrument_id)}`, s.overrides]));
 			const decisions: Record<string, string> = {};
 			for (const { key, value } of settings) if (key.startsWith("decision:")) decisions[key.slice("decision:".length)] = value;
@@ -251,13 +256,34 @@ export const degreesRoutes = {
 				return body.titles.length === 1 ? "Ο αριθμός αφαιρέθηκε" : `Αφαιρέθηκαν οι αριθμοί ${body.titles.length} τίτλων`;
 			}
 
+			// The list's order (Βυζαντινή, the instruments, the singing), not the order the titles were sent in.
+			const [minutesRows, instruments] = await Promise.all([
+				executeQuery<{ id: number; department: string; exam_date: string; exam_time: string; entries: string }>(
+					"SELECT id, department, exam_date, exam_time, entries FROM exam_minutes WHERE kind = 'final' AND school_year = ?",
+					[body.school_year],
+				),
+				executeQuery<{ id: number; name: string }>("SELECT id, name FROM instruments"),
+			]);
+			const instrumentName = new Map(instruments.map((i) => [i.id, i.name]));
+			const order = degreeOrder(
+				minutesRows.map((m) => {
+					const entries = z_StoredMinutes.shape.entries.safeParse(parseJson(m.entries));
+					return { ...m, entries: entries.success ? entries.data : [] };
+				}),
+				(id) => instrumentName.get(id) ?? "",
+			);
+			const place = (t: { kind: ExamKind; pupil_id: number; instrument_id: number }) =>
+				order.get(degreeKey(t.kind, t.pupil_id, t.instrument_id)) ?? Number.MAX_SAFE_INTEGER;
+			const titles = [...body.titles].sort((a, b) => place(a) - place(b));
+			const sortedKeys = titles.map(keyOf);
+
 			const last = body.start + keys.length - 1;
 			const holders = await executeQuery<{ school_year: string; kind: ExamKind; pupil_id: number; instrument_id: number; number: number }>(
 				"SELECT school_year, kind, pupil_id, instrument_id, number FROM degrees WHERE number BETWEEN ? AND ?",
 				[body.start, last],
 			);
 			const taken = new Map(holders.map((h) => [h.number, `${h.school_year}:${degreeKey(h.kind, h.pupil_id, h.instrument_id)}`]));
-			const { numbers, conflicts } = planNumbers(body.start, keys, taken);
+			const { numbers, conflicts } = planNumbers(body.start, sortedKeys, taken);
 			if (conflicts.length > 0)
 				throw APIError.conflict(
 					conflicts.length === 1

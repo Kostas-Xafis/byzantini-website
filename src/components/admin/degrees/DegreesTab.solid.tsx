@@ -23,7 +23,8 @@ import { degreesPrintUrl } from "./DegreesPrint.solid";
 type ListData = APIResponse["Degrees.list"];
 
 const field = "rounded-lg border border-line bg-surface-muted px-3 py-2 text-ink focus:outline-hidden focus:ring-2 focus:ring-accent-ink/40";
-const OPTIONS_KEY = "degree-print-options";
+// v2: the frame became the default (blank paper); a choice saved before that is not carried over.
+const OPTIONS_KEY = "degree-print-options-v2";
 
 /** The exams are in June: until then (and from July, when the school year turns) the last ones are the previous year's. */
 export const defaultExamYear = () => {
@@ -50,9 +51,13 @@ function loadOptions(): DegreeOptions {
 }
 
 const OPTION_LABELS: { key: keyof DegreeOptions; label: string; hint: string }[] = [
-	{ key: "letterhead", label: "Επικεφαλίδα και έμβλημα", hint: "Χωρίς αυτά, όταν το χαρτί τα έχει ήδη τυπωμένα" },
-	{ key: "frame", label: "Πλαίσιο", hint: "Διπλή γραμμή γύρω από τη σελίδα, για απλό χαρτί" },
-	{ key: "signatures", label: "Υπογραφές και σφραγίδα από τα αρχεία", hint: "Αλλιώς υπογράφονται και σφραγίζονται με το χέρι" },
+	{ key: "letterhead", label: "Επικεφαλίδα και έμβλημα", hint: "Χωρίς αυτά, μόνο αν το χαρτί τα έχει ήδη τυπωμένα" },
+	{ key: "frame", label: "Πλαίσιο", hint: "Διπλή γραμμή γύρω από τη σελίδα, για λευκό χαρτί" },
+	{
+		key: "signatures",
+		label: "Υπογραφές και σφραγίδα από τα αρχεία",
+		hint: "Τυπώνονται οι σαρωμένες υπογραφές της επιτροπής και η σφραγίδα. Χωρίς αυτό υπογράφονται και σφραγίζονται με το χέρι",
+	},
 ];
 
 export default function DegreesTab() {
@@ -214,6 +219,11 @@ export default function DegreesTab() {
 							</div>
 						</fieldset>
 					</div>
+					<p class={hintClass}>
+						{options().signatures
+							? "Οι τίτλοι τυπώνονται με τις υπογραφές της επιτροπής (από τους «Καθηγητές») και τη σφραγίδα (από το «Υπογραφές και αποφάσεις»)."
+							: "Οι τίτλοι υπογράφονται και σφραγίζονται με το χέρι. Για να τυπωθούν οι υπογραφές και η σφραγίδα από τα αρχεία, επιλέξτε «Υπογραφές και σφραγίδα από τα αρχεία»."}
+					</p>
 
 					<div class="flex flex-wrap items-end gap-3 rounded-xl bg-surface-muted p-3">
 						<span class="self-center text-sm font-bold">
