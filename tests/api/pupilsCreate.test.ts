@@ -24,7 +24,7 @@ afterAll(async () => {
 const create = async (body: Record<string, unknown>) => useTestAPI("Pupils.create", { RequestObject: body as never });
 
 test("--pupils create-- without ΑΜ: the next ΑΜ, not flagged, and old enrollments can be added", async () => {
-	const res = await create(pupil({ amka: fakeAmka(), birth_date: Date.UTC(2005, 2, 1) }));
+	const res = await create(pupil({ amka: fakeAmka(), birth_date: Date.UTC(2005, 2, 1), birth_place: "Λάρισα" }));
 	expect(res.status).toBe(200);
 	const { id, am } = (await getJson<APIResponse["Pupils.create"]>(res)).data;
 	created.push(id);
@@ -35,6 +35,7 @@ test("--pupils create-- without ΑΜ: the next ΑΜ, not flagged, and old enroll
 	expect(record.pupil.orphan_code).toBe("");
 	expect(record.pupil.needs_review).toBe(false);
 	expect(record.pupil.registration_url).toHaveLength(32);
+	expect(record.pupil.birth_place).toBe("Λάρισα");
 
 	// A year before the online register.
 	const enroll = await useTestAPI("Pupils.enroll", {

@@ -347,7 +347,7 @@ describe("edits and gaps", () => {
 	});
 
 	test("what is still missing goes once it is filled in", () => {
-		expect(degreeGaps(degree, null)).toEqual(["Δεν έχει αριθμό τίτλου", "Λείπει ο τόπος γέννησης (δεν υπάρχει στο Μαθητολόγιο)"]);
+		expect(degreeGaps(degree, null)).toEqual(["Δεν έχει αριθμό τίτλου", "Λείπει ο τόπος γέννησης: συμπληρώστε τον στο Μαθητολόγιο ή εδώ"]);
 		expect(degreeGaps({ ...degree, birth_place: "Ἀθήνας" }, 191)).toEqual([]);
 		const noGrade = degreeOf({ enrollments: BYZ_YEARS("2015-2016"), grade: "" }).degree;
 		expect(degreeGaps({ ...noGrade, birth_place: "Ἀθήνας" }, 191)).toEqual([

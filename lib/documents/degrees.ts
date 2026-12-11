@@ -106,7 +106,7 @@ export type DegreeInput = {
 	/** The candidate's ΒΑΘΜΟΣ in the Πρακτικό ('' while not given). */
 	grade: string;
 	teachers: { id: number; fullname: string; gender: Gender }[];
-	/** The birth place typed on the pupil's other titles, if any. */
+	/** The birth place for «ἐγεννήθη εἰς»: typed on the pupil's other titles, else the Μαθητολόγιο's (accusative). */
 	birthPlace?: string;
 };
 
@@ -394,7 +394,7 @@ export function diffDegree(defaults: Degree, edited: Degree): DegreeOverrides {
 export function degreeGaps(degree: Degree, number: number | null): string[] {
 	const gaps: string[] = [];
 	if (number === null) gaps.push("Δεν έχει αριθμό τίτλου");
-	if (!degree.birth_place.trim()) gaps.push("Λείπει ο τόπος γέννησης (δεν υπάρχει στο Μαθητολόγιο)");
+	if (!degree.birth_place.trim()) gaps.push("Λείπει ο τόπος γέννησης: συμπληρώστε τον στο Μαθητολόγιο ή εδώ");
 	if (!degree.grade.trim()) gaps.push("Λείπει ο βαθμός: συμπληρώστε τον στο «Πρακτικό απολυτηρίων» (στήλη ΒΑΘΜΟΣ) ή εδώ");
 	if (degree.narrative.includes(BLANK) || degree.birth_when.includes(BLANK)) gaps.push("Το κείμενο έχει κενά (……………) για συμπλήρωση");
 	return gaps;

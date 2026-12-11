@@ -230,6 +230,8 @@ export const z_PupilRegistrationForm = z.object({
 	last_name: z.string("Μη έγκυρο επώνυμο"),
 	fathers_name: z.string("Μη έγκυρο όνομα πατέρα"),
 	birth_date: z.number().int("Μη έγκυρη ημερομηνία γέννησης"),
+	/** «Τόπος γέννησης» as typed (nominative); left out by older clients ('' then). */
+	birth_place: z.string("Μη έγκυρος τόπος γέννησης").optional(),
 	telephone: z.string("Μη έγκυρο τηλέφωνο"),
 	cellphone: z.string("Μη έγκυρο κινητό τηλέφωνο"),
 	email: z.email("Μη έγκυρο email"),
@@ -295,6 +297,8 @@ export const z_Pupils = z.object({
 	/** «Μετεγγραφή»: the school year the pupil came by transfer ('' = not a transfer), and from where. */
 	transfer_year: z.string().optional(),
 	transfer_from: z.string().optional(),
+	/** «Τόπος γέννησης», as typed in the nominative ('' = not given; migration 0027). */
+	birth_place: z.string().optional(),
 });
 
 export const z_PupilEnrollments = z.object({
