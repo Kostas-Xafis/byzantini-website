@@ -554,7 +554,10 @@ The person data that used to live on `registrations` is split into two tables
     department's first enrollment above its starting class without the mark (not diploma years, not the transfer
     year). Routes `Certificates.pupil` / `placements` / `savePlacementDate`; the exam day is the only stored value
     (`exam_sheet_settings` key `placement_date:<school year>`, also set next to the year's decision in «Υπογραφές και
-    αποφάσεις»: `ExamSheets.decisions` / `saveDecisions` rows carry `exam_date`, a row without it keeps the stored day); the decision comes from `decision:<year>` and can be
+    αποφάσεις»: `ExamSheets.decisions` / `saveDecisions` rows carry `exam_date`, a row without it keeps the stored day;
+    the same rows carry `final_date`, the day of the απολυτήριες, key `final_date:<school year>`, principal's request:
+    a new «Πρακτικό απολυτηρίων» takes it as its day, and each Πρακτικό keeps its own, since those exams span several
+    days); the decision comes from `decision:<year>` and can be
     changed for one print. The father's name in the genitive by `fatherGenitive` (best effort, editable).
   - **Genitives are learned in every document** (principal's answer, 2026-12): «τοῦ Ἰωάννου», «Παναγιώτου», «Ζαχαρίου»,
     «Ἀνδρέου», «Σωκράτους»; everyday names and surnames keep the ending without ς («Παντελῆ», «Σωτήρη», «Ἠλία»,
@@ -563,7 +566,8 @@ The person data that used to live on `registrations` is split into two tables
 - **«Πρακτικό απολυτηρίων εξετάσεων»** (tab `praktiko-apolytirion`; migration 0018 `exam_minutes`; routes
   `ExamMinutes.*`; logic in `lib/documents/minutes.ts`, fixed text in `minutesText.ts`, monotonic, copied from the
   principal's files): one Πρακτικό per exam day and department (Βυζαντινή or one traditional instrument). A
-  new Πρακτικό lists nobody (`newMinutes`): the editor adds candidates one by one or «Όλοι οι ελεύθεροι»; the tab's
+  new Πρακτικό's day is the year's `final_date:` of «Υπογραφές και αποφάσεις» (`ExamMinutes.list` answers it as
+  `exam_date`; changed in the editor for another day). A new Πρακτικό lists nobody (`newMinutes`): the editor adds candidates one by one or «Όλοι οι ελεύθεροι»; the tab's
   table «… ανά τμήμα» counts per department how many are already in a Πρακτικό and starts a new one. Its
   candidates are the ones ticked in «Δελτία Υποψηφίων» of that year, both kinds (ΤΙΤΛΟΣ ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ, ΒΑΘΜΟΣ blank
   by default). The committee is stored «Επώνυμο Όνομα» in the nominative (for the signatures); the list at the top
@@ -733,17 +737,24 @@ The person data that used to live on `registrations` is split into two tables
 ## Αναδιαβάθμιση διδασκόντων (teacher upgrade to Καθηγητής)
 
 - The principal's request: a Δάσκαλος or Επιμελητής (`teachers.title` 1 / 2) who completes five school years of teaching
-  is upgraded to Καθηγητής by the ministry, on the school's letter. Tab «Αναδιαβάθμιση διδασκόντων» of «Έγγραφα Σχολής»
+  is upgraded to Καθηγητής by the ministry, on the school's letter. **Βυζαντινή only** (`UPGRADE_DEPARTMENTS`): the teachers
+  of Παραδοσιακή are «Καθηγητὲς Παραδοσιακῆς Μουσικῆς», neither the rule nor the Δάσκαλος wording applies (principal,
+  December 2026); the tab says so. Tab «Αναδιαβάθμιση διδασκόντων» of «Έγγραφα Σχολής»
   (`/admin/documents?tab=anavathmisi`, group «Διδάσκοντες», every admin, `src/components/admin/teacherUpgrade/`); migration
   0024 `teacher_ranks`; routes `TeacherRanks.*` (`lib/api/routes/teacherRanks.ts`); pure logic `lib/teachers/upgrade.ts`
   (client-safe, `tests/unit/teacherUpgrade.test.ts`).
-- **The years come from the register**: per department (Βυζαντινή / Παραδοσιακή), the school years a current teacher had
+- **The years come from the register**: per department (today only Βυζαντινή), the school years a current teacher had
   pupils (`pupil_enrollments.teacher_id`); the completed ones (before the running school year) count, the running one counts
   once it ends. The list shows them (years without pupils between two years with are marked), highlights five or more
   («συμπληρώνει πενταετία», four plus the running year: «κλείνει με το …»): only a hint, the secretariat decides. Επιμελητής
   years count too (the principal's letters do so).
-- **What the register cannot know** is `teacher_ranks` (one row per teacher, music type and rank: `from_year`, the ministry
-  `decision`), edited in «Βαθμίδες» (`TeacherRanks.save`, which also sets the rank today, `teachers.title`). Every completed
+- **What the register cannot know** is `teacher_ranks` (one row per teacher, music type, approval and rank: `from_year`, the
+  ministry `decision`), edited in «Βαθμίδες» (`TeacherRanks.save`, which also sets the rank today, `teachers.title`).
+  **Approvals (`track`, migration 0029)**: a teacher approved separately for several degrees («είχε 3 πτυχία»: the January
+  2026 letter names one teacher in β–γ as Δάσκαλος from 2019-2020 by one decision and in δ from 2020-2021 by another) has
+  one rank history per track («Προσθήκη πτυχίου», at most 3, `track_label` a note for the secretariat, never printed); the
+  letter names him once per track, each with the department's years from that track's first rank (the register cannot
+  tell a degree's pupils apart). `save` renumbers the tracks 0, 1, …; `promote` adds the Καθηγητής rank to every track. Every completed
   year belongs to the latest rank started by then; years before the first stored rank and years as Καθηγητής stay out of the
   letter; without stored ranks the rank today covers every year with a blank decision (a warning says so).
 - **The letter** (`buildUpgradeLetter`, as the principal's letters of 2026): protocol number and date, the ministry's address
@@ -754,7 +765,7 @@ The person data that used to live on `registrations` is split into two tables
   letter is stored. Signed with the certificates' `SignOff` (principal and stamp from «Υπογραφές και αποφάσεις»).
 - **After the approval**: «Ορισμός ως Καθηγητές» (`TeacherRanks.promote`) sets `teachers.title = 0` and stores the Καθηγητής
   rank (school year, decision) for the picked teachers in one batch. Undo: «Βαθμίδες» → «Τίτλος σήμερα» and untick the rank.
-- Release: apply 0024 remotely BEFORE deploying the site (`TeacherRanks.*` read the table).
+- Release: apply 0024 and 0029 remotely BEFORE deploying the site (`TeacherRanks.*` read the table and its `track` columns).
 
 ## Οδηγίες χρήσης (user guides in the admin panel)
 

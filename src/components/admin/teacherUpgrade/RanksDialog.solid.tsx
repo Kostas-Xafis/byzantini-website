@@ -2,9 +2,9 @@ import Dialog, { DialogCloseButton } from "@components/other/Dialog.solid";
 import Icon from "@components/other/Icon.solid";
 import { apiCall } from "@hooks/apiCall";
 import { schoolYearOf } from "@lib/pupils/years";
-import { RANK_ORDER, departmentRanks, rankOrderError, type RankTitle, type UpgradeTeacher } from "@lib/teachers/upgrade";
+import { MAX_TRACKS, RANK_ORDER, departmentTracks, rankOrderError, type RankTitle, type UpgradeTeacher } from "@lib/teachers/upgrade";
 import { teacherTitleByGender } from "@utilities/text";
-import { For, Show, createSignal } from "solid-js";
+import { For, Index, Show, createSignal } from "solid-js";
 import { hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import { fieldClass, labelClass } from "../voithimata/CertificateEditor.solid";
@@ -12,7 +12,8 @@ import { fieldClass, labelClass } from "../voithimata/CertificateEditor.solid";
 /**
  * «Βαθμίδες» of one teacher in one department (the «Αναδιαβάθμιση διδασκόντων» tab): the rank today (`teachers.title`)
  * and, for each rank held, from which school year and by which ministry decision (`TeacherRanks.save`). What the
- * register cannot know; the letter to the ministry quotes it.
+ * register cannot know; the letter to the ministry quotes it. A teacher approved more than once (one approval per
+ * degree, «Πτυχίο 1», «Πτυχίο 2», …) has one set of ranks per approval, and the letter names them once per approval.
  */
 
 type Props = {
@@ -28,6 +29,7 @@ type Props = {
 };
 
 type Draft = { held: boolean; from_year: string; decision: string };
+type TrackDraft = { label: string; ranks: Record<RankTitle, Draft> };
 
 const TITLE_ID = "teacher-ranks-title";
 
@@ -55,22 +57,40 @@ export default function RanksDialog(props: Props) {
 }
 
 function RanksForm(props: Props & { teacher: UpgradeTeacher }) {
-	const stored = departmentRanks(props.teacher.ranks, props.classId);
+	const stored = departmentTracks(props.teacher.ranks, props.classId);
 	const years = yearOptions(props.firstYear, props.currentYear);
 	const [title, setTitle] = createSignal<RankTitle>(props.teacher.title);
-	const [drafts, setDrafts] = createSignal<Record<RankTitle, Draft>>(
-		Object.fromEntries(
-			RANK_ORDER.map((t) => {
-				const rank = stored.find((r) => r.title === t);
-				return [t, { held: !!rank, from_year: rank?.from_year ?? (t === 0 ? props.currentYear : props.firstYear), decision: rank?.decision ?? "" }];
-			}),
+	const emptyTrack = (): TrackDraft => ({
+		label: "",
+		ranks: Object.fromEntries(
+			RANK_ORDER.map((t) => [t, { held: false, from_year: t === 0 ? props.currentYear : props.firstYear, decision: "" }]),
 		) as Record<RankTitle, Draft>,
+	});
+	const [tracks, setTracks] = createSignal<TrackDraft[]>(
+		stored.length === 0
+			? [emptyTrack()]
+			: stored.map((track) => {
+					const draft = emptyTrack();
+					draft.label = track.label;
+					for (const rank of track.ranks) draft.ranks[rank.title] = { held: true, from_year: rank.from_year, decision: rank.decision };
+					return draft;
+				}),
 	);
 	const [busy, setBusy] = createSignal(false);
 	const label = (t: RankTitle) => teacherTitleByGender(t, props.teacher.gender);
-	const update = (t: RankTitle, change: Partial<Draft>) => setDrafts((d) => ({ ...d, [t]: { ...d[t], ...change } }));
+	const update = (i: number, t: RankTitle, change: Partial<Draft>) =>
+		setTracks((all) => all.map((track, j) => (j === i ? { ...track, ranks: { ...track.ranks, [t]: { ...track.ranks[t], ...change } } } : track)));
+	const setLabel = (i: number, value: string) => setTracks((all) => all.map((track, j) => (j === i ? { ...track, label: value } : track)));
 	const ranks = () =>
-		RANK_ORDER.filter((t) => drafts()[t].held).map((t) => ({ title: t, from_year: drafts()[t].from_year, decision: drafts()[t].decision.trim() }));
+		tracks().flatMap((track, i) =>
+			RANK_ORDER.filter((t) => track.ranks[t].held).map((t) => ({
+				track: i,
+				track_label: track.label.trim(),
+				title: t,
+				from_year: track.ranks[t].from_year,
+				decision: track.ranks[t].decision.trim(),
+			})),
+		);
 	const invalid = () => rankOrderError(ranks());
 
 	const save = async () => {
@@ -115,54 +135,88 @@ function RanksForm(props: Props & { teacher: UpgradeTeacher }) {
 					</select>
 				</label>
 
-				<fieldset class="grid gap-3">
-					<legend class="mb-1 text-sm font-semibold">Ιστορικό βαθμίδων</legend>
-					<p class={hintClass}>
-						Από ποιο σχολικό έτος δίδαξε με κάθε βαθμίδα και με ποια απόφαση του Υπουργείου εγκρίθηκε (αριθμός πρωτοκόλλου και ημερομηνία, όπως
-						γράφεται στην επιστολή, π.χ. 123456/01.12.2020). Μόνο όσες βαθμίδες είχε.
-					</p>
-					<For each={RANK_ORDER}>
-						{(t) => (
-							<div
-								class="grid items-end gap-3 rounded-xl border border-line p-3 sm:grid-cols-[10rem_11rem_minmax(0,1fr)]"
-								classList={{ "bg-surface-muted": drafts()[t].held }}>
-								<label class="flex items-center gap-2 self-center font-semibold">
-									<input
-										type="checkbox"
-										class="size-4 accent-red-800"
-										checked={drafts()[t].held}
-										onChange={(e) => update(t, { held: e.currentTarget.checked })}
-									/>
-									{label(t)}
-								</label>
-								<label class={labelClass} classList={{ "opacity-50": !drafts()[t].held }}>
-									Από το σχολικό έτος
-									<select
-										class={fieldClass}
-										disabled={!drafts()[t].held}
-										value={drafts()[t].from_year}
-										onChange={(e) => update(t, { from_year: e.currentTarget.value })}>
-										<For each={years}>{(y) => <option value={y}>{y}</option>}</For>
-									</select>
-								</label>
-								<label class={labelClass} classList={{ "opacity-50": !drafts()[t].held }}>
-									Απόφαση του Υπουργείου
+				<p class={hintClass}>
+					Από ποιο σχολικό έτος δίδαξε με κάθε βαθμίδα και με ποια απόφαση του Υπουργείου εγκρίθηκε (αριθμός πρωτοκόλλου και ημερομηνία, όπως γράφεται
+					στην επιστολή, π.χ. 123456/01.12.2020). Μόνο όσες βαθμίδες είχε. Όποιος εγκρίθηκε ξεχωριστά για περισσότερα πτυχία έχει ένα ιστορικό για
+					κάθε πτυχίο («Προσθήκη πτυχίου»): η επιστολή τον αναφέρει μία φορά για το καθένα.
+				</p>
+
+				<Index each={tracks()}>
+					{(track, i) => (
+						<fieldset class="grid gap-3">
+							<legend class="mb-1 flex w-full flex-wrap items-center gap-2 text-sm font-semibold">
+								<span>{tracks().length > 1 ? `Ιστορικό βαθμίδων, πτυχίο ${i + 1}` : "Ιστορικό βαθμίδων"}</span>
+								<Show when={tracks().length > 1}>
+									<button
+										type="button"
+										class="ml-auto text-sm font-semibold text-danger underline underline-offset-4"
+										onClick={() => setTracks((all) => all.filter((_, j) => j !== i))}>
+										Αφαίρεση πτυχίου
+									</button>
+								</Show>
+							</legend>
+							<Show when={tracks().length > 1}>
+								<label class={`${labelClass} max-w-md`}>
+									Ποιο πτυχίο (σημείωση για τη Γραμματεία, δεν τυπώνεται)
 									<input
 										class={fieldClass}
-										disabled={!drafts()[t].held}
-										maxLength={120}
-										value={drafts()[t].decision}
-										placeholder="αριθμός/ημερομηνία"
-										onInput={(e) => update(t, { decision: e.currentTarget.value })}
+										maxLength={80}
+										value={track().label}
+										placeholder="π.χ. Πτυχίο Βυζαντινής Μουσικής"
+										onInput={(e) => setLabel(i, e.currentTarget.value)}
 									/>
 								</label>
-							</div>
-						)}
-					</For>
-					<Show when={invalid()}>
-						<p class="text-sm font-semibold text-amber-700 dark:text-amber-300">{invalid()}</p>
-					</Show>
-				</fieldset>
+							</Show>
+							<For each={RANK_ORDER}>
+								{(t) => (
+									<div
+										class="grid items-end gap-3 rounded-xl border border-line p-3 sm:grid-cols-[10rem_11rem_minmax(0,1fr)]"
+										classList={{ "bg-surface-muted": track().ranks[t].held }}>
+										<label class="flex items-center gap-2 self-center font-semibold">
+											<input
+												type="checkbox"
+												class="size-4 accent-red-800"
+												checked={track().ranks[t].held}
+												onChange={(e) => update(i, t, { held: e.currentTarget.checked })}
+											/>
+											{label(t)}
+										</label>
+										<label class={labelClass} classList={{ "opacity-50": !track().ranks[t].held }}>
+											Από το σχολικό έτος
+											<select
+												class={fieldClass}
+												disabled={!track().ranks[t].held}
+												value={track().ranks[t].from_year}
+												onChange={(e) => update(i, t, { from_year: e.currentTarget.value })}>
+												<For each={years}>{(y) => <option value={y}>{y}</option>}</For>
+											</select>
+										</label>
+										<label class={labelClass} classList={{ "opacity-50": !track().ranks[t].held }}>
+											Απόφαση του Υπουργείου
+											<input
+												class={fieldClass}
+												disabled={!track().ranks[t].held}
+												maxLength={120}
+												value={track().ranks[t].decision}
+												placeholder="αριθμός/ημερομηνία"
+												onInput={(e) => update(i, t, { decision: e.currentTarget.value })}
+											/>
+										</label>
+									</div>
+								)}
+							</For>
+						</fieldset>
+					)}
+				</Index>
+				<Show when={tracks().length < MAX_TRACKS}>
+					<button type="button" class={`${secondaryButtonClass} w-fit`} onClick={() => setTracks((all) => [...all, emptyTrack()])}>
+						<Icon name="plus" />
+						Προσθήκη πτυχίου
+					</button>
+				</Show>
+				<Show when={invalid()}>
+					<p class="text-sm font-semibold text-amber-700 dark:text-amber-300">{invalid()}</p>
+				</Show>
 			</form>
 
 			<footer class="flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4 max-sm:px-4">

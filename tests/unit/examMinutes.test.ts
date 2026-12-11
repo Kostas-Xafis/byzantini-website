@@ -200,6 +200,13 @@ describe("a new Πρακτικό", () => {
 		expect([doc.decision, doc.exam_time, doc.representative.name]).toEqual(["100/01.06.2026", "18:00", "Ζαχαρίου Μαρία"]);
 	});
 
+	test("the year's day of the απολυτήριες («Υπογραφές και αποφάσεις») is a new Πρακτικό's day; none: blank", () => {
+		const doc = newMinutes({ kind: "final", schoolYear: "2025-2026", department: "byz", examDate: "2026-06-18" });
+		expect(doc.exam_date).toBe("2026-06-18");
+		expect(doc.section).toBe("");
+		expect(newMinutes({ kind: "final", schoolYear: "2025-2026", department: "byz" }).exam_date).toBe("");
+	});
+
 	test("sortEntries keeps Πτυχία before Διπλώματα", () => {
 		const sorted = sortEntries(candidates.map((c) => ({ ...c })));
 		expect(sorted.map((c) => c.exam)).toEqual(["ptyxio", "ptyxio", "ptyxio", "diploma"]);

@@ -157,7 +157,7 @@ export const examMinutesRoutes = {
 					),
 					executeQuery<{ key: string; value: string }>("SELECT key, value FROM exam_sheet_settings WHERE key IN (?, ?, ?)", [
 						"director_teacher_id",
-						`placement_date:${year}`,
+						`${kind}_date:${year}`,
 						`decision:${year}`,
 					]),
 				]);
@@ -183,8 +183,9 @@ export const examMinutesRoutes = {
 						former: !!t.former,
 					})),
 					director_id: Number.isInteger(directorId) && directorId > 0 ? directorId : null,
-					// The κατατακτήριες' day and decision (stored for the certificates; `decision:<year>` is theirs, not the June exams').
-					exam_date: kind === "placement" ? setting(`placement_date:${year}`) : "",
+					// The year's exam day from «Υπογραφές και αποφάσεις» (`placement_date:` / `final_date:`): a new Πρακτικό's
+					// default. The decision only for the κατατακτήριες (`decision:<year>` is theirs, not the June exams').
+					exam_date: setting(`${kind}_date:${year}`),
 					decision: kind === "placement" ? setting(`decision:${year}`) : "",
 				};
 			}, "Σφάλμα κατά την ανάκτηση των πρακτικών"),

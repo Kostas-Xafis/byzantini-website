@@ -54,6 +54,8 @@ const settingKey = {
 	decision: (year: string) => `decision:${year}`,
 	/** The day of the year's κατατακτήριες (also saved from «Βεβαίωση κατάταξης», read by the certificates and minutes). */
 	placementDate: (year: string) => `placement_date:${year}`,
+	/** The (first) day of the year's απολυτήριες: the default day of a new «Πρακτικό απολυτηρίων» (each keeps its own). */
+	finalDate: (year: string) => `final_date:${year}`,
 	batch: (year: string, kind: ExamKind, department: string) => `batch:${year}:${kind}:${department}`,
 };
 
@@ -275,14 +277,16 @@ export const examSheetsRoutes = {
 	decisions: new APIServer({ method: "GET", path: "/exam-sheets/decisions", responseSchema: z_ExamDecisions }, [authenticateMiddleware], () =>
 		handlerResult(async () => {
 			const rows = await executeQuery<{ key: string; value: string }>(
-				"SELECT key, value FROM exam_sheet_settings WHERE key LIKE 'decision:%' OR key LIKE 'placement_date:%'",
+				"SELECT key, value FROM exam_sheet_settings WHERE key LIKE 'decision:%' OR key LIKE 'placement_date:%' OR key LIKE 'final_date:%'",
 			);
-			// One row per school year that has a decision or an exam day (the day is the certificates' `placement_date:`).
-			const years = new Map<string, { year: string; decision: string; exam_date: string }>();
+			// One row per school year that has a decision or an exam day (the κατατακτήριες' day is the certificates'
+			// `placement_date:`; the απολυτήριες' `final_date:`).
+			const years = new Map<string, { year: string; decision: string; exam_date: string; final_date: string }>();
 			for (const { key, value } of rows) {
 				const [prefix, year = ""] = key.split(/:(.*)/s);
-				const row = years.get(year) ?? { year, decision: "", exam_date: "" };
+				const row = years.get(year) ?? { year, decision: "", exam_date: "", final_date: "" };
 				if (prefix === "decision") row.decision = value;
+				else if (prefix === "final_date") row.final_date = value;
 				else row.exam_date = value;
 				years.set(year, row);
 			}
@@ -295,6 +299,7 @@ export const examSheetsRoutes = {
 			const db = getDb();
 			// The exam days are replaced only for the rows that carry one ('' clears it); the decisions all together.
 			const withDate = body.filter((row) => row.exam_date !== undefined);
+			const withFinal = body.filter((row) => row.final_date !== undefined);
 			await db.batch([
 				db.prepare("DELETE FROM exam_sheet_settings WHERE key LIKE 'decision:%'"),
 				...body
@@ -304,6 +309,10 @@ export const examSheetsRoutes = {
 				...withDate
 					.filter(({ exam_date }) => exam_date)
 					.map(({ year, exam_date }) => db.prepare(PUT_SETTING_SQL).bind(settingKey.placementDate(year), exam_date!)),
+				...withFinal.map(({ year }) => db.prepare("DELETE FROM exam_sheet_settings WHERE key = ?").bind(settingKey.finalDate(year))),
+				...withFinal
+					.filter(({ final_date }) => final_date)
+					.map(({ year, final_date }) => db.prepare(PUT_SETTING_SQL).bind(settingKey.finalDate(year), final_date!)),
 			]);
 			return "Οι αποφάσεις αποθηκεύτηκαν";
 		}, "Σφάλμα κατά την αποθήκευση των αποφάσεων"),

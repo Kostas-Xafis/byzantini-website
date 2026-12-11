@@ -317,13 +317,17 @@ export const degreeTitle = (exam: "ptyxio" | "diploma") => DEGREE_TITLES[exam];
 export const entryKey = (e: Pick<MinutesEntry, "pupil_id" | "exam">) => `${e.pupil_id ?? "-"}:${e.exam}`;
 
 /**
- * A new Πρακτικό of a department: the principal presides, the decision, the time and the representative come from the
- * year's last Πρακτικό (the same day's other department, usually). It lists nobody yet: the secretariat adds the
+ * A new Πρακτικό of a department: the principal presides, the day is the year's exam day of «Υπογραφές και
+ * αποφάσεις», the decision, the time and the representative come from the year's last Πρακτικό (the same day's other
+ * department, usually). It lists nobody yet: the secretariat adds the
  * candidates in the editor (one by one or «Όλοι οι ελεύθεροι»), since Βυζαντινή has two exam days and nothing is
  * chosen for them.
  */
 export function newMinutes(input: {
-	/** Placement: the year's exam day and decision (the certificates' `placement_date:` / `decision:` settings). */
+	/**
+	 * The year's exam day from «Υπογραφές και αποφάσεις» (`placement_date:` / `final_date:`): the new Πρακτικό's day,
+	 * changed in the editor when the exams span several days. Placement also: the decision (`decision:`).
+	 */
 	examDate?: string;
 	decision?: string;
 	/** Placement: the year's other Πρακτικά (their committee letters). */
@@ -348,7 +352,7 @@ export function newMinutes(input: {
 		school_year: input.schoolYear,
 		department: input.department,
 		department_title: title,
-		exam_date: (placement && input.examDate) || "",
+		exam_date: input.examDate || "",
 		exam_time: input.previous?.exam_time ?? "",
 		decision: (placement && input.decision) || input.previous?.decision || "",
 		name_order: placement ? "last_first" : defaultNameOrder(input.department),
