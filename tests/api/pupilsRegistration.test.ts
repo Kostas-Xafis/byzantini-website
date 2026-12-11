@@ -121,6 +121,22 @@ test("--registration-- a newsletter sign-up still waiting for its link is subscr
 	expect(rowOf()).toEqual({ confirmed: 1, confirm_token: null });
 });
 
+test("--registration-- the birth place is stored when given, and a later form without it keeps it", async () => {
+	const body = registration(fakeAmka(), { birth_place: " Λάρισα " });
+	const first = await post(body);
+	expect((await recordOf(first.pupilId)).pupil.birth_place).toBe("Λάρισα");
+
+	// The identified pupil's pre-fill carries it; a form that does not ask it (a lower class) leaves it (the contact
+	// details are refreshed even when the enrollment is already there).
+	const found = await getJson<APIResponse["Pupils.identify"]>(
+		await useTestAPI("Pupils.identify", { RequestObject: { by: "am", am: first.am!, proof: body.amka } }, false),
+	);
+	expect(found.data.pupil.birth_place).toBe("Λάρισα");
+	const { birth_place: _, ...without } = body;
+	await post({ ...without, identity: found.data.token } as never);
+	expect((await recordOf(first.pupilId)).pupil.birth_place).toBe("Λάρισα");
+});
+
 test("--registration-- the ΑΜΚΑ is exactly 11 digits", async () => {
 	for (const amka of ["12345678 90", "1234567890", "1234567890a"]) {
 		const res = await rawAPI("POST", "/pupils", registration(amka));

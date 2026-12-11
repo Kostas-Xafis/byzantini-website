@@ -212,6 +212,14 @@ function pupilInputs(): Record<string, InputProps> {
 		first_name: field("Όνομα", "first_name", "text", { required: true }),
 		fathers_name: field("Πατρώνυμο", "fathers_name", "text"),
 		birth_date: { label: "Ημερομηνία Γέννησης", name: "birth_date", type: "date", icon: "calendar" },
+		birth_place: {
+			label: "Τόπος Γέννησης",
+			name: "birth_place",
+			type: "text",
+			icon: "map-pin",
+			placeholder: "π.χ. Λάρισα",
+			tooltip: { message: ["Η πόλη ή το χωριό γέννησης, όπως το λέμε (π.χ. Λάρισα, Αμαρούσιο Αττικής). Τυπώνεται στα πτυχία."], position: "bottom" },
+		},
 		road: { label: "Οδός", name: "road", type: "text", icon: "map-pin" },
 		number: { label: "Αριθμός", name: "number", type: "number", icon: "hash" },
 		tk: { label: "Τ.Κ.", name: "tk", type: "number", icon: "hash" },
@@ -743,6 +751,7 @@ export default function PupilsPage() {
 					last_name: form.string("last_name"),
 					first_name: form.string("first_name"),
 					fathers_name: form.string("fathers_name"),
+					birth_place: form.string("birth_place", "").trim(),
 					road: form.string("road"),
 					number: form.number("number", 0),
 					tk: form.number("tk", 0),
@@ -829,6 +838,7 @@ export default function PupilsPage() {
 					last_name: form.string("last_name").trim(),
 					first_name: form.string("first_name").trim(),
 					fathers_name: form.string("fathers_name", ""),
+					birth_place: form.string("birth_place", "").trim(),
 					road: form.string("road", ""),
 					number: form.number("number", 0),
 					tk: form.number("tk", 0),
@@ -1437,6 +1447,9 @@ export default function PupilsPage() {
 												</Detail>
 												<Detail label="Πατρώνυμο">{data().pupil.fathers_name || "-"}</Detail>
 												<Detail label="Γέννηση">{formatDate(data().pupil.birth_date)}</Detail>
+												<Show when={data().pupil.birth_place}>
+													<Detail label="Τόπος γέννησης">{data().pupil.birth_place}</Detail>
+												</Show>
 												<Detail label="Φωτογραφίες">
 													<span
 														title={

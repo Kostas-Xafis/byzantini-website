@@ -5,6 +5,7 @@ import type { APIResourceStore } from "@hooks/createAPIResource.solid";
 import { useAPIClient, type APIClient } from "@hooks/useAPIClient.solid";
 import { classYearsByMusicType, MusicType, MusicTypeArr } from "@lib/classYears";
 import { isMinor } from "@lib/pupils/age";
+import { asksBirthPlace } from "@lib/pupils/birthPlace";
 import { AMKA_PATTERN } from "@lib/pupils/normalize";
 import { currentSchoolYear, currentSchoolYearShort, isRegistrationWindowOpen, REGISTRATION_WINDOW_LABEL } from "@lib/pupils/years";
 import { API, type APIArgs, type APIResponse } from "@routes/index.client";
@@ -21,6 +22,8 @@ import type { IconName } from "@lib/icons";
 import { SCHOOL_HOURS, secretariatPhones } from "@utilities/schema";
 
 const PREFIX = "RegForm";
+/** A department's class_id (0 Βυζαντινή, 1 Παραδοσιακή, 2 Ευρωπαϊκή). */
+const classIdOf = (type: MusicType) => MusicTypeArr.indexOf(type);
 type PupilIdentity = APIResponse["Pupils.identify"];
 const isPhone = window.matchMedia("(max-width: 640px)").matches;
 const genericInputs: Record<
@@ -117,6 +120,20 @@ const genericInputs: Record<
 		type: "date",
 		required: true,
 		icon: "calendar",
+	},
+	birth_place: {
+		label: "Τόπος Γέννησης",
+		name: "birth_place",
+		autocomplete: "off",
+		type: "text",
+		required: true,
+		icon: "map-pin",
+		placeholder: "π.χ. Λάρισα",
+		tooltip: {
+			message: ["Η πόλη ή το χωριό όπου γεννήθηκε ο μαθητής (π.χ. Λάρισα, Αμαρούσιο Αττικής). Γράφεται στο πτυχίο ή δίπλωμα."],
+			position: isPhone ? "top" : "left",
+		},
+		// Rendered on its own, only for the classes that lead to a title (`asksBirthPlace`).
 	},
 	road: {
 		label: "Οδός",
@@ -689,6 +706,7 @@ export function RegistrationForm() {
 			cellphone: "",
 			email: "",
 			birth_date: undefined as any,
+			birth_place: "",
 			road: "",
 			number: undefined as any,
 			tk: undefined as any,
@@ -782,6 +800,8 @@ export function RegistrationForm() {
 			cellphone: formData.string("cellphone"),
 			email: formData.string("email"),
 			birth_date: birthTime,
+			// Only asked for the classes that lead to a title; otherwise not sent (the record keeps what it has).
+			...(asksBirthPlace(classIdOf(musicType()), formData.string("class_year")) ? { birth_place: formData.string("birth_place", "").trim() } : {}),
 			road: formData.string("road"),
 			number: formData.number("number"),
 			tk: formData.number("tk"),
@@ -829,6 +849,7 @@ export function RegistrationForm() {
 									last_name: data.last_name,
 									fathers_name: data.fathers_name,
 									birth_date: data.birth_date,
+									birth_place: data.birth_place ?? "",
 									road: data.road,
 									number: data.number,
 									tk: data.tk,
@@ -1018,6 +1039,8 @@ export function RegistrationForm() {
 								{Object.values(genericInputs).map((input) => {
 									// A pupil without ΑΜ (new, or not given one yet) has nothing to fill in: the field is not shown at all.
 									if (input.name === "am" && withoutAm()) return null;
+									// Shown below, only for the classes that lead to a title.
+									if (input.name === "birth_place") return null;
 									// An identified pupil's ΑΜ is read-only, and so is the ΑΜΚΑ when it is known (both still submitted).
 									const locked = identified() && (input.name === "am" || (input.name === "amka" && amkaKnown()));
 									return (
@@ -1030,6 +1053,9 @@ export function RegistrationForm() {
 										/>
 									);
 								})}
+								<Show when={asksBirthPlace(classIdOf(musicType()), registrationData.class_year)}>
+									<Input {...genericInputs.birth_place} prefix={PREFIX} value={registrationData.birth_place ?? ""} />
+								</Show>
 								<For each={inputsByMusicType(musicType(), store, registrationData)}>
 									{(input) => <Input {...input} prefix={PREFIX} onchange={onFormInputsChange} />}
 								</For>

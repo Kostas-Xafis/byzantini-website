@@ -354,6 +354,15 @@ The person data that used to live on `registrations` is split into two tables
   before the online register. Their enrollments are added with «Νέα εγγραφή»,
   whose «Ημερομηνία Εγγραφής» defaults to today and takes the real day for a
   past year (years without a fee catalog are not priced).
+- **«Τόπος γέννησης»** (`pupils.birth_place`, migration 0027, the principal's answer of December 2026): typed in the
+  nominative, as people say it («Λάρισα», «Αμαρούσιο Αττικής»); '' = not given. The public form asks it (required)
+  **only for the classes that lead to a title** (owner's rule): Βυζαντινή from Ε' Έτος up, Παραδοσιακή from Β' Ανωτέρα
+  up, the diploma years included, never Ευρωπαϊκή (`asksBirthPlace` in `lib/pupils/birthPlace.ts`, from
+  `classYearsByMusicType` + `FINAL_CLASS`); otherwise the field is hidden and not sent. `Pupils.post` stores it on a new
+  pupil and replaces it on a returning one only when the form sends a non-empty value; `Pupils.identify` pre-fills it.
+  In the Μαθητολόγιο it is editable for every pupil («Επεξεργασία», «Νέος μαθητής») and the card shows it only when
+  set. The degree titles print it in the accusative (see «Πτυχία και Διπλώματα»). Release: apply 0027 remotely
+  BEFORE deploying the site (`Pupils.post` / `create` write the column).
 - **Fees (Δίδακτρα, docs/FEES.md)**: «Υπό Κατάταξη» is the `evaluation`
   status (`class_year = ''` until placement; display via `classYearLabel`
   in `lib/classYears.ts`), not a class year. Prices come from the versioned
@@ -632,8 +641,11 @@ The person data that used to live on `registrations` is split into two tables
   reaches every untouched field. «Επαναφορά» keeps the number and the birth place. Βυζαντινή's «Πρακτικό» and
   «Θεωρητικό» (`parts`) default to the Πρακτικό's ΒΑΘΜΟΣ and are edited one by one (they may differ, principal's
   answer): `overrides.parts` holds `null` for a part as computed (`diffDegree` / `mergeDegree`).
-- **Birth place** is not in the register: typed on the title (accusative, «Ἀμαρούσιον Ἀττικῆς»), always stored, and a
-  pupil's other titles take it as their default. **«Ἀρ. τίτλου»** is one running number across all titles (`degrees.number`,
+- **Birth place** («ἐγεννήθη εἰς …», accusative, polytonic: «Λάρισαν», «Ἀμαρούσιον Ἀττικῆς»): a value typed on the
+  title wins (always stored in its overrides); else the one typed on the pupil's other titles; else the Μαθητολόγιο's
+  `pupils.birth_place` turned into the accusative by `birthPlaceAccusative` (`lib/documents/birthPlace.ts`, best
+  effort: declines the name and an adjective before it, keeps a region in the genitive, a list of plural / neuter
+  names, a polytonic value as typed; unit-tested). **«Ἀρ. τίτλου»** is one running number across all titles (`degrees.number`,
   unique): `Degrees.number` numbers the ticked titles in list order from a start (default: one above the highest; the
   first time the secretariat types the next number of its book), 409 when a number belongs to a title not chosen. The
   list order (principal's answer): Βυζαντινή first, then the instruments (by name), then the singing; a department's
@@ -648,7 +660,8 @@ The person data that used to live on `registrations` is split into two tables
 - «Βεβαίωση πτυχίου» (`?tab=ptyxiou&year=&title=<key>`, under «Βεβαιώσεις»): from the merged title and its Πρακτικό
   (`buildDegreeCertificate`), edited and printed like the other certificates (nothing stored; `kind: "degree"` in
   `certificatePrint.ts`).
-- Release: apply migration 0023 remotely BEFORE deploying the site (every `Degrees.*` route reads the table).
+- Release: apply migrations 0023 and 0027 remotely BEFORE deploying the site (every `Degrees.*` route reads the table;
+  `Degrees.list` reads `pupils.birth_place`).
 
 ## Μαζικά email (campaigns from the admin panel)
 

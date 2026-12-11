@@ -1,3 +1,4 @@
+import { birthPlaceAccusative } from "@lib/documents/birthPlace";
 import { z } from "astro/zod";
 import { z_CertificateSigner, z_DegreeSave, z_DegreesList, z_DegreesNumber, z_ExamSheetSigner, z_MinutesSave, type z_DegreeEntry } from "@lib/api/schemas";
 import { buildDegree, degreeKey, degreeOrder, nextNumber, planNumbers, sortDegreeMinutes, type DegreeOverrides } from "@lib/documents/degrees";
@@ -71,8 +72,8 @@ export const degreesRoutes = {
 					 WHERE kind = 'final' AND school_year = ?`,
 					[year],
 				),
-				executeQuery<BuildPupil & { id: number }>(
-					`SELECT id, first_name, last_name, fathers_name, birth_date, am, orphan_code, transfer_year, transfer_from
+				executeQuery<BuildPupil & { id: number; birth_place: string }>(
+					`SELECT id, first_name, last_name, fathers_name, birth_date, am, orphan_code, transfer_year, transfer_from, birth_place
 					 FROM pupils WHERE id IN (${MINUTES_PUPILS})`,
 					[year],
 				),
@@ -176,7 +177,8 @@ export const degreesRoutes = {
 						minutes: { decision: row.decision, exam_date: row.exam_date, committee: minutes.committee, representative: minutes.representative },
 						grade: entry.grade,
 						teachers: signers,
-						birthPlace: birthPlaces.find((b) => b.pupil_id === pupil.id && b.key !== thisKey)?.place,
+						// Typed on another title of the pupil (checked for print), else the Μαθητολόγιο's, in the accusative.
+						birthPlace: birthPlaces.find((b) => b.pupil_id === pupil.id && b.key !== thisKey)?.place ?? birthPlaceAccusative(pupil.birth_place),
 					});
 					const own = titleOf.get(key);
 					degrees.push({

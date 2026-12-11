@@ -113,6 +113,7 @@ const z_PupilUpdate = z.object({
 	last_name: z.string("Μη έγκυρο επώνυμο").optional(),
 	fathers_name: z.string("Μη έγκυρο όνομα πατέρα").optional(),
 	birth_date: z.number().int("Μη έγκυρη ημερομηνία γέννησης").optional(),
+	birth_place: z.string("Μη έγκυρος τόπος γέννησης").trim().max(80, "Πολύ μεγάλος τόπος γέννησης").optional(),
 	road: z.string("Μη έγκυρος δρόμος").optional(),
 	number: z.number().int().min(0, "Μη έγκυρος αριθμός").optional(),
 	tk: z.number().int().min(0, "Μη έγκυρος ταχυδρομικός κώδικας").optional(),
@@ -200,6 +201,8 @@ const z_PupilPost = z_PupilRegistrationForm
 		last_name: requiredText("Συμπληρώστε το επώνυμο", 80),
 		first_name: requiredText("Συμπληρώστε το όνομα", 80),
 		fathers_name: requiredText("Συμπληρώστε το πατρώνυμο", 80),
+		// The form asks it only for the classes that lead to a title (`asksBirthPlace`); left out = the record keeps its own.
+		birth_place: z.string("Μη έγκυρος τόπος γέννησης").trim().max(80, tooLong(80)).optional(),
 		telephone: z.string("Μη έγκυρο τηλέφωνο").trim().max(20, tooLong(20)),
 		cellphone: requiredText("Συμπληρώστε το κινητό τηλέφωνο", 20),
 		email: z.email("Μη έγκυρο email").max(80, tooLong(80)),
@@ -416,6 +419,7 @@ const z_PupilIdentity = z.object({
 		last_name: true,
 		fathers_name: true,
 		birth_date: true,
+		birth_place: true,
 		road: true,
 		number: true,
 		tk: true,
@@ -440,7 +444,21 @@ async function identityOf(pupil: Pupils, amka: string): Promise<PupilIdentity> {
 		am: pupil.am === null ? "" : String(pupil.am),
 		amka,
 		last_class_id: latest?.class_id ?? null,
-		pupil: { first_name, last_name, fathers_name, birth_date, road, number, tk, region, telephone, cellphone, email, media_consent },
+		pupil: {
+			first_name,
+			last_name,
+			fathers_name,
+			birth_date,
+			birth_place: pupil.birth_place ?? "",
+			road,
+			number,
+			tk,
+			region,
+			telephone,
+			cellphone,
+			email,
+			media_consent,
+		},
 	};
 }
 
@@ -490,7 +508,7 @@ const NEXT_AM_SQL = `CASE WHEN NOT EXISTS (SELECT 1 FROM pupils WHERE am = 1) TH
 	ELSE (SELECT MIN(p.am) + 1 FROM pupils p WHERE p.am < ?1 AND NOT EXISTS (SELECT 1 FROM pupils q WHERE q.am = p.am + 1)) END`;
 
 /** A new pupil's row (`values` of `insertWithNextAm`, or `Pupils.create` with a typed ΑΜ). */
-const INSERT_PUPIL = `INSERT INTO pupils (am, orphan_code, first_name, last_name, fathers_name, birth_date, road, number, tk, region, telephone, cellphone, email, amka, registration_url, needs_review, review_note, created_at, updated_at, media_consent, media_consent_at, stopped_year, transfer_year, transfer_from) VALUES (???)`;
+const INSERT_PUPIL = `INSERT INTO pupils (am, orphan_code, first_name, last_name, fathers_name, birth_date, road, number, tk, region, telephone, cellphone, email, amka, registration_url, needs_review, review_note, created_at, updated_at, media_consent, media_consent_at, stopped_year, transfer_year, transfer_from, birth_place) VALUES (???)`;
 
 /**
  * Runs `write`, a batch that numbers a pupil with `NEXT_AM_SQL`, again when two registrations at the same moment picked
@@ -849,6 +867,8 @@ export const pupilsRoutes = {
 					stopped_year: body.stopped_year ?? "",
 					transfer_year: body.transfer_year ?? "",
 					transfer_from: body.transfer_from ?? "",
+					// Last: INSERT_PUPIL's column order.
+					birth_place: body.birth_place ?? "",
 				});
 				const { insertId, am: given } =
 					am !== null ? { insertId: (await T.executeQuery(INSERT_PUPIL, row(am))).insertId, am } : await insertWithNextAm(row);
@@ -1044,8 +1064,23 @@ export const pupilsRoutes = {
 					const statements: BatchStatement[] = [
 						// Re-registration: refresh the contact details from this year's form.
 						[
-							`UPDATE pupils SET fathers_name=?, telephone=?, cellphone=?, email=?, road=?, number=?, tk=?, region=?, amka=?, updated_at=? WHERE id=?`,
-							[body.fathers_name, body.telephone, body.cellphone, body.email, body.road, body.number, body.tk, body.region, amka, now, pupilId],
+							// The birth place only when given (older clients send none; an empty one never erases the record's).
+							`UPDATE pupils SET fathers_name=?, telephone=?, cellphone=?, email=?, road=?, number=?, tk=?, region=?, amka=?,
+							 birth_place = COALESCE(NULLIF(?, ''), birth_place), updated_at=? WHERE id=?`,
+							[
+								body.fathers_name,
+								body.telephone,
+								body.cellphone,
+								body.email,
+								body.road,
+								body.number,
+								body.tk,
+								body.region,
+								amka,
+								body.birth_place ?? "",
+								now,
+								pupilId,
+							],
 						],
 					];
 					// A minor's parent answered the photo/video question again: this year's answer replaces the last one.
@@ -1087,6 +1122,8 @@ export const pupilsRoutes = {
 						stopped_year: "",
 						transfer_year: "",
 						transfer_from: "",
+						// Last: INSERT_PUPIL's column order.
+						birth_place: body.birth_place ?? "",
 					});
 					const { insertId, am, results } = await insertWithNextAm(row, (am) => [enrollmentOf("am", am), RECOUNT_ENROLLMENTS]);
 					pupilAm = am;
