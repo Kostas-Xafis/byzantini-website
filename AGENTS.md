@@ -593,10 +593,17 @@ The person data that used to live on `registrations` is split into two tables
   «Φοίτηση» (each department's years and last class). Status: `active` (enrolled in the running school year or later),
   `stopped` («Διέκοψε»), `finished` (the last year was a department's last class: Ε' Έτος, Β' Ανωτέρα, the second
   diploma year; no degree is recorded anywhere, so the notes say «Τελευταία τάξη», never «Πτυχίο»), `left`, `none` (no
-  enrollment). Notes: «Μετεγγραφή <έτος> από <σχολή>», «Διέκοψε μετά το <έτος>», «Τελευταία τάξη: …».
+  enrollment). Notes: «Μετεγγραφή <έτος> από <σχολή>», «Διέκοψε μετά το <έτος>», «Τελευταία τάξη: …» (kept: a title may not be issued).
+  Column «ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ» (`titles`, a default column, principal's wish): the titles of the `degrees` table, read by
+  `PupilRegister.list` (one more query, `degrees` is only read), as «Πτυχίο Βυζαντινής 2026 (Αρ. 267)» / «Δίπλωμα Λαούτο 2026
+  (Αρ. 268)» (`titleText`), several per pupil, oldest first. **Only a title with a number counts as issued**: a `degrees` row
+  also exists for a title that was merely edited and may never be printed, and the number is what the school's book holds.
+  Titles from before the platform are not in the table, so they do not show.
 - Filters and columns live in the URL, the same for the tab and the print page (`q`, `am_from`, `am_to`, `year_from`,
   `year_to`, `dept` = `0` | `1` | `1:<instrument>` | `2` …, `status`, `cols`). With a department, the year range is the
-  first year in that department. Pupils without ΑΜ are listed apart and never printed. `REGISTER_COLUMNS`: the defaults
+  first year in that department. Pupils without ΑΜ, and pupils with an ΑΜ but no enrollment (status `none`, principal's decision: not printed), are listed apart
+  under the table (`withoutAm`, `withoutEnrollment`) and never printed; `filterRegister` never returns them and «Χωρίς εγγραφή»
+  is no status filter. Pupils who stopped stay in. `REGISTER_COLUMNS`: the defaults
   are the principal's columns without address, phone, e-mail and «Φοίτηση»; printed widths in mm (`columnWidths`:
   numbers and dates keep theirs, the text columns share the rest, each above its minimum).
 - Printing: `/admin/mitroo/print?…` (`RegisterPrint.solid.tsx`, `register.css`): landscape A4 through the named page

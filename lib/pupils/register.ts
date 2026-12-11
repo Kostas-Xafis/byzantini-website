@@ -62,6 +62,9 @@ export const STATUS_LABELS: Record<RegisterStatus, string> = {
 	none: "Χωρίς εγγραφή",
 };
 
+/** A title issued on the platform (`degrees` row with a number): the input of `titlesOf`. */
+export type RegisterDegreeInput = { pupil_id: number; school_year: string; kind: string; instrument_id: number; number: number | null };
+
 /** One department a pupil attended (Βυζαντινή, or an instrument / lesson of Παραδοσιακή or Ευρωπαϊκή). */
 export type RegisterDepartment = {
 	class_id: number;
@@ -99,6 +102,8 @@ export type RegisterRow = {
 	transfer_year: string;
 	transfer_from: string;
 	notes: string[];
+	/** The titles issued to the pupil, «Πτυχίο Βυζαντινής 2026 (Αρ. 267)», oldest first. */
+	titles: string[];
 };
 
 /** The last class of each department's studies: the Πτυχίο years and the Δίπλωμα years. */
@@ -156,9 +161,22 @@ type BuildInput = {
 	instruments: Record<number, string>;
 	/** Teacher names by id. */
 	teachers: Record<number, string>;
+	/** The titles of the `degrees` table; only the numbered ones (issued) are shown. */
+	degrees?: RegisterDegreeInput[];
 	/** The running school year ('2026-2027'): an enrollment in it or later means the pupil attends. */
 	currentYear: string;
 };
+
+/**
+ * «Πτυχίο Βυζαντινής 2026 (Αρ. 267)», «Δίπλωμα Λαούτο 2026 (Αρ. 268)»: the kind, the department (Βυζαντινή, else the
+ * instrument or lesson), the year of the exams (the school year's second year) and the title's number.
+ */
+export function titleText(d: RegisterDegreeInput, instruments: Record<number, string>): string {
+	const kind = d.kind === "diploma" ? "Δίπλωμα" : "Πτυχίο";
+	const department = d.instrument_id === 0 ? "Βυζαντινής" : (instruments[d.instrument_id] ?? "");
+	const year = d.school_year.split("-")[1] ?? d.school_year;
+	return `${[kind, department, year].filter(Boolean).join(" ")} (Αρ. ${d.number})`;
+}
 
 /** One row of the register per pupil: those with an ΑΜ in ΑΜ order, then the ones without (by review code, name). */
 export function buildRegisterRows(input: BuildInput): RegisterRow[] {
@@ -167,6 +185,14 @@ export function buildRegisterRows(input: BuildInput): RegisterRow[] {
 		const list = enrollmentsOf.get(e.pupil_id);
 		if (list) list.push(e);
 		else enrollmentsOf.set(e.pupil_id, [e]);
+	}
+
+	const titlesOf = new Map<number, RegisterDegreeInput[]>();
+	for (const d of input.degrees ?? []) {
+		if (d.number === null || d.number <= 0) continue;
+		const list = titlesOf.get(d.pupil_id);
+		if (list) list.push(d);
+		else titlesOf.set(d.pupil_id, [d]);
 	}
 
 	const rows = input.pupils.map((pupil): RegisterRow => {
@@ -241,6 +267,9 @@ export function buildRegisterRows(input: BuildInput): RegisterRow[] {
 			transfer_year: pupil.transfer_year,
 			transfer_from: pupil.transfer_from.trim(),
 			notes,
+			titles: (titlesOf.get(pupil.id) ?? [])
+				.sort((a, b) => a.school_year.localeCompare(b.school_year) || a.kind.localeCompare(b.kind) || a.number! - b.number!)
+				.map((d) => titleText(d, input.instruments)),
 		};
 	});
 
@@ -292,6 +321,7 @@ export const REGISTER_COLUMNS = [
 	{ id: "studies", label: "Φοίτηση", fixed: false, default: false, width: 85, min: 36, keep: false },
 	{ id: "phone", label: "Τηλέφωνο", fixed: false, default: false, width: 37, min: 22, keep: false },
 	{ id: "email", label: "e-mail", fixed: false, default: false, width: 48, min: 28, keep: false },
+	{ id: "titles", label: "ΠΤΥΧΙΟ / ΔΙΠΛΩΜΑ", fixed: false, default: true, width: 40, min: 26, keep: false },
 	{ id: "notes", label: "Παρατηρήσεις", fixed: false, default: true, width: 56, min: 26, keep: false },
 ] as const;
 
@@ -374,6 +404,8 @@ export function cellLines(row: RegisterRow, column: RegisterColumnId): string[] 
 			return [row.phone];
 		case "email":
 			return [row.email];
+		case "titles":
+			return row.titles;
 		case "notes":
 			return row.notes;
 	}
@@ -407,8 +439,7 @@ export const STATUS_FILTERS: { value: RegisterStatusFilter; label: string }[] = 
 	{ value: "transfer", label: "Μετεγγραφές" },
 	{ value: "finished", label: "Τελευταία τάξη" },
 	{ value: "left", label: "Δεν φοιτούν" },
-	{ value: "none", label: "Χωρίς εγγραφή" },
-];
+]; // «Χωρίς εγγραφή» is no filter: those pupils are listed apart, never printed (`withoutEnrollment`).
 
 const SCHOOL_YEAR = /^(\d{4})-(\d{4})$/;
 const isSchoolYear = (value: string) => {
@@ -459,7 +490,8 @@ const departmentMatches = (d: RegisterDepartment, department: string) => {
 };
 
 /**
- * The register's rows that match: only pupils with an ΑΜ (the others are listed apart, `withoutAm`), in ΑΜ order.
+ * The register's rows that match: only pupils with an ΑΜ and an enrollment (the others are listed apart, `withoutAm` and
+ * `withoutEnrollment`), in ΑΜ order.
  * With a department, the year range is the pupil's first year in that department (the new pupils of Παραδοσιακή in
  * 2024-2025 include a Βυζαντινή pupil who began an instrument that year); without one, the pupil's first year.
  */
@@ -468,7 +500,7 @@ export function filterRegister(rows: readonly RegisterRow[], filters: RegisterFi
 	const amQuery = /^\d+$/.test(query) ? Number(query) : null;
 	const tokens = amQuery === null ? tokenizeQuery(query) : [];
 	return rows.filter((row) => {
-		if (row.am === null) return false;
+		if (row.am === null || row.status === "none") return false;
 		if (filters.am_from !== null && row.am < filters.am_from) return false;
 		if (filters.am_to !== null && row.am > filters.am_to) return false;
 		if (amQuery !== null && row.am !== amQuery) return false;
@@ -492,6 +524,9 @@ export function filterRegister(rows: readonly RegisterRow[], filters: RegisterFi
 
 /** The pupils without an ΑΜ (review codes): never mixed into the register. */
 export const withoutAm = (rows: readonly RegisterRow[]) => rows.filter((row) => row.am === null);
+
+/** The pupils with an ΑΜ but no enrollment at all (principal's decision): listed apart, never printed. */
+export const withoutEnrollment = (rows: readonly RegisterRow[]) => rows.filter((row) => row.am !== null && row.status === "none");
 
 export type DepartmentOption = {
 	value: string;

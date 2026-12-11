@@ -16,6 +16,7 @@ import {
 	formatDate,
 	splitPages,
 	withoutAm,
+	withoutEnrollment,
 	type RegisterEnrollmentInput,
 	type RegisterFilters,
 	type RegisterPupilInput,
@@ -101,6 +102,31 @@ describe("buildRegisterRows", () => {
 	test("rows in ΑΜ order, the pupils without ΑΜ last", () => {
 		expect(rows.map((r) => r.am ?? r.code)).toEqual([1, 2, 3, 4, 5, "000-Ο1"]);
 		expect(withoutAm(rows).map((r) => r.code)).toEqual(["000-Ο1"]);
+	});
+
+	test("pupils with an ΑΜ but no enrollment are listed apart and never in a filtered list", () => {
+		expect(withoutEnrollment(rows).map((r) => r.am)).toEqual([4]);
+		expect(filterRegister(rows, EMPTY_FILTERS).map((r) => r.am)).toEqual([1, 2, 3, 5]);
+		expect(filterRegister(rows, filters({ status: "stopped" })).map((r) => r.am)).toEqual([2]);
+	});
+
+	test("titles: only numbered ones, oldest first, with the department and the exam year", () => {
+		const p = pupil({ am: 20 });
+		const [row] = buildRegisterRows({
+			pupils: [p],
+			enrollments: [enrollment(p.id, "2025-2026", "Ε' Έτος")],
+			instruments: INSTRUMENTS,
+			teachers: TEACHERS,
+			currentYear: CURRENT,
+			degrees: [
+				{ pupil_id: p.id, school_year: "2025-2026", kind: "diploma", instrument_id: 2, number: 268 },
+				{ pupil_id: p.id, school_year: "2025-2026", kind: "ptyxio", instrument_id: 0, number: 267 },
+				{ pupil_id: p.id, school_year: "2025-2026", kind: "ptyxio", instrument_id: 33, number: null },
+				{ pupil_id: p.id + 99, school_year: "2025-2026", kind: "ptyxio", instrument_id: 0, number: 300 },
+			],
+		});
+		expect(cellLines(row!, "titles")).toEqual(["Δίπλωμα Λαούτο 2026 (Αρ. 268)", "Πτυχίο Βυζαντινής 2026 (Αρ. 267)"]);
+		expect(build([p], [])[0]!.titles).toEqual([]);
 	});
 
 	test("first enrollment: date, departments of the first year, teacher, placement", () => {
@@ -221,12 +247,12 @@ describe("URL parameters", () => {
 
 	test("columns: the defaults without a parameter, the fixed ones always", () => {
 		const defaults = columnsFromParam(null);
-		expect(defaults.map((c) => c.id)).toEqual(["am", "last_name", "first_name", "father", "born", "enrolled", "entry", "teacher", "notes"]);
+		expect(defaults.map((c) => c.id)).toEqual(["am", "last_name", "first_name", "father", "born", "enrolled", "entry", "teacher", "titles", "notes"]);
 		expect(columnsParam(defaults)).toBeNull();
 		const picked = columnsFromParam("email,phone,bogus");
 		expect(picked.map((c) => c.id)).toEqual(["am", "last_name", "first_name", "phone", "email"]);
 		expect(columnsParam(picked)).toBe("phone,email");
-		expect(columnsParam(REGISTER_COLUMNS)).toBe("father,born,address,enrolled,entry,teacher,studies,phone,email,notes");
+		expect(columnsParam(REGISTER_COLUMNS)).toBe("father,born,address,enrolled,entry,teacher,studies,phone,email,titles,notes");
 	});
 
 	test("printed widths: the numbers and dates keep theirs, the text columns share the rest", () => {

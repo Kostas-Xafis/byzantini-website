@@ -1,5 +1,5 @@
 import { z } from "astro/zod";
-import { REGISTER_STATUSES, buildRegisterRows, type RegisterEnrollmentInput, type RegisterPupilInput } from "@lib/pupils/register";
+import { REGISTER_STATUSES, buildRegisterRows, type RegisterDegreeInput, type RegisterEnrollmentInput, type RegisterPupilInput } from "@lib/pupils/register";
 import { currentSchoolYear } from "@lib/pupils/years";
 import { executeQuery } from "@lib/utils.server";
 import { APIServer, handlerResult } from "./APIServer";
@@ -43,6 +43,7 @@ const z_RegisterRow = z.object({
 	transfer_year: z.string(),
 	transfer_from: z.string(),
 	notes: z.array(z.string()),
+	titles: z.array(z.string()),
 });
 
 const z_PupilRegister = z.object({
@@ -58,17 +59,20 @@ const ENROLLMENT_COLUMNS = "pupil_id, registration_year, class_id, class_year, i
 export const pupilRegisterRoutes = {
 	list: new APIServer({ method: "GET", path: "/pupil-register", responseSchema: z_PupilRegister }, [authenticateMiddleware], () =>
 		handlerResult(async () => {
-			const [pupils, enrollments, instruments, teachers] = await Promise.all([
+			const [pupils, enrollments, instruments, teachers, degrees] = await Promise.all([
 				executeQuery<RegisterPupilInput>(`SELECT ${PUPIL_COLUMNS} FROM pupils`),
 				executeQuery<RegisterEnrollmentInput>(`SELECT ${ENROLLMENT_COLUMNS} FROM pupil_enrollments`),
 				executeQuery<{ id: number; name: string }>("SELECT id, name FROM instruments"),
 				executeQuery<{ id: number; fullname: string }>("SELECT id, fullname FROM teachers"),
+				// Only the titles given a number count as issued (a row exists for an edited title too, which may never be printed).
+				executeQuery<RegisterDegreeInput>("SELECT pupil_id, school_year, kind, instrument_id, number FROM degrees WHERE number IS NOT NULL"),
 			]);
 			const currentYear = currentSchoolYear();
 			return {
 				current_year: currentYear,
 				rows: buildRegisterRows({
 					pupils,
+					degrees,
 					enrollments,
 					instruments: Object.fromEntries(instruments.map((i) => [i.id, i.name])),
 					teachers: Object.fromEntries(teachers.map((t) => [t.id, t.fullname])),

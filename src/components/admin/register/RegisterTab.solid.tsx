@@ -14,6 +14,7 @@ import {
 	filtersToParams,
 	firstYearOptions,
 	withoutAm,
+	withoutEnrollment,
 	type RegisterColumnId,
 	type RegisterFilters,
 	type RegisterRow,
@@ -51,6 +52,7 @@ const CELL_CLASS: Record<RegisterColumnId, string> = {
 	studies: "min-w-80",
 	phone: "whitespace-nowrap",
 	email: "min-w-48 break-all",
+	titles: "min-w-56",
 	notes: "min-w-72",
 };
 
@@ -98,6 +100,7 @@ export default function RegisterTab() {
 	const matching = createMemo(() => (rows() ? filterRegister(rows()!, filters()) : []));
 	const shown = createMemo(() => (showAll() ? matching() : matching().slice(0, FIRST_ROWS)));
 	const orphans = createMemo(() => (rows() ? withoutAm(rows()!) : []));
+	const unenrolled = createMemo(() => (rows() ? withoutEnrollment(rows()!) : []));
 	const departments = createMemo(() => departmentOptions(rows() ?? []));
 	const years = createMemo(() => [...firstYearOptions(rows() ?? [])].reverse());
 	const amSpan = () => {
@@ -325,6 +328,31 @@ export default function RegisterTab() {
 							Εμφάνιση όλων ({number(matching().length)})
 						</button>
 					</Show>
+				</Show>
+
+				<Show when={unenrolled().length > 0}>
+					<section class="grid gap-2 rounded-xl border border-dashed border-line p-4" aria-labelledby="register-without-enrollment">
+						<h3 id="register-without-enrollment" class="font-semibold">
+							Χωρίς εγγραφή ({unenrolled().length})
+						</h3>
+						<p class={hintClass}>Έχουν Αριθμό Μητρώου αλλά καμία εγγραφή στο Μαθητολόγιο. Δεν μπαίνουν στη λίστα ούτε τυπώνονται.</p>
+						<ul class="grid divide-y divide-line">
+							<For each={unenrolled()}>
+								{(row) => (
+									<li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+										<span class="font-mono text-ink-muted">{row.am}</span>
+										<span class="font-semibold">
+											{row.last_name} {row.first_name}
+										</span>
+										<a class={`${secondaryButtonClass} ml-auto`} href={`/admin/pupils?pupil=${row.id}`} target="_blank" rel="noopener">
+											<Icon name="external-link" />
+											Καρτέλα
+										</a>
+									</li>
+								)}
+							</For>
+						</ul>
+					</section>
 				</Show>
 
 				<Show when={orphans().length > 0}>
