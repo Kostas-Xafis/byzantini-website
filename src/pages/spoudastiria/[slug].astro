@@ -240,14 +240,14 @@ const pill =
 					<h2 id="others-title" class="sub-heading">
 						Άλλα σπουδαστήρια
 					</h2>
-					<ul class="flex flex-wrap gap-2">
+					<ul class="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
 						{others.map((l) => (
 							<li>
 								<a
 									href={l.href}
-									class="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-red-950 ring-1 ring-red-900/15 shadow-sm shadow-red-950/5 transition-colors hover:bg-red-900 hover:text-red-50">
-									<Icon name="map-pin" class="text-[0.9em] opacity-70" />
-									{l.name}
+									class="flex items-start gap-2 py-1.5 text-base max-sm:text-sm font-medium text-red-900 underline decoration-red-900/30 underline-offset-4 hover:decoration-red-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900">
+									<Icon name="map-pin" class="mt-0.5 shrink-0 opacity-70" />
+									<span class="min-w-0 [word-break:break-word]">{l.name}</span>
 								</a>
 							</li>
 						))}

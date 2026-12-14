@@ -3,7 +3,8 @@ import { DEPARTMENT_LABELS, emptyGroup, MAX_GROUPS, type AudienceGroup, type Dep
 import { classYearsForClassId } from "@lib/classYears";
 import { currentSchoolYear } from "@lib/pupils/years";
 import type { APIResponse } from "@routes/index.client";
-import { For, Index, Match, Show, Switch, createSignal, type JSX } from "solid-js";
+import { For, Index, Match, Show, Switch, type JSX } from "solid-js";
+import MultiSelect from "../MultiSelect.solid";
 import { hintClass, secondaryButtonClass } from "../Panel.solid";
 
 /**
@@ -14,6 +15,8 @@ import { hintClass, secondaryButtonClass } from "../Panel.solid";
 export type CampaignOptions = APIResponse["EmailCampaigns.options"];
 
 const toggled = <T,>(list: readonly T[], value: T): T[] => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
+
+const asOptions = (names: readonly string[]) => names.map((name) => ({ value: name, name }));
 
 const selectClass = "w-full max-w-sm rounded-lg border border-line bg-surface px-3 py-2 text-ink focus:outline-hidden focus:ring-2 focus:ring-accent-ink/40";
 
@@ -31,6 +34,7 @@ function Choice(props: { checked: boolean; onChange: () => void; children: JSX.E
 	);
 }
 
+/** A few fixed choices side by side; a longer or growing list is a `MultiSelect`. */
 function Field(props: { label: string; hint?: string; children: JSX.Element }) {
 	return (
 		<fieldset class="grid min-w-0 gap-2">
@@ -39,38 +43,6 @@ function Field(props: { label: string; hint?: string; children: JSX.Element }) {
 			</legend>
 			<div class="flex flex-wrap gap-2">{props.children}</div>
 		</fieldset>
-	);
-}
-
-/** Picks from a long list one by one; what is picked shows as removable items. */
-function Picker(props: { label: string; placeholder: string; options: { id: number; name: string }[]; value: number[]; onChange: (value: number[]) => void }) {
-	const nameOf = (id: number) => props.options.find((o) => o.id === id)?.name ?? `#${id}`;
-	return (
-		<Field label={props.label} hint={props.value.length ? "" : "(όλοι)"}>
-			<For each={props.value}>
-				{(id) => (
-					<button
-						type="button"
-						class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-accent-ink bg-accent-soft px-3 py-1.5 text-sm font-semibold text-accent-ink"
-						aria-label={`Αφαίρεση: ${nameOf(id)}`}
-						onClick={() => props.onChange(props.value.filter((v) => v !== id))}>
-						{nameOf(id)}
-						<Icon name="close" class="text-xs" />
-					</button>
-				)}
-			</For>
-			<select
-				class={selectClass}
-				aria-label={props.label}
-				onChange={(e) => {
-					const id = Number(e.currentTarget.value);
-					e.currentTarget.value = "";
-					if (id) props.onChange([...props.value, id]);
-				}}>
-				<option value="">{props.placeholder}</option>
-				<For each={props.options.filter((o) => !props.value.includes(o.id))}>{(o) => <option value={o.id}>{o.name}</option>}</For>
-			</select>
-		</Field>
 	);
 }
 
@@ -93,29 +65,22 @@ function YearSelect(props: { label: string; none: string; years: string[]; value
 }
 
 function StudentsFields(props: { group: StudentsGroup; options: CampaignOptions; update: (patch: Partial<StudentsGroup>) => void }) {
-	const [allYears, setAllYears] = createSignal(false);
-	const years = () => props.options.years.filter((year, i) => allYears() || i < 5 || props.group.years.includes(year));
 	const department = (id: number) => props.group.departments.find((d) => d.class_id === id);
 	const setDepartment = (id: number, next: DepartmentChoice | null) =>
 		props.update({
 			departments: [...props.group.departments.filter((d) => d.class_id !== id), ...(next ? [next] : [])].sort((a, b) => a.class_id - b.class_id),
 		});
+	/** Newest first, the running school year included even before its first enrollment. */
+	const years = () => [...new Set([currentSchoolYear(), ...props.options.years])];
 	return (
 		<>
-			<Field label="Σχολικά έτη" hint={props.group.years.length ? "" : "(όλα τα έτη)"}>
-				<For each={years()}>
-					{(year) => (
-						<Choice checked={props.group.years.includes(year)} onChange={() => props.update({ years: toggled(props.group.years, year) })}>
-							{year}
-						</Choice>
-					)}
-				</For>
-				<Show when={!allYears() && props.options.years.length > 5}>
-					<button type="button" class="cursor-pointer px-2 text-sm font-semibold text-accent-ink underline" onClick={() => setAllYears(true)}>
-						Παλαιότερα
-					</button>
-				</Show>
-			</Field>
+			<MultiSelect
+				label="Σχολικά έτη"
+				all="Όλα τα έτη"
+				options={asOptions(years())}
+				value={props.group.years}
+				onChange={(years) => props.update({ years })}
+			/>
 			<Field label="Είδος μουσικής" hint={props.group.departments.length ? "" : "(όλα)"}>
 				<For each={DEPARTMENT_LABELS}>
 					{(label, id) => (
@@ -131,32 +96,28 @@ function StudentsFields(props: { group: StudentsGroup; options: CampaignOptions;
 				{(label, id) => (
 					<Show when={department(id())}>
 						{(chosen) => (
-							<Field label={`Τάξεις, ${label}`} hint={chosen().class_years.length ? "" : "(όλες)"}>
-								<For each={classYearsForClassId(id())}>
-									{(year) => (
-										<Choice
-											checked={chosen().class_years.includes(year)}
-											onChange={() => setDepartment(id(), { class_id: id(), class_years: toggled(chosen().class_years, year) })}>
-											{year}
-										</Choice>
-									)}
-								</For>
-							</Field>
+							<MultiSelect
+								label={`Τάξεις, ${label}`}
+								all="Όλες οι τάξεις"
+								options={asOptions(classYearsForClassId(id()))}
+								value={chosen().class_years}
+								onChange={(class_years) => setDepartment(id(), { class_id: id(), class_years })}
+							/>
 						)}
 					</Show>
 				)}
 			</For>
-			<Picker
+			<MultiSelect
 				label="Μαθητές συγκεκριμένων καθηγητών"
-				placeholder="Προσθήκη καθηγητή…"
-				options={props.options.teachers.map((t) => ({ id: t.id, name: t.fullname + (t.former ? " (πρώην)" : "") }))}
+				all="Όλοι οι καθηγητές"
+				options={props.options.teachers.map((t) => ({ value: t.id, name: t.fullname + (t.former ? " (πρώην)" : "") }))}
 				value={props.group.teacher_ids}
 				onChange={(teacher_ids) => props.update({ teacher_ids })}
 			/>
-			<Picker
+			<MultiSelect
 				label="Όργανο ή μάθημα"
-				placeholder="Προσθήκη οργάνου…"
-				options={props.options.instruments}
+				all="Όλα τα όργανα και μαθήματα"
+				options={props.options.instruments.map((i) => ({ value: i.id, name: i.name }))}
 				value={props.group.instrument_ids}
 				onChange={(instrument_ids) => props.update({ instrument_ids })}
 			/>
@@ -221,10 +182,10 @@ export default function AudienceEditor(props: {
 												)}
 											</For>
 										</Field>
-										<Picker
+										<MultiSelect
 											label="Μόνο συγκεκριμένοι καθηγητές"
-											placeholder="Προσθήκη καθηγητή…"
-											options={props.options.teachers.filter((t) => !t.former).map((t) => ({ id: t.id, name: t.fullname }))}
+											all="Όλοι οι καθηγητές"
+											options={props.options.teachers.filter((t) => !t.former).map((t) => ({ value: t.id, name: t.fullname }))}
 											value={teachers().teacher_ids}
 											onChange={(teacher_ids) => update(index, { teacher_ids })}
 										/>
