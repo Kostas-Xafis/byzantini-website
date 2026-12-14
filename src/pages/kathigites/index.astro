@@ -292,13 +292,10 @@ const counts = { byz: byz_teachers.length, par: par_teachers.length, eur: eur_te
 											</ul>
 										)}
 										{t_instruments && t_instruments.length > 0 && (
-											<ul class="flex flex-wrap gap-1.5 max-sm:gap-1" aria-label="Διδάσκει">
-												{t_instruments.map((instr) => (
-													<li class="rounded-full bg-red-50 px-2.5 py-0.5 text-xs max-sm:text-2xs font-medium text-red-900 ring-1 ring-red-900/10">
-														{instr}
-													</li>
-												))}
-											</ul>
+											<p class="text-sm max-sm:text-xs font-medium text-red-900">
+												<span class="sr-only">Διδάσκει: </span>
+												{t_instruments.join(" · ")}
+											</p>
 										)}
 										{
 											<div class="mt-auto flex flex-wrap gap-2 pt-1 max-sm:gap-1.5">

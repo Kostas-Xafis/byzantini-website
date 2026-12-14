@@ -213,11 +213,9 @@ const actionBtn =
 							<h2 id="teaches-title" class="sub-heading">
 								Διδάσκει
 							</h2>
-							<ul class="flex flex-wrap gap-2">
+							<ul class="columns-2 sm:columns-3 gap-x-8 text-base max-sm:text-sm text-red-950">
 								{subjects.map((s) => (
-									<li class="rounded-full bg-white px-4 py-1.5 text-base max-sm:text-sm font-medium text-red-900 ring-1 ring-red-900/15 shadow-sm shadow-red-950/5">
-										{s}
-									</li>
+									<li class="break-inside-avoid py-1">{s}</li>
 								))}
 							</ul>
 						</section>

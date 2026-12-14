@@ -185,9 +185,9 @@ export default function TeacherUpgradeTab() {
 					</div>
 					<p class={`${hintClass} flex flex-wrap items-center gap-x-3 gap-y-1`}>
 						<span>Σχολικά έτη στο Μαθητολόγιο:</span>
-						<span class={chipClass("done")}>ολοκληρωμένο</span>
-						<span class={chipClass("running")}>τρέχον (μετράει όταν τελειώσει)</span>
-						<span class={chipClass("gap")}>χωρίς μαθητές</span>
+						<span class={yearClass("done")}>ολοκληρωμένο</span>
+						<span class={yearClass("running")}>τρέχον (μετράει όταν τελειώσει)</span>
+						<span class={yearClass("gap")}>χωρίς μαθητές</span>
 					</p>
 
 					<Show when={data()} fallback={<p class={hintClass}>{data.loading ? "Φόρτωση…" : "Οι διδάσκοντες δεν φορτώθηκαν."}</p>}>
@@ -327,22 +327,22 @@ export default function TeacherUpgradeTab() {
 	);
 }
 
-type ChipKind = "done" | "running" | "gap";
-const CHIP_CLASSES: Record<ChipKind, string> = {
-	done: "bg-surface-sunken text-ink",
-	running: "border border-dashed border-ink-muted text-ink-muted",
-	gap: "border border-dashed border-amber-500 text-amber-800 line-through dark:text-amber-200",
+type YearKind = "done" | "running" | "gap";
+const YEAR_CLASSES: Record<YearKind, string> = {
+	done: "text-ink",
+	running: "italic text-ink-muted",
+	gap: "text-amber-800 line-through dark:text-amber-200",
 };
-const chipClass = (kind: ChipKind) => `rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${CHIP_CLASSES[kind]}`;
+const yearClass = (kind: YearKind) => `text-xs font-semibold tabular-nums ${YEAR_CLASSES[kind]}`;
 
 /** One school year of a teacher: completed, running (counts once it ends) or without pupils between two years with. */
-function YearChip(props: { year: string; kind: ChipKind; pupils: number }) {
+function YearMark(props: { year: string; kind: YearKind; pupils: number }) {
 	const title = () =>
 		props.kind === "gap"
 			? `${props.year}: χωρίς μαθητές στο Μαθητολόγιο`
 			: `${props.year}${props.kind === "running" ? " (τρέχον, δεν μετράει ακόμη)" : ""}: ${props.pupils} ${props.pupils === 1 ? "μαθητής" : "μαθητές"}`;
 	return (
-		<span class={chipClass(props.kind)} title={title()} aria-label={title()}>
+		<span class={yearClass(props.kind)} title={title()} aria-label={title()}>
 			{shortSchoolYear(props.year)}
 		</span>
 	);
@@ -373,7 +373,7 @@ function StatusBadge(props: { row: Row; currentYear: string }) {
 
 function TeacherRow(props: { row: Row; currentYear: string; picked: boolean; onPick: (on: boolean) => void; onRanks: () => void }) {
 	const t = () => props.row.teacher;
-	const chips = () =>
+	const marks = () =>
 		[
 			...props.row.years.years.map((y) => ({
 				year: y.year,
@@ -398,9 +398,9 @@ function TeacherRow(props: { row: Row; currentYear: string; picked: boolean; onP
 					<Badge>{rankLabel(t().title)}</Badge>
 					<StatusBadge row={props.row} currentYear={props.currentYear} />
 				</div>
-				<div class="flex flex-wrap items-center gap-1">
-					<Show when={chips().length > 0} fallback={<span class={hintClass}>Χωρίς μαθητές στο Μαθητολόγιο του τμήματος.</span>}>
-						<For each={chips()}>{(chip) => <YearChip year={chip.year} kind={chip.kind} pupils={chip.pupils} />}</For>
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<Show when={marks().length > 0} fallback={<span class={hintClass}>Χωρίς μαθητές στο Μαθητολόγιο του τμήματος.</span>}>
+						<For each={marks()}>{(mark) => <YearMark year={mark.year} kind={mark.kind} pupils={mark.pupils} />}</For>
 					</Show>
 				</div>
 				<Show
