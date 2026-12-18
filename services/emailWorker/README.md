@@ -26,7 +26,7 @@ scripts/            templates:build (+ publishTemplates: wrangler r2 object put)
 
 ## Worker (transactional)
 
-- `POST /` with `{ authToken, to, subject, htmlTemplateName, templateData, replyTo?, dryRun? }` —
+- `POST /` with `{ authToken, to, subject, htmlTemplateName, templateData, replyTo?, attachments?, dryRun? }` (`attachments`: `[{ filename, content }]`, base64; the answer's `X-Dry-Run` header says whether it really left) —
   same contract as the retired Cloud Run service; constant-time token check
   against the `SERVICE_AUTH_TOKEN` secret; template read **from the worker's
   own `BUCKET` R2 binding** (`html_templates/<name>`, written by

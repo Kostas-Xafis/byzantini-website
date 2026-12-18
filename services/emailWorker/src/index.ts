@@ -48,6 +48,8 @@ interface MailRequest {
 	templateData?: Record<string, string | number | undefined>;
 	/** Optional reply address (e.g. the family that filled in the site's «Δήλωση Ενδιαφέροντος»); default: the sender. */
 	replyTo?: { email?: string; name?: string };
+	/** Files sent with the email, base64 (a student's document as PDF, the site's `Documents.email`). */
+	attachments?: { filename?: string; content?: string }[];
 	/** `true`: render and log only (the preview site sends it, `EMAIL_DRY_RUN=1`). It can only turn sending off. */
 	dryRun?: boolean;
 }
@@ -77,6 +79,10 @@ const SENDER_EMAIL = "no-reply@musicschool-metamorfosi.gr";
 const SENDER_NAME = "Σχολή Βυζαντινής & Παραδοσιακής Μουσικής";
 // Only filename-ish template names (fixed internal templates, no path traversal).
 const TEMPLATE_NAME_PATTERN = /^[a-zA-Z0-9_./-]+$/;
+
+/** MailerSend takes up to 25 MB with the base64 overhead; a document is well under 1 MB. */
+const MAX_ATTACHMENTS_LENGTH = 15_000_000;
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /** Request details gathered while handling, recorded in the telemetry line. */
 interface RequestMeta {
@@ -211,9 +217,10 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 	meta.template = body.htmlTemplateName ?? NONE;
 
 	try {
-		await mailService(body, env, request);
+		const dryRun = await mailService(body, env, request);
 		meta.count = 1;
-		return { response: new Response("Success", { status: 200 }), outcome: "ok" };
+		// The header tells a caller that reports to a person whether the email really left (`Documents.email`).
+		return { response: new Response("Success", { status: 200, headers: { "X-Dry-Run": dryRun.on ? "1" : "0" } }), outcome: "ok" };
 	} catch (e) {
 		if (e instanceof Error && e.message === "Invalid authentication token")
 			return {
@@ -318,8 +325,8 @@ async function sendCampaignEmail(env: Env, email: CampaignEmail, dryRun: DryRunD
 	};
 }
 
-/** Renders the template and sends the email (mirrors email/src/mailserend.ts mailService). */
-export async function mailService(body: MailRequest, env: Env, request?: Request): Promise<void> {
+/** Renders the template and sends the email (mirrors email/src/mailserend.ts mailService). Answers whether it was a dry run. */
+export async function mailService(body: MailRequest, env: Env, request?: Request): Promise<DryRunDecision> {
 	const { authToken, to, subject, htmlTemplateName, templateData = {}, replyTo, dryRun } = body;
 
 	if (!env.SERVICE_AUTH_TOKEN) throw new Error("No service auth token configured");
@@ -331,6 +338,8 @@ export async function mailService(body: MailRequest, env: Env, request?: Request
 	if (!htmlTemplateName) throw new Error("No HTML template name provided");
 	if (!TEMPLATE_NAME_PATTERN.test(htmlTemplateName) || htmlTemplateName.includes("..")) throw new Error(`Invalid HTML template name: ${htmlTemplateName}`);
 
+	const attachments = readAttachments(body.attachments);
+
 	// Templates live in the worker's R2 bucket (keys `html_templates/<name>`, written by `templates:build --prod`).
 	// Read them from the binding directly: no HTTP fetch from the website's file proxy.
 	const html = await getHTMLTemplate(env, htmlTemplateName, templateData);
@@ -339,7 +348,35 @@ export async function mailService(body: MailRequest, env: Env, request?: Request
 	const reply = replyTo?.email && REPLY_TO_PATTERN.test(replyTo.email) ? { email: replyTo.email, name: replyTo.name?.slice(0, 120) } : undefined;
 
 	// `dryRun: true` from the caller (the preview site) can only turn sending off.
-	await deliverEmail(env, { to, subject, html, label: htmlTemplateName, replyTo: reply }, decideDryRun(env, { request, requested: dryRun === true }));
+	const decision = decideDryRun(env, { request, requested: dryRun === true });
+	await deliverEmail(env, { to, subject, html, label: htmlTemplateName, replyTo: reply, attachments }, decision);
+	return decision;
+}
+
+/** The request's files, checked: a malformed one fails the send, so an email never leaves without the document it announces. */
+function readAttachments(files: MailRequest["attachments"]): Attachment[] {
+	if (files === undefined) return [];
+	if (!Array.isArray(files)) throw new Error("Invalid attachments");
+	const attachments = files.map((file) => {
+		const filename =
+			typeof file?.filename === "string"
+				? file.filename
+						.replace(/[\u0000-\u001f/\\]+/g, " ")
+						.trim()
+						.slice(0, 200)
+				: "";
+		if (!filename || typeof file.content !== "string" || !BASE64_PATTERN.test(file.content)) throw new Error("Invalid attachment");
+		return { filename, content: file.content, disposition: "attachment" as const };
+	});
+	if (attachments.reduce((size, file) => size + file.content.length, 0) > MAX_ATTACHMENTS_LENGTH) throw new Error("Attachments too large");
+	return attachments;
+}
+
+/** A file as MailerSend takes it. */
+interface Attachment {
+	filename: string;
+	content: string;
+	disposition: "attachment";
 }
 
 /**
@@ -348,13 +385,22 @@ export async function mailService(body: MailRequest, env: Env, request?: Request
  */
 export async function deliverEmail(
 	env: Env,
-	{ to, subject, html, label, replyTo }: { to: string; subject: string; html: string; label: string; replyTo?: { email: string; name?: string } },
+	{
+		to,
+		subject,
+		html,
+		label,
+		replyTo,
+		attachments = [],
+	}: { to: string; subject: string; html: string; label: string; replyTo?: { email: string; name?: string }; attachments?: Attachment[] },
 	dryRun: DryRunDecision,
 ): Promise<void> {
 	if (dryRun.on) {
 		// Nothing is sent without the production switch (dryRun.ts): a local `wrangler dev` and the preview site
 		// only render and log. Real recipients are masked; the auth token is never logged; the HTML is truncated.
-		console.log(`[dry-run:${dryRun.reason}] would send to=${maskEmail(to)} subject=${subject} template=${label} html=${html.length}b`);
+		console.log(
+			`[dry-run:${dryRun.reason}] would send to=${maskEmail(to)} subject=${subject} template=${label} html=${html.length}b attachments=${attachments.length}`,
+		);
 		console.log(html.slice(0, 500));
 		return;
 	}
@@ -373,6 +419,7 @@ export async function deliverEmail(
 			reply_to: replyTo ? { email: replyTo.email, ...(replyTo.name ? { name: replyTo.name } : {}) } : { email: SENDER_EMAIL, name: SENDER_NAME },
 			subject,
 			html,
+			...(attachments.length ? { attachments } : {}),
 		}),
 	});
 	if (!res.ok) {

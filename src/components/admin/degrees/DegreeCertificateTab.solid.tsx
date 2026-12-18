@@ -5,6 +5,8 @@ import { DEGREE_KIND_LABELS, buildDegreeCertificate, mergeDegree, regenderDegree
 import type { APIResponse } from "@routes/index.client";
 import { useSearchParams } from "@solidjs/router";
 import { For, Show, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
+import DocumentActions from "../documents/DocumentActions.solid";
+import { papersIn } from "../documents/documentPdf.client";
 import { PanelCard, hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import CertificateEditor, { DateField, PaperPreview, TextArea, TextField, fieldClass, labelClass } from "../voithimata/CertificateEditor.solid";
@@ -81,15 +83,35 @@ export default function DegreeCertificateTab() {
 		setFormVersion((v) => v + 1);
 	};
 
+	/** The PDF's name and the pupil it can be emailed to. */
+	const pdfInfo = () => {
+		const e = entry();
+		return {
+			title: `Βεβαίωση πτυχίου, ${certificate()?.name ?? ""}`,
+			email: e
+				? ({
+						kind: "degree_certificate",
+						pupil_id: e.pupil_id,
+						class_id: e.class_id,
+						instrument_id: e.instrument_id,
+						school_year: year(),
+						exam_kind: e.kind,
+					} as const)
+				: null,
+		};
+	};
+	let preview: HTMLDivElement | undefined;
+
 	const print = () => {
 		const c = certificate();
 		const e = entry();
-		if (!c || !e) return;
+		const { title, email } = pdfInfo();
+		if (!c || !e || !email) return;
 		openCertificatesPrint({
-			title: `Βεβαίωση πτυχίου, ${c.name}`,
+			title,
 			director: data()?.director ?? null,
 			stamp: data()?.stamp ?? "",
-			pages: [{ kind: "degree", classId: e.class_id, certificate: c }],
+			pages: [{ kind: "degree", classId: e.class_id, certificate: c, title, email }],
 		});
 	};
 
@@ -189,9 +211,10 @@ export default function DegreeCertificateTab() {
 								<Icon name="edit" />
 								Προεπισκόπηση και διόρθωση
 							</button>
+							<DocumentActions papers={() => papersIn(preview)} title={pdfInfo().title} email={pdfInfo().email} />
 							<button type="button" class={primaryButtonClass} onClick={print}>
 								<Icon name="printer" />
-								Εκτύπωση / PDF
+								Εκτύπωση
 							</button>
 							<Show when={Object.keys(edits()).length > 0}>
 								<span class={`${hintClass} self-center`}>Με διορθώσεις</span>
@@ -200,7 +223,7 @@ export default function DegreeCertificateTab() {
 
 						<Show when={certificate()}>
 							<button type="button" class="w-fit cursor-zoom-in rounded-md" aria-label="Άνοιγμα για διόρθωση" onClick={() => setEditing(true)}>
-								<PaperPreview scale={0.45} watch={() => JSON.stringify(certificate())}>
+								<PaperPreview scale={0.45} watch={() => JSON.stringify(certificate())} ref={(el) => (preview = el)}>
 									{paper()}
 								</PaperPreview>
 							</button>
@@ -214,6 +237,7 @@ export default function DegreeCertificateTab() {
 							edited={Object.keys(edits()).length > 0}
 							onReset={reset}
 							onPrint={print}
+							document={pdfInfo()}
 							onClose={() => setEditing(false)}
 							watch={() => JSON.stringify(certificate())}
 							paper={paper()}>

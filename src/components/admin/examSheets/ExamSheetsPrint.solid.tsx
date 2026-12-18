@@ -3,12 +3,13 @@ import { EXAM_KINDS, mergeSheet, type ExamKind } from "@lib/examSheets/build";
 import type { APIResponse } from "@routes/index.client";
 import { createSignal, onMount } from "solid-js";
 import PrintShell, { PrintPages } from "../documents/PrintShell.solid";
+import { sheetDocument } from "./ExamSheetEditor.solid";
 import ExamSheetPaper from "./ExamSheetPaper.solid";
 
 /**
  * Print page of the «Δελτία Υποψηφίων» (`/admin/exam-sheets/print?year=…&kind=…&keys=…`, opened in a new tab by the
  * list): the chosen sheets, one A4 page each, and the browser's print dialog once the fonts and signatures have
- * loaded (`PrintShell`; «Αποθήκευση ως PDF» there gives the PDF). `&preview=1` shows the pages without the dialog.
+ * loaded (`PrintShell`, with «Λήψη PDF» and «Αποστολή με email»). `&preview=1` shows the pages without the dialog.
  */
 
 type ListData = APIResponse["ExamSheets.list"];
@@ -46,8 +47,10 @@ export default function ExamSheetsPrint() {
 			unit={["δελτίο", "δελτία"]}
 			ready={!!data()}
 			error={error()}
-			empty="Δεν βρέθηκαν τα δελτία που ζητήθηκαν.">
-			<PrintPages each={entries()}>
+			empty="Δεν βρέθηκαν τα δελτία που ζητήθηκαν."
+			fileName={entries().length === 1 ? sheetDocument(entries()[0]!, kind, year).title : undefined}
+			email={entries().length === 1 ? sheetDocument(entries()[0]!, kind, year).email : null}>
+			<PrintPages each={entries()} document={(entry) => sheetDocument(entry, kind, year)}>
 				{(entry) => (
 					<ExamSheetPaper
 						sheet={mergeSheet(entry.defaults, entry.overrides)}

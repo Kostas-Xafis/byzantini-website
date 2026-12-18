@@ -23,6 +23,8 @@ import {
 import type { APIResponse } from "@routes/index.client";
 import { teacherTitleByGender } from "@utilities/text";
 import { For, Show, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
+import DocumentActions from "../documents/DocumentActions.solid";
+import { papersIn } from "../documents/documentPdf.client";
 import { Badge, PanelCard, cardClass, hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import { DateField, PaperPreview, fieldClass, labelClass } from "../voithimata/CertificateEditor.solid";
@@ -122,10 +124,12 @@ export default function TeacherUpgradeTab() {
 	const edited = () => Object.keys(edits()).length > 0;
 	const printable = () => letter().paragraphs.length > 0;
 
+	const title = () => `Αναδιαβάθμιση διδασκόντων, ${department().label}`;
+	let preview: HTMLDivElement | undefined;
 	const print = () => {
 		if (!printable()) return toast.warning("Επιλέξτε τουλάχιστον έναν διδάσκοντα με ολοκληρωμένα σχολικά έτη.");
 		openUpgradePrint({
-			title: `Αναδιαβάθμιση διδασκόντων, ${department().label}`,
+			title: title(),
 			classId: classId(),
 			director: data()?.director ?? null,
 			stamp: data()?.stamp ?? "",
@@ -249,9 +253,16 @@ export default function TeacherUpgradeTab() {
 									<Icon name="edit" />
 									Προεπισκόπηση και διόρθωση
 								</button>
+								{/* Phones have no preview here to make the file from: the editor offers it. */}
+								<DocumentActions
+									papers={() => papersIn(preview)}
+									title={title()}
+									disabled={!printable()}
+									buttonClass={`${secondaryButtonClass} max-sm:hidden`}
+								/>
 								<button type="button" class={primaryButtonClass} disabled={!printable()} onClick={print}>
 									<Icon name="printer" />
-									Εκτύπωση / PDF
+									Εκτύπωση
 								</button>
 								<Show when={edited()}>
 									<span class={hintClass}>Με διορθώσεις</span>
@@ -265,7 +276,7 @@ export default function TeacherUpgradeTab() {
 									class="w-fit cursor-zoom-in rounded-md max-sm:hidden"
 									aria-label="Άνοιγμα για διόρθωση"
 									onClick={() => setEditing(true)}>
-									<PaperPreview scale={0.45} watch={() => JSON.stringify(letter())}>
+									<PaperPreview scale={0.45} watch={() => JSON.stringify(letter())} ref={(el) => (preview = el)}>
 										{paper()}
 									</PaperPreview>
 								</button>
@@ -306,6 +317,7 @@ export default function TeacherUpgradeTab() {
 				set={set}
 				onReset={reset}
 				onPrint={print}
+				title={title()}
 				onClose={() => setEditing(false)}
 				paper={paper()}
 				version={formVersion()}

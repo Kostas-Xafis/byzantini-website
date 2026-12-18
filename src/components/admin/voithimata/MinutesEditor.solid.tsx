@@ -24,6 +24,8 @@ import {
 import type { APIResponse } from "@routes/index.client";
 import { parseDayMonthYear } from "@utilities/forms";
 import { For, Index, Show, createEffect, createSignal, on, type JSX } from "solid-js";
+import DocumentActions from "../documents/DocumentActions.solid";
+import { papersIn } from "../documents/documentPdf.client";
 import { hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import MinutesPaper from "./MinutesPaper.solid";
@@ -123,6 +125,7 @@ function EditorBody(props: {
 	const [draft, setDraft] = createSignal<MinutesDoc>(structuredClone(props.initial));
 	const [busy, setBusy] = createSignal(false);
 	const [layout, setLayout] = createSignal({ pages: 1, overflow: false });
+	let preview!: HTMLDivElement;
 	const initialJson = JSON.stringify(props.initial);
 
 	const d = draft;
@@ -630,7 +633,7 @@ function EditorBody(props: {
 							Η πρώτη σελίδα δεν χωράει: λιγότερα μέλη ή συντομότερες ιδιότητες.
 						</p>
 					</Show>
-					<div class="grid gap-4" aria-label="Προεπισκόπηση πρακτικού">
+					<div ref={preview} class="grid gap-4" aria-label="Προεπισκόπηση πρακτικού">
 						<MinutesPaper doc={d()} Page={PreviewPage} onLayout={setLayout} />
 					</div>
 				</div>
@@ -640,6 +643,11 @@ function EditorBody(props: {
 				<button type="button" class={secondaryButtonClass} disabled={busy()} onClick={close}>
 					Κλείσιμο
 				</button>
+				<DocumentActions
+					papers={() => papersIn(preview)}
+					title={`${placement() ? "Πρακτικό κατατακτηρίων" : "Πρακτικό απολυτηρίων"}, ${d().department_title} ${d().school_year}`}
+					disabled={busy()}
+				/>
 				<button type="button" class={primaryButtonClass} disabled={busy() || (props.id !== null && !dirty())} onClick={() => void save()}>
 					<Icon name="check" />
 					Αποθήκευση

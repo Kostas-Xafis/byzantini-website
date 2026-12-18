@@ -203,7 +203,8 @@ export default function RegisterPrint() {
 			unit={["σελίδα", "σελίδες"]}
 			ready={starts() !== null && !measuring()}
 			error={error()}
-			empty="Κανένας σπουδαστής δεν ταιριάζει με τα φίλτρα.">
+			empty="Κανένας σπουδαστής δεν ταιριάζει με τα φίλτρα."
+			fileName="Γενικό Μητρώο Σπουδαστών">
 			<Show when={measuring() && rows()}>
 				{(list) => (
 					<div class="no-print" aria-hidden="true">

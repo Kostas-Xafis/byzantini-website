@@ -2,12 +2,14 @@ import Dialog, { DialogCloseButton } from "@components/other/Dialog.solid";
 import Icon from "@components/other/Icon.solid";
 import type { UpgradeLetter } from "@lib/teachers/upgrade";
 import { For, Index, Show, createSignal, type JSX } from "solid-js";
+import DocumentActions from "../documents/DocumentActions.solid";
+import { papersIn } from "../documents/documentPdf.client";
 import { hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { DateField, PaperPreview, TextArea, TextField } from "../voithimata/CertificateEditor.solid";
 
 /**
  * The editor of the «Αναδιαβάθμιση διδασκόντων» letter: every text of it on the left, the A4 page on the right as it
- * will print, and «Εκτύπωση / PDF». Nothing is saved: the corrections live in the tab until the teachers picked or
+ * will print, and «Λήψη PDF», «Εκτύπωση». Nothing is saved: the corrections live in the tab until the teachers picked or
  * their ranks change; «Επαναφορά» gives back the computed text.
  */
 
@@ -21,6 +23,8 @@ type Props = {
 	set: <K extends keyof UpgradeLetter>(key: K, value: UpgradeLetter[K]) => void;
 	onReset: () => void;
 	onPrint: () => void;
+	/** The PDF's file name. */
+	title: string;
 	onClose: () => void;
 	/** The A4 page. */
 	paper: JSX.Element;
@@ -32,6 +36,7 @@ const TITLE_ID = "upgrade-letter-editor-title";
 
 export default function UpgradeLetterEditor(props: Props) {
 	const [overflows, setOverflows] = createSignal(false);
+	let preview: HTMLDivElement | undefined;
 	const l = () => props.letter;
 	return (
 		<Dialog
@@ -100,7 +105,7 @@ export default function UpgradeLetterEditor(props: Props) {
 							Η επιστολή δεν χωράει σε μία σελίδα: συντομεύστε το κείμενο ή χωρίστε τους διδάσκοντες σε δύο επιστολές.
 						</p>
 					</Show>
-					<PaperPreview scale={0.62} watch={() => JSON.stringify(props.letter)} onOverflow={setOverflows}>
+					<PaperPreview scale={0.62} watch={() => JSON.stringify(props.letter)} onOverflow={setOverflows} ref={(el) => (preview = el)}>
 						{props.paper}
 					</PaperPreview>
 				</div>
@@ -116,9 +121,10 @@ export default function UpgradeLetterEditor(props: Props) {
 				<button type="button" class={secondaryButtonClass} onClick={props.onClose}>
 					Κλείσιμο
 				</button>
+				<DocumentActions papers={() => papersIn(preview)} title={props.title} />
 				<button type="button" class={primaryButtonClass} onClick={props.onPrint}>
 					<Icon name="printer" />
-					Εκτύπωση / PDF
+					Εκτύπωση
 				</button>
 			</footer>
 		</Dialog>

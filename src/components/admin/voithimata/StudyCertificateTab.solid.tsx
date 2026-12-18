@@ -18,6 +18,8 @@ import { currentSchoolYear } from "@lib/pupils/years";
 import type { APIResponse } from "@routes/index.client";
 import { useSearchParams } from "@solidjs/router";
 import { For, Index, Show, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
+import DocumentActions from "../documents/DocumentActions.solid";
+import { papersIn } from "../documents/documentPdf.client";
 import { PanelCard, hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import CertificateEditor, { DateField, GenderField, PaperPreview, TextArea, TextField, fieldClass, labelClass } from "./CertificateEditor.solid";
@@ -126,16 +128,28 @@ export default function StudyCertificateTab() {
 		setFormVersion((v) => v + 1);
 	};
 
+	/** The PDF's name and the pupil it can be emailed to. */
+	const pdfInfo = () => {
+		const d = department();
+		const pupil = data()?.pupil;
+		return {
+			title: pupil ? `Βεβαίωση σπουδών, ${pupil.last_name} ${pupil.first_name}` : "Βεβαίωση σπουδών",
+			email: pupil && d ? ({ kind: "study", pupil_id: pupil.id, class_id: d.class_id, instrument_id: d.instrument_id, school_year: "" } as const) : null,
+		};
+	};
+	let preview: HTMLDivElement | undefined;
+
 	const print = () => {
 		const c = certificate();
 		const d = department();
 		const pupil = data();
-		if (!c || !d || !pupil) return;
+		const { title, email } = pdfInfo();
+		if (!c || !d || !pupil || !email) return;
 		openCertificatesPrint({
-			title: `Βεβαίωση σπουδών, ${pupil.pupil.last_name} ${pupil.pupil.first_name}`,
+			title,
 			director: pupil.director,
 			stamp: pupil.stamp,
-			pages: [{ kind: "study", classId: d.class_id, certificate: c }],
+			pages: [{ kind: "study", classId: d.class_id, certificate: c, title, email }],
 		});
 	};
 
@@ -236,9 +250,10 @@ export default function StudyCertificateTab() {
 											<Icon name="edit" />
 											Προεπισκόπηση και διόρθωση
 										</button>
+										<DocumentActions papers={() => papersIn(preview)} title={pdfInfo().title} email={pdfInfo().email} />
 										<button type="button" class={primaryButtonClass} onClick={print}>
 											<Icon name="printer" />
-											Εκτύπωση / PDF
+											Εκτύπωση
 										</button>
 										<Show when={Object.keys(edits()).length > 0}>
 											<span class={`${hintClass} self-center`}>Με διορθώσεις</span>
@@ -251,7 +266,7 @@ export default function StudyCertificateTab() {
 											class="w-fit cursor-zoom-in rounded-md"
 											aria-label="Άνοιγμα για διόρθωση"
 											onClick={() => setEditing(true)}>
-											<PaperPreview scale={0.45} watch={() => JSON.stringify(certificate())}>
+											<PaperPreview scale={0.45} watch={() => JSON.stringify(certificate())} ref={(el) => (preview = el)}>
 												{paper()}
 											</PaperPreview>
 										</button>
@@ -266,6 +281,7 @@ export default function StudyCertificateTab() {
 									edited={Object.keys(edits()).length > 0}
 									onReset={reset}
 									onPrint={print}
+									document={pdfInfo()}
 									onClose={() => setEditing(false)}
 									watch={() => JSON.stringify(certificate())}
 									paper={paper()}>

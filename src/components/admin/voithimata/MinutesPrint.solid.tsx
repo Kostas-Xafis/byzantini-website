@@ -8,7 +8,7 @@ import MinutesPaper from "./MinutesPaper.solid";
  * Print page of «Πρακτικά» (`/admin/voithimata/praktiko?id=…`, opened in a new tab by the «Βοηθήματα» page): one
  * Πρακτικό, or several one after another (`id=3,4`: the instruments of one group of the κατατακτήριες, as the principal's
  * files print them together), then the browser's print dialog once the fonts have loaded and every Πρακτικό is split
- * into pages (`PrintShell`; «Αποθήκευση ως PDF» there gives the PDF). `&preview=1` shows the pages without the dialog.
+ * into pages (`PrintShell`, with «Λήψη PDF»). `&preview=1` shows the pages without the dialog.
  */
 
 type Minutes = APIResponse["ExamMinutes.get"];
@@ -75,7 +75,8 @@ export default function MinutesPrint() {
 			unit={["σελίδα", "σελίδες"]}
 			ready={loaded() && laidOut()}
 			error={error()}
-			empty="Το πρακτικό δεν βρέθηκε.">
+			empty="Το πρακτικό δεν βρέθηκε."
+			fileName={minutes()[0] ? `${title().replace(": ", ", ")} ${minutes()[0]!.school_year}` : undefined}>
 			<For each={minutes()}>
 				{(doc, i) => <MinutesPaper doc={doc} Page={PrintPage} onLayout={(info) => setPages((p) => ({ ...p, [i()]: info.pages }))} />}
 			</For>

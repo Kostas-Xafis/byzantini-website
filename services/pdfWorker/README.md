@@ -2,7 +2,11 @@
 
 Cloudflare Worker that renders the registration form PDFs for the Byzantini
 website (replaces the retired dockerized/Cloud Run Bun service — Phase 8 PDF
-port). Supports single PDFs and merged multi-registration PDFs.
+port). Supports single PDFs and merged multi-registration PDFs. It also prints the
+school's documents (certificates, titles, minutes, register, …) from the HTML the
+dashboard previews, with Cloudflare Browser Run (headless Chrome, the `BROWSER`
+binding): body `{ "type": "document", "html": "<!doctype html>…" }`, see
+`src/documentPdf.ts`. `wrangler dev` runs it on a local Chrome (downloaded on first use).
 
 ## Overview
 

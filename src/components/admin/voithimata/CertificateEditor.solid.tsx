@@ -1,16 +1,19 @@
 import DateInput from "@components/input/DateInput.solid";
 import Dialog, { DialogCloseButton } from "@components/other/Dialog.solid";
 import Icon from "@components/other/Icon.solid";
+import type { DocumentEmailTarget } from "@lib/documents/email";
 import { toPolytonic } from "@lib/examSheets/polytonic";
 import { parseDayMonthYear } from "@utilities/forms";
 import { For, Show, createEffect, createSignal, on, onCleanup, type JSX } from "solid-js";
+import DocumentActions from "../documents/DocumentActions.solid";
+import { papersIn } from "../documents/documentPdf.client";
 import { hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { dateToIso, isoToTime } from "./certificatePrint";
 
 /**
  * The editor of one certificate (both «Βοηθήματα» tabs): the fields on the left, the A4 page on the right as it will
- * print, and «Εκτύπωση / PDF». Nothing is saved: the corrections live in the tab until it prints them or the pupil
- * changes; «Επαναφορά» gives back the register's text.
+ * print, and «Λήψη PDF», «Αποστολή με email», «Εκτύπωση». Nothing is saved: the corrections live in the tab until the
+ * pupil changes; «Επαναφορά» gives back the register's text.
  */
 
 export const fieldClass = "w-full rounded-lg border border-line bg-surface-muted px-3 py-2 text-ink focus:outline-hidden focus:ring-2 focus:ring-accent-ink/40";
@@ -21,7 +24,14 @@ const iconButton =
 const TITLE_ID = "certificate-editor-title";
 
 /** A scaled A4 page (the preview); `onOverflow` says whether its body still fits on one page. */
-export function PaperPreview(props: { scale: number; watch: () => unknown; onOverflow?: (overflows: boolean) => void; children: JSX.Element }) {
+export function PaperPreview(props: {
+	scale: number;
+	watch: () => unknown;
+	onOverflow?: (overflows: boolean) => void;
+	/** The box around the page (the PDF is made from the page inside it). */
+	ref?: (el: HTMLDivElement) => void;
+	children: JSX.Element;
+}) {
 	let box!: HTMLDivElement;
 	createEffect(
 		on(props.watch, () => {
@@ -37,7 +47,10 @@ export function PaperPreview(props: { scale: number; watch: () => unknown; onOve
 	);
 	return (
 		<div
-			ref={box}
+			ref={(el) => {
+				box = el;
+				props.ref?.(el);
+			}}
 			class="overflow-hidden rounded-md shadow-lg ring-1 ring-black/10"
 			style={{ width: `calc(210mm * ${props.scale})`, height: `calc(297mm * ${props.scale})` }}
 			aria-label="Προεπισκόπηση βεβαίωσης">
@@ -135,6 +148,8 @@ type EditorProps = {
 	edited: boolean;
 	onReset: () => void;
 	onPrint: () => void;
+	/** The PDF's name and the pupil it can be emailed to. */
+	document: { title: string; email: DocumentEmailTarget | null };
 	onClose: () => void;
 	/** Read to re-check whether the page still fits. */
 	watch: () => unknown;
@@ -146,6 +161,7 @@ type EditorProps = {
 
 export default function CertificateEditor(props: EditorProps) {
 	const [overflows, setOverflows] = createSignal(false);
+	let preview: HTMLDivElement | undefined;
 	return (
 		<Dialog
 			open={props.open}
@@ -177,8 +193,8 @@ export default function CertificateEditor(props: EditorProps) {
 					</Show>
 					{props.children}
 					<p class={hintClass}>
-						Οι διορθώσεις δεν αποθηκεύονται στο Μαθητολόγιο: ισχύουν για αυτή την εκτύπωση. Με **διπλούς αστερίσκους** γύρω από λέξεις, αυτές
-						τυπώνονται με έντονα γράμματα.
+						Οι διορθώσεις δεν αποθηκεύονται στο Μαθητολόγιο: ισχύουν για αυτή την εκτύπωση, το PDF και το email. Με **διπλούς αστερίσκους** γύρω από
+						λέξεις, αυτές τυπώνονται με έντονα γράμματα.
 					</p>
 				</div>
 
@@ -188,7 +204,7 @@ export default function CertificateEditor(props: EditorProps) {
 							Η βεβαίωση δεν χωράει σε μία σελίδα: συντομεύστε το κείμενο.
 						</p>
 					</Show>
-					<PaperPreview scale={0.62} watch={props.watch} onOverflow={setOverflows}>
+					<PaperPreview scale={0.62} watch={props.watch} onOverflow={setOverflows} ref={(el) => (preview = el)}>
 						{props.paper}
 					</PaperPreview>
 				</div>
@@ -204,9 +220,10 @@ export default function CertificateEditor(props: EditorProps) {
 				<button type="button" class={secondaryButtonClass} onClick={props.onClose}>
 					Κλείσιμο
 				</button>
+				<DocumentActions papers={() => papersIn(preview)} title={props.document.title} email={props.document.email} />
 				<button type="button" class={primaryButtonClass} onClick={props.onPrint}>
 					<Icon name="printer" />
-					Εκτύπωση / PDF
+					Εκτύπωση
 				</button>
 			</footer>
 		</Dialog>

@@ -8,6 +8,8 @@ import { z } from "astro/zod";
 import { ROLES } from "@lib/auth/roles";
 import { isSafeFileName, UPLOAD_IMAGE_TYPES } from "@lib/bucket/publicFiles";
 import { BUTTON_STYLES, IMAGE_SIZES, MAX_BLOCKS, TONES } from "@lib/campaigns/design";
+import { DOCUMENT_EMAIL_KINDS } from "@lib/documents/email";
+import { EXAM_KINDS } from "@lib/examSheets/build";
 import { AMKA_PATTERN } from "@lib/pupils/normalize";
 
 const looseBoolean = (message = "Μη έγκυρο loose boolean") =>
@@ -654,6 +656,36 @@ export const z_PlacementDateSave = z.object({
 	/** yyyy-mm-dd, or '' to clear it. */
 	date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Μη έγκυρη ημερομηνία")]),
 });
+
+/*
+ * ---- The documents' PDF and email (Documents.*, lib/documents/email.ts) ----
+ */
+
+/** The previewed pages as one self-contained HTML document (documentPdf.client.ts). */
+const z_DocumentHtml = z.string().min(1, "Το έγγραφο είναι κενό").max(30_000_000, "Το έγγραφο είναι πολύ μεγάλο");
+
+export const z_DocumentPdf = z.object({ html: z_DocumentHtml });
+
+/** Who a document about one student is sent to: the Μαθητολόγιο's name and address ("" = none on file). */
+export const z_DocumentRecipient = z.object({ name: z.string(), email: z.string() });
+
+export const z_DocumentEmail = z.object({
+	kind: z.enum(DOCUMENT_EMAIL_KINDS, { message: "Μη έγκυρο είδος εγγράφου" }),
+	pupil_id: positiveInt(),
+	class_id: z.number().int().min(0).max(2),
+	instrument_id: z.number().int().min(0),
+	/** "" when the document is not about one school year. */
+	school_year: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{4}$/, "Μη έγκυρο σχολικό έτος")]),
+	exam_kind: z.enum(EXAM_KINDS).optional(),
+	/** «Βεβαίωση σπουδών, Παπαδόπουλος Γεώργιος»: the attachment's name, and the activity log's line. */
+	title: z.string().trim().min(1).max(200),
+	email: z.string().trim().pipe(z.email("Μη έγκυρο email").max(254, "Το email είναι πολύ μεγάλο")),
+	message: z.string().trim().max(2000, "Το μήνυμα είναι πολύ μεγάλο"),
+	html: z_DocumentHtml,
+});
+
+/** `dry_run`: nothing left (preview, a local run), only rendered and logged. */
+export const z_DocumentEmailSent = z.object({ dry_run: z.boolean() });
 
 /*
  * ---- «Δελτία Υποψηφίων» (ExamSheets.*, lib/examSheets) ----

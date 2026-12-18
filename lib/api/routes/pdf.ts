@@ -1,7 +1,7 @@
-import { getEnv } from "@env/env";
 import { z } from "astro/zod";
 import { APIServer, HTTP } from "./APIServer";
 import { authenticateMiddleware } from "./middleware/authenticate";
+import { pdfResponse, requestPdf } from "./pdfService";
 
 /**
  * Pdf — service-binding proxy for registration-form PDF generation.
@@ -24,43 +24,7 @@ const pdfReqSchema = z.object({
 
 export const pdfRoutes = {
 	generate: new APIServer({ method: "POST", path: "/pdf", schema: pdfReqSchema }, [authenticateMiddleware], async ({ body, env }) => {
-		const service = (env ?? {})["PDF_SERVICE"] as Fetcher | undefined;
-		// Token via getEnv() (dev: `.env`; prod: the CF secret, which wins in the merge).
-		const authToken = getEnv().PDF_SERVICE_AUTH_TOKEN;
-		if (!service || !authToken) return APIServer.jsonError("Unauthorized access to the PDF service", HTTP.INTERNAL_SERVER_ERROR);
-
-		let upstream: Response;
-		let pdf: ArrayBuffer;
-		try {
-			upstream = await service.fetch("https://pdf-service.internal/", {
-				method: "POST",
-				headers: {
-					Authorization: `Bearer ${authToken}`,
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify(body),
-			});
-			// Buffered (not streamed through): a worker killed mid-response (e.g. "exceeded CPU time
-			// limit") must become an error here, not a 200 with an empty body saved as a blank .pdf.
-			pdf = await upstream.arrayBuffer();
-		} catch (e) {
-			// PDF worker not running / unreachable (e.g. missing local dev session) or aborted.
-			console.error("PDF service call failed:", e);
-			return APIServer.jsonError("Η υπηρεσία δημιουργίας PDF δεν είναι διαθέσιμη", HTTP.BAD_GATEWAY);
-		}
-
-		const isPdf = upstream.ok && pdf.byteLength > 0 && (upstream.headers.get("Content-Type") ?? "").startsWith("application/pdf");
-		if (!isPdf) {
-			const detail = upstream.ok ? `empty or non-PDF body (${pdf.byteLength} bytes)` : new TextDecoder().decode(pdf).slice(0, 200);
-			console.error(`PDF service answered ${upstream.status}: ${detail}`, { requestId: upstream.headers.get("X-Request-Id") });
-			return APIServer.jsonError("Αποτυχία δημιουργίας του PDF", HTTP.BAD_GATEWAY);
-		}
-
-		return new Response(pdf, {
-			headers: {
-				"Content-Type": "application/pdf",
-				"Cache-Control": "no-store",
-			},
-		});
+		const result = await requestPdf(env, body);
+		return "pdf" in result ? pdfResponse(result.pdf) : APIServer.jsonError(result.error, HTTP.BAD_GATEWAY);
 	}),
 };

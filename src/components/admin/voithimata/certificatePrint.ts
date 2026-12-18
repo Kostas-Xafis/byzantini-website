@@ -1,5 +1,6 @@
 import type { PlacementCertificate, StudyCertificate } from "@lib/documents/certificates";
 import type { DegreeCertificate } from "@lib/documents/degrees";
+import type { DocumentEmailTarget } from "@lib/documents/email";
 import type { Signer } from "../documents/paperKit.solid";
 import { toast } from "../toast";
 
@@ -11,10 +12,16 @@ import { toast } from "../toast";
  * it) and deleted from `localStorage` at once. A leftover older than ten minutes is removed on the next print.
  */
 
-export type PrintPage =
+export type PrintPage = (
 	| { kind: "study"; classId: number; certificate: StudyCertificate }
 	| { kind: "placement"; classId: number; certificate: PlacementCertificate }
-	| { kind: "degree"; classId: number; certificate: DegreeCertificate };
+	| { kind: "degree"; classId: number; certificate: DegreeCertificate }
+) & {
+	/** «Βεβαίωση σπουδών, Παπαδόπουλος Γεώργιος»: the certificate's own PDF name. */
+	title: string;
+	/** The pupil it is about, for «Αποστολή με email». */
+	email: DocumentEmailTarget;
+};
 
 export type PrintPayload = { title: string; created_at: number; director: Signer | null; stamp: string; pages: PrintPage[] };
 

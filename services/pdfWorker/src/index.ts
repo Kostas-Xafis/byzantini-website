@@ -1,10 +1,13 @@
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument } from "pdf-lib";
+import { MAX_HTML_LENGTH, renderDocumentPdf, type PdfBrowser } from "./documentPdf";
 import { logRequest, toErrorMessage, NONE, type RequestOutcome } from "./observability";
-import type { PDFRegstration, PDFRequest, TemplateCoords } from "./types";
+import type { DocumentPDFRequest, PDFRegstration, PDFRequest, TemplateCoords } from "./types";
 
 export interface Env {
 	ASSETS: Fetcher;
+	/** Cloudflare Browser Run (headless Chrome): prints the school's documents to PDF (documentPdf.ts). */
+	BROWSER?: PdfBrowser;
 	/**
 	 * Shared secret for calls made through the website's PDF_SERVICE service
 	 * binding (`Authorization: Bearer <token>`). Set via `wrangler secret put`
@@ -99,7 +102,7 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 			error: authError,
 		};
 
-	const body = (await request.json().catch(() => null)) as PDFRequest | null;
+	const body = (await request.json().catch(() => null)) as PDFRequest | DocumentPDFRequest | null;
 	if (!body)
 		return {
 			response: new Response("Malformed request, please check the request body.", { status: 400 }),
@@ -107,12 +110,13 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 			error: "malformed_body",
 		};
 
-	const requestType = body.type;
-	meta.requestType = typeof requestType === "string" && requestType ? requestType : NONE;
+	meta.requestType = typeof body.type === "string" && body.type ? body.type : NONE;
 
-	if (requestType !== "registration")
+	if (body.type === "document") return handleDocumentRequest(env, body.html);
+
+	if (body.type !== "registration")
 		return {
-			response: new Response("Invalid request type. This service accepts only 'registration' requests", { status: 400 }),
+			response: new Response("Invalid request type. This service accepts only 'registration' and 'document' requests", { status: 400 }),
 			outcome: "bad_request",
 			error: "unsupported_type",
 		};
@@ -130,6 +134,21 @@ async function handleRequest(request: Request, env: Env, meta: RequestMeta): Pro
 			outcome: "error",
 			error: toErrorMessage(e),
 		};
+	}
+}
+
+/** `{ type: "document", html }`: the school's document as previewed in the dashboard, printed to PDF (documentPdf.ts). */
+async function handleDocumentRequest(env: Env, html: unknown): Promise<HandledRequest> {
+	if (typeof html !== "string" || !html || html.length > MAX_HTML_LENGTH)
+		return { response: new Response("Malformed request: html is missing or too large", { status: 400 }), outcome: "bad_request", error: "invalid_html" };
+	if (!env.BROWSER) return { response: new Response("Browser binding not configured", { status: 500 }), outcome: "error", error: "no_browser_binding" };
+	try {
+		const pdf = await renderDocumentPdf(env.BROWSER, html);
+		return { response: new Response(pdf, { headers: { "Content-Type": "application/pdf" } }), outcome: "ok" };
+	} catch (e) {
+		// The browser's message only: never the HTML (personal data).
+		console.error("Document PDF failed:", toErrorMessage(e));
+		return { response: new Response("The document could not be printed to PDF", { status: 502 }), outcome: "error", error: toErrorMessage(e) };
 	}
 }
 

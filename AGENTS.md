@@ -118,7 +118,7 @@ site's `wrangler.jsonc` (`EMAIL_SERVICE`, `PDF_SERVICE` — top level AND under
 environments); local `astro dev` resolves them to the `wrangler dev` sessions
 automatically (cross-command service bindings — start a worker when you
 exercise its feature). No service URLs anywhere:
-- **PDF** `byzantini-website-pdf-gen` (`services/pdfWorker`): `bunx wrangler dev --config wrangler.jsonc` (port 8787) / `bunx wrangler deploy --config wrangler.jsonc`. Templates+font bundled in `assets/`; the browser never calls it — `lib/pdf.client.ts` posts to the site's `Pdf.generate` route (`POST /api/pdf`, session-cookie auth), which proxies through the `PDF_SERVICE` binding with `Authorization: Bearer <PDF_SERVICE_AUTH_TOKEN>` (site secret; must match the worker's `SERVICE_AUTH_TOKEN` secret). No referer/session back-call, no `IS_DEV`.
+- **PDF** `byzantini-website-pdf-gen` (`services/pdfWorker`): `bunx wrangler dev --config wrangler.jsonc` (port 8787) / `bunx wrangler deploy --config wrangler.jsonc`. Templates+font bundled in `assets/`; the browser never calls it — `lib/pdf.client.ts` posts to the site's `Pdf.generate` route (`POST /api/pdf`, session-cookie auth), which proxies through the `PDF_SERVICE` binding with `Authorization: Bearer <PDF_SERVICE_AUTH_TOKEN>` (site secret; must match the worker's `SERVICE_AUTH_TOKEN` secret). No referer/session back-call, no `IS_DEV`. It also prints the school's documents (`Documents.pdf` / `Documents.email`) with headless Chrome through its `BROWSER` binding; `wrangler dev` uses a local Chrome, downloaded on first use.
 - **Emails** `byzantini-website-emails` (`services/emailWorker` — the whole `email/` stack moved here, incl. the campaign CLI): `bunx wrangler dev --config wrangler.jsonc` (port 8788) / `bunx wrangler deploy --config wrangler.jsonc`. **No public address** (`workers_dev: false`, `preview_urls: false`; `POST /`, plus `/design`, `/campaign-test` and `/usage` for «Μαζικά email»): only the site's `EMAIL_SERVICE` binding reaches it. **The site calls this worker in EVERY environment** (registration confirmations + sysuser invites): the dry-run decision lives in the worker (`decideDryRun` in `src/dryRun.ts`), not behind an `isProduction()` gate on the site, so local dev exercises the real send path instead of skipping it. **It sends only with the production switch, the Cloudflare secret `DRY_RUN=false`** (`bunx wrangler secret put DRY_RUN --config wrangler.jsonc`): secrets survive a deploy and live in no file (the worker's `wrangler.jsonc` has no `vars`; never put `DRY_RUN` or the old `ENVIRONMENT=production` there, never write the switch into a local file). Everything else renders the email, logs `[dry-run:<reason>]` with a masked recipient and returns 200: no switch (`no_send_switch`: a local `wrangler dev` never sends, whatever its `.dev.vars` holds, a real MailerSend key included; the error-digest cron neither), `DRY_RUN=true` (forced), `dryRun: true` in the request body (`request`, a request can only turn sending off), no `MAILERSEND_API_KEY`, an old `ENVIRONMENT=development` line, a call to localhost. No request header tells production apart (service-binding calls carry no `CF-Connecting-IP`), hence the explicit switch. **Preview never sends**: `scripts/cf.ts deploy:preview` sets the var `EMAIL_DRY_RUN=1`, and `sendAutomatedEmail` (`lib/api/routes/emailService.ts`) then adds `dryRun: true` to every request to the production emails worker preview binds. Transactional sends go via MailerSend REST (the `mailersend` npm package is gaxios-based and cannot run on workerd); the site calls it through the `EMAIL_SERVICE` binding with the `AUTOMATED_EMAILS_SERVICE_AUTH_TOKEN` in the body (must match the worker's `SERVICE_AUTH_TOKEN` secret); per-send templates are read from the worker's own `BUCKET` R2 binding (`html_templates/<name>` — no `<SITE_URL>` HTTP fetch). **Templates are published with `wrangler r2 object put`, never through the worker** (`scripts/publishTemplates.ts`): `templates:build --prod` writes `byzantini-bucket/html_templates/<name>` `--remote` with the existing `wrangler login` (no token, no URL, no S3 credentials); `templates:build --dev` writes the same keys into the local R2 the worker's `wrangler dev` reads (`services/emailWorker/.wrangler/state`, wrangler's default next to the config; `--persist-to <dir>` for a session started with that flag); `--dry-run` lists the keys and writes nothing. The campaign CLI (`bun run campaign`) reads recipients from **Cloudflare D1** through `wrangler d1 execute --remote` (`src/db.ts` — spawned per query, uses the existing `wrangler login`, **no API token / no server**): `--db prod` ⇒ `byzantini-db`, default `dev` ⇒ `byzantini-db-preview`.
 
 Shared-secret bootstrap/rotation: `bun run worker-secrets` (`scripts/workerSecrets.ts`) — sets the two matching site↔worker pairs on the deployed workers (defaults: pdfWorker/emailWorker + site envs `production`,`preview`; `--help` for flags) and **mirrors the values into the local env files** (site `.env`/`.env.production`, the services' `.dev.vars`, the pdfWorker's `.env.production`), so dev and `wrangler dev` pick the new tokens automatically. It never writes the emails worker's `DRY_RUN` switch (it warns when the worker's `.dev.vars` holds `DRY_RUN=false`). Requires `wrangler login`; values are generated locally, never passed as argv and never printed.
@@ -595,6 +595,34 @@ The person data that used to live on `registrations` is split into two tables
   the year's last one.
 - Release: apply migrations 0018, 0019 and 0025 remotely BEFORE deploying the site (the minutes routes read their
   columns; without them every `ExamMinutes.*` route answers 500).
+
+## «Λήψη PDF» and «Αποστολή με email» (every document of «Έγγραφα Σχολής»)
+
+- Two buttons (`DocumentActions`, `src/components/admin/documents/`) on every preview: the editors, the tabs' previews, the
+  print pages' toolbar, and above each sheet when a print page shows several (`PrintPages document`). «Λήψη PDF»
+  everywhere; «Αποστολή με email» only where a `DocumentEmailTarget` is given, i.e. the document is one student's:
+  βεβαίωση σπουδών / κατάταξης / πτυχίου, title, δελτίο υποψηφίου. An editor that stores its edits blocks the email while
+  something is unsaved.
+- **The PDF is the preview**: `documentPdf.client.ts` copies the papers (`.exam-sheet`) as they are on screen into one
+  self-contained HTML page (stylesheets, the school's fonts and every image inlined: the signatures, the stamp and «Anna
+  Byzant» are private; Google Fonts stay links) and `Documents.pdf` (`lib/api/routes/documents.ts`) has the PDF worker
+  print it (`{ type: "document", html }` → `services/pdfWorker/src/documentPdf.ts`) with **Cloudflare Browser Run**
+  (headless Chrome, the worker's `BROWSER` binding, `quickAction("pdf")`; owner's choice over making it in the admin's
+  browser). Scripts off, only Google Fonts may load, `cacheTTL: 0`. Workers Paid includes 10 browser hours a month.
+  The papers are read only after everything has loaded and copied in one step: a page may rebuild itself meanwhile (the
+  register does) and a detached paper has no styles. A font that fails to load is an error, except the optional «Anna
+  Byzant». A new document needs no PDF code: build it on `DocumentPaper` and give it `DocumentActions`.
+- **The email**: `Documents.recipient` offers the address of the Μαθητολόγιο (the admin may type another); `Documents.email`
+  makes the PDF, attaches it and answers only once the emails worker accepted it (`dry_run: true` = nothing left). One
+  template per kind, `DOCUMENT_EMAILS` in `lib/documents/email.ts` ↔ `documents/*.html`, all from
+  `services/emailWorker/render/emails/StudentDocument.tsx`; reply-to is the department's inbox. The worker's `POST /` takes
+  `attachments: [{ filename, content (base64) }]`, refuses a malformed one, and says `X-Dry-Run: 1|0`. Nothing is stored;
+  the activity log keeps who sent which document to which address («Αποστολή εγγράφου με email»).
+- Tests: `tests/unit/documentEmail.test.ts`, `tests/api/documents.test.ts`, `e2e/documents.spec.ts` (both workers running),
+  `documentPdf.test.ts` / `attachments.test.ts` in the workers. Playwright's headless shell draws the letterhead's small
+  lines in another font when it prints: compare a PDF with the installed Chrome.
+- Release, in this order: `templates:build --prod`, the emails worker (an older one would send the email without its file),
+  the PDF worker (new `BROWSER` binding), then the site. No migration.
 
 ## Μητρώο σπουδαστών (the general register)
 

@@ -6,7 +6,10 @@ import { toPolytonic } from "@lib/examSheets/polytonic";
 import { DEFAULT_GRADE } from "@lib/examSheets/text";
 import type { APIResponse } from "@routes/index.client";
 import { For, Index, Show, createEffect, createSignal, on, onCleanup } from "solid-js";
+import DocumentActions from "../documents/DocumentActions.solid";
+import { papersIn } from "../documents/documentPdf.client";
 import { hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
+import type { SheetDocument } from "../documents/PrintShell.solid";
 import { toast } from "../toast";
 import ExamSheetPaper, { signerName, type Signer } from "./ExamSheetPaper.solid";
 
@@ -17,6 +20,19 @@ import ExamSheetPaper, { signerName, type Signer } from "./ExamSheetPaper.solid"
  */
 
 export type SheetEntry = APIResponse["ExamSheets.list"]["sheets"][number];
+
+/** The PDF's name of one sheet and the candidate it can be emailed to (the editor and the print page). */
+export const sheetDocument = (entry: SheetEntry, kind: ExamKind, schoolYear: string): SheetDocument => ({
+	title: `Δελτίο Υποψηφίου ${schoolYear}, ${mergeSheet(entry.defaults, entry.overrides).name}`,
+	email: {
+		kind: "exam_sheet",
+		pupil_id: entry.pupil_id,
+		class_id: entry.class_id,
+		instrument_id: entry.instrument_id,
+		school_year: schoolYear,
+		exam_kind: kind,
+	},
+});
 
 type Props = {
 	entry: SheetEntry | null;
@@ -36,6 +52,7 @@ const labelClass = "grid gap-1 text-sm font-semibold";
 const iconButton =
 	"grid size-9 shrink-0 place-items-center rounded-lg border border-line text-ink-muted hover:text-accent-ink hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent-ink";
 const PREVIEW_SCALE = 0.62;
+const UNSAVED = "Αποθηκεύστε πρώτα τις αλλαγές";
 
 /** "περατώσας" ↔ "περατώσασα" in the narrative when the gender changes (the only gendered word of the texts). */
 function regender(narrative: string, gender: "M" | "F") {
@@ -416,6 +433,13 @@ export default function ExamSheetEditor(props: Props) {
 					<button type="button" class={secondaryButtonClass} disabled={busy()} onClick={close}>
 						Κλείσιμο
 					</button>
+					<DocumentActions
+						papers={() => papersIn(preview)}
+						title={sheetDocument(props.entry!, props.kind, props.schoolYear).title}
+						email={sheetDocument(props.entry!, props.kind, props.schoolYear).email}
+						emailBlocked={dirty() ? UNSAVED : undefined}
+						disabled={busy()}
+					/>
 					<button type="button" class={primaryButtonClass} disabled={busy() || !dirty()} onClick={save}>
 						<Icon name="check" />
 						Αποθήκευση

@@ -1,31 +1,31 @@
-export type Coords = { x: number, y: number; };
+export type Coords = { x: number; y: number };
 
 export type TemplateCoords = {
-	am: Coords,
-	lastName: Coords,
-	firstName: Coords,
-	fathersName: Coords,
-	road: Coords,
-	number: Coords,
-	tk: Coords,
-	region: Coords,
-	birthDate: Coords,
-	telephone: Coords,
-	cellphone: Coords,
-	email: Coords,
-	registrationYear: Coords,
-	classYear: Coords,
-	teachersName: Coords,
-	dateDD: Coords,
-	dateMM: Coords,
-	dateYYYY: Coords,
-	year1: Coords,
-	year2: Coords,
-	instrumentPar: Coords,
-	instrumentEur: Coords,
-	instrumentLarge: Coords,
-	signatureByz: Coords,
-	signatureEur: Coords,
+	am: Coords;
+	lastName: Coords;
+	firstName: Coords;
+	fathersName: Coords;
+	road: Coords;
+	number: Coords;
+	tk: Coords;
+	region: Coords;
+	birthDate: Coords;
+	telephone: Coords;
+	cellphone: Coords;
+	email: Coords;
+	registrationYear: Coords;
+	classYear: Coords;
+	teachersName: Coords;
+	dateDD: Coords;
+	dateMM: Coords;
+	dateYYYY: Coords;
+	year1: Coords;
+	year2: Coords;
+	instrumentPar: Coords;
+	instrumentEur: Coords;
+	instrumentLarge: Coords;
+	signatureByz: Coords;
+	signatureEur: Coords;
 };
 
 export interface Registrations {
@@ -54,22 +54,23 @@ export interface Registrations {
 	payment_date?: number | null;
 	registration_url?: string | undefined;
 	pass: boolean;
-};
+}
 
 export type EndpointResponse<T = string> = {
 	res: T extends {}
-	? T extends string ? {
-		type: "message";
-		message: string;
-	}
-	: {
-		type: "data";
-		data: T;
-	}
-	: {
-		type: "message";
-		message: string;
-	};
+		? T extends string
+			? {
+					type: "message";
+					message: string;
+				}
+			: {
+					type: "data";
+					data: T;
+				}
+		: {
+				type: "message";
+				message: string;
+			};
 };
 export type EndpointResponseError = {
 	res: {
@@ -86,19 +87,26 @@ export type PDFRegstration = {
 };
 
 type PDFRequestType = "registration" | "toImage";
-export type PDFRequest<Type extends PDFRequestType = "registration"> = Type extends "registration" ? {
-	type: "registration",
-	request: {
-		isMultiple: false;
-		data: PDFRegstration;
-	} | {
-		isMultiple: true;
-		data: PDFRegstration[];
-	};
-} : {
-	type: "toImage",
-	request: {
-		pages: number[];
-		url: string;
-	};
-};
+export type PDFRequest<Type extends PDFRequestType = "registration"> = Type extends "registration"
+	? {
+			type: "registration";
+			request:
+				| {
+						isMultiple: false;
+						data: PDFRegstration;
+				  }
+				| {
+						isMultiple: true;
+						data: PDFRegstration[];
+				  };
+		}
+	: {
+			type: "toImage";
+			request: {
+				pages: number[];
+				url: string;
+			};
+		};
+
+/** One of the school's documents, as the self-contained HTML page the dashboard previews (documentPdf.ts). */
+export type DocumentPDFRequest = { type: "document"; html: string };

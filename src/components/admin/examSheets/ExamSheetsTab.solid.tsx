@@ -17,7 +17,7 @@ import { signerName } from "./ExamSheetPaper.solid";
  * Every pupil in the exam year's final class has a sheet, filled in from the register (lib/examSheets/build.ts),
  * one list per department (Βυζαντινή, each traditional instrument). Nobody is ticked at first: the secretariat ticks
  * the candidates (one by one or «Όλοι» per department), gives each department its protocol number and date, fixes what the register cannot know in
- * «Επεξεργασία», and prints (the print page opens in a new tab: «Εκτύπωση» → «Αποθήκευση ως PDF» or the printer).
+ * «Επεξεργασία», and prints (the print page opens in a new tab: «Εκτύπωση», «Λήψη PDF», «Αποστολή με email»).
  * The principal, the stamp and the decisions are set in the page's «Υπογραφές και αποφάσεις» tab.
  */
 

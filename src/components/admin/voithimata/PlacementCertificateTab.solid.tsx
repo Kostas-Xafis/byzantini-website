@@ -118,7 +118,12 @@ export default function PlacementCertificateTab() {
 		return built;
 	};
 	const certificateOf = (row: Row) => withEdits(builtOf(row).certificate, edits()[rowKey(row)]);
-	const pageOf = (row: Row): PrintPage => ({ kind: "placement", classId: row.class_id, certificate: certificateOf(row) });
+	/** The PDF's name and the pupil it can be emailed to. */
+	const documentOf = (row: Row) => ({
+		title: `Βεβαίωση κατάταξης, ${row.pupil.last_name} ${row.pupil.first_name}`,
+		email: { kind: "placement", pupil_id: row.pupil.id, class_id: row.class_id, instrument_id: row.instrument_id, school_year: year() } as const,
+	});
+	const pageOf = (row: Row): PrintPage => ({ kind: "placement", classId: row.class_id, certificate: certificateOf(row), ...documentOf(row) });
 
 	const editingRow = () => rows().find((r) => rowKey(r) === editingKey()) ?? null;
 	const editingBuilt = createMemo(() => (editingRow() ? builtOf(editingRow()!) : null));
@@ -139,7 +144,7 @@ export default function PlacementCertificateTab() {
 	const print = (which: Row[]) => {
 		if (which.length === 0) return toast.warning("Επιλέξτε τουλάχιστον έναν μαθητή");
 		openCertificatesPrint({
-			title: which.length === 1 ? `Βεβαίωση κατάταξης, ${which[0]!.pupil.last_name} ${which[0]!.pupil.first_name}` : `Βεβαιώσεις κατάταξης ${year()}`,
+			title: which.length === 1 ? documentOf(which[0]!).title : `Βεβαιώσεις κατάταξης ${year()}`,
 			director: data()?.director ?? null,
 			stamp: data()?.stamp ?? "",
 			pages: which.map(pageOf),
@@ -437,6 +442,7 @@ export default function PlacementCertificateTab() {
 					setFormVersion((v) => v + 1);
 				}}
 				onPrint={() => editingRow() && print([editingRow()!])}
+				document={editingRow() ? documentOf(editingRow()!) : { title: "Βεβαίωση κατάταξης", email: null }}
 				onClose={() => setEditingKey(null)}
 				watch={() => JSON.stringify(editingCertificate())}
 				paper={

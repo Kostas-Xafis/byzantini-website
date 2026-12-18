@@ -13,6 +13,9 @@ import {
 } from "@lib/documents/degrees";
 import type { APIResponse } from "@routes/index.client";
 import { For, Index, Show, createEffect, createSignal, on } from "solid-js";
+import DocumentActions from "../documents/DocumentActions.solid";
+import { papersIn } from "../documents/documentPdf.client";
+import type { SheetDocument } from "../documents/PrintShell.solid";
 import { hintClass, primaryButtonClass, secondaryButtonClass } from "../Panel.solid";
 import { toast } from "../toast";
 import { PaperPreview, TextArea, TextField, fieldClass, labelClass } from "../voithimata/CertificateEditor.solid";
@@ -27,6 +30,19 @@ import DegreePaper, { type DegreeOptions } from "./DegreePaper.solid";
  */
 
 export type DegreeEntry = APIResponse["Degrees.list"]["degrees"][number];
+
+/** The PDF's name of one title and the pupil it can be emailed to (the editor and the print page). */
+export const degreeDocument = (entry: DegreeEntry, schoolYear: string): SheetDocument => ({
+	title: `${DEGREE_KIND_LABELS[entry.kind]} ${entry.department_label}, ${mergeDegree(entry.defaults, entry.overrides).name}`,
+	email: {
+		kind: "degree",
+		pupil_id: entry.pupil_id,
+		class_id: entry.class_id,
+		instrument_id: entry.instrument_id,
+		school_year: schoolYear,
+		exam_kind: entry.kind,
+	},
+});
 
 type Props = {
 	entry: DegreeEntry | null;
@@ -54,6 +70,7 @@ export default function DegreeEditor(props: Props) {
 	const [draft, setDraft] = createSignal<Degree | null>(null);
 	const [number, setNumber] = createSignal("");
 	const [busy, setBusy] = createSignal(false);
+	let preview: HTMLDivElement | undefined;
 
 	createEffect(
 		on(
@@ -71,6 +88,12 @@ export default function DegreeEditor(props: Props) {
 		const d = draft();
 		if (!entry || !d) return false;
 		return JSON.stringify(diffDegree(entry.defaults, d)) !== JSON.stringify(entry.overrides) || parseNumber(number()) !== entry.number;
+	};
+	/** The preview differs from the stored title (`dirty` also counts a birth place the register gave, not stored yet). */
+	const changed = () => {
+		const entry = props.entry;
+		const d = draft();
+		return !!entry && !!d && (JSON.stringify(d) !== JSON.stringify(mergeDegree(entry.defaults, entry.overrides)) || parseNumber(number()) !== entry.number);
 	};
 	const gaps = () => (draft() ? degreeGaps(draft()!, parseNumber(number()) ?? null) : []);
 
@@ -369,7 +392,7 @@ export default function DegreeEditor(props: Props) {
 					</form>
 
 					<div class="grid content-start gap-2">
-						<PaperPreview scale={0.62} watch={() => JSON.stringify([draft(), number()])}>
+						<PaperPreview scale={0.62} watch={() => JSON.stringify([draft(), number()])} ref={(el) => (preview = el)}>
 							<DegreePaper
 								degree={draft()!}
 								number={parseNumber(number()) ?? null}
@@ -392,6 +415,13 @@ export default function DegreeEditor(props: Props) {
 					<button type="button" class={secondaryButtonClass} disabled={busy()} onClick={close}>
 						Κλείσιμο
 					</button>
+					<DocumentActions
+						papers={() => papersIn(preview)}
+						title={degreeDocument(props.entry!, props.schoolYear).title}
+						email={degreeDocument(props.entry!, props.schoolYear).email}
+						emailBlocked={changed() ? "Αποθηκεύστε πρώτα τις αλλαγές" : undefined}
+						disabled={busy()}
+					/>
 					<button type="button" class={primaryButtonClass} disabled={busy() || !dirty()} onClick={save}>
 						<Icon name="check" />
 						Αποθήκευση

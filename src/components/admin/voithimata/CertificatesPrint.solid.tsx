@@ -31,8 +31,9 @@ export default function CertificatesPrint() {
 			unit={["βεβαίωση", "βεβαιώσεις"]}
 			ready={!!payload() || !!error()}
 			error={error()}
-			empty="Δεν επιλέχθηκε καμία βεβαίωση.">
-			<PrintPages each={payload()?.pages ?? []}>
+			empty="Δεν επιλέχθηκε καμία βεβαίωση."
+			email={payload()?.pages.length === 1 ? payload()!.pages[0]!.email : null}>
+			<PrintPages each={payload()?.pages ?? []} document={({ title, email }) => ({ title, email })}>
 				{(page) => (
 					<Switch>
 						<Match when={page.kind === "study" && page}>

@@ -11,6 +11,7 @@ import { AgiasmosAponomiKathigites } from "./emails/AgiasmosAponomiKathigites";
 import { SeminarioVyzantinis } from "./emails/SeminarioVyzantinis";
 import { SeminarioVyzantinisVideo } from "./emails/SeminarioVyzantinisVideo";
 import { GoogleReview } from "./emails/GoogleReview";
+import { StudentDocument, type StudentDocumentKind } from "./emails/StudentDocument";
 import { UpenthimisiEggrafisKathigites } from "./emails/UpenthimisiEggrafisKathigites";
 
 /**
@@ -35,6 +36,18 @@ const successfulRegistrationTemplates: {
 		name: "epitixis/epitixis_eggrafi_traditional_b_diploma.html",
 		level: "traditional_b_diploma",
 	},
+];
+
+/**
+ * One file per document the dashboard can email to a student as a PDF (site: `Documents.email`; the names are in
+ * lib/documents/email.ts).
+ */
+const studentDocumentTemplates: { name: string; kind: StudentDocumentKind }[] = [
+	{ name: "documents/vevaiosi_spoudon.html", kind: "study" },
+	{ name: "documents/vevaiosi_kataxis.html", kind: "placement" },
+	{ name: "documents/vevaiosi_ptychiou.html", kind: "degree_certificate" },
+	{ name: "documents/titlos_spoudon.html", kind: "degree" },
+	{ name: "documents/deltio_ypopsifiou.html", kind: "exam_sheet" },
 ];
 
 export type TemplateDef = {
@@ -85,6 +98,20 @@ export const templates: TemplateDef[] = [
 			/>
 		),
 	},
+	...studentDocumentTemplates.map(({ name, kind }) => ({
+		name,
+		build: () => (
+			<StudentDocument
+				kind={kind}
+				student={"{{student}}"}
+				am={"{{am}}"}
+				department={"{{department}}"}
+				school_year={"{{school_year}}"}
+				exam={"{{exam}}"}
+				message={"{{message}}"}
+			/>
+		),
+	})),
 	{
 		name: "newsletter_confirm.html",
 		build: () => <NewsletterConfirm link={"{{link}}"} />,

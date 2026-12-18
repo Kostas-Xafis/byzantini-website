@@ -36,6 +36,8 @@ export interface AutomatedEmailPayload {
 	templateData?: Record<string, string | number | undefined>;
 	/** Where a reply goes (default: the school's sender address) — e.g. the family that filled in a form. */
 	replyTo?: { email: string; name?: string };
+	/** Files sent with the email, base64 (a student's document, `Documents.email`). */
+	attachments?: { filename: string; content: string }[];
 }
 
 /** The body the emails worker receives: the shared token, the payload and, on preview, `dryRun: true`. */

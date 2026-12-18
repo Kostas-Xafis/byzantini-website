@@ -3,6 +3,7 @@ import { mergeDegree } from "@lib/documents/degrees";
 import type { APIResponse } from "@routes/index.client";
 import { createSignal, onMount } from "solid-js";
 import PrintShell, { PrintPages } from "../documents/PrintShell.solid";
+import { degreeDocument } from "./DegreeEditor.solid";
 import DegreePaper, { type DegreeOptions } from "./DegreePaper.solid";
 
 /**
@@ -58,8 +59,10 @@ export default function DegreesPrint() {
 			unit={["τίτλος", "τίτλοι"]}
 			ready={!!data() || !!error()}
 			error={error()}
-			empty="Δεν βρέθηκαν οι τίτλοι που ζητήθηκαν.">
-			<PrintPages each={entries()}>
+			empty="Δεν βρέθηκαν οι τίτλοι που ζητήθηκαν."
+			fileName={entries().length === 1 ? degreeDocument(entries()[0]!, year).title : undefined}
+			email={entries().length === 1 ? degreeDocument(entries()[0]!, year).email : null}>
+			<PrintPages each={entries()} document={(entry) => degreeDocument(entry, year)}>
 				{(entry) => (
 					<DegreePaper
 						degree={mergeDegree(entry.defaults, entry.overrides)}

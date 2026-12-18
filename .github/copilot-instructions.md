@@ -180,6 +180,10 @@
   `PDF_SERVICE` binding with `Authorization: Bearer <PDF_SERVICE_AUTH_TOKEN>`
   (must match the worker's `SERVICE_AUTH_TOKEN` secret). The browser never
   calls the worker URL; no `VITE_PDF_SERVICE_URL`.
+- The school's documents («Έγγραφα Σχολής») have «Λήψη PDF» and, for one student's document, «Αποστολή με email»
+  (`src/components/admin/documents/DocumentActions.solid.tsx`): the previewed pages go as self-contained HTML to
+  `Documents.pdf` / `Documents.email` (`lib/api/routes/documents.ts`) and the PDF worker prints them with headless Chrome
+  (its `BROWSER` binding). Email templates per kind: `lib/documents/email.ts`.
 - Transactional emails go to the Cloudflare Worker `byzantini-website-emails`
   (`services/emailWorker` — the whole `email/` stack moved there; MailerSend
   REST API; secrets `MAILERSEND_API_KEY` + `SERVICE_AUTH_TOKEN`); the site
