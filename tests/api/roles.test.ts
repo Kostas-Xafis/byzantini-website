@@ -48,6 +48,7 @@ test("--roles-- the harness admin is the sysadmin and may do everything", async 
 		activityLog: true,
 		googleContacts: true,
 		backup: true,
+		mailLimits: true,
 	});
 	await getJson(await useTestAPI("QueryLogs.get"));
 	await getJson(await useTestAPI("FeeCatalog.getYears"));
@@ -65,6 +66,7 @@ test("--roles-- an invited admin is a secretary: no query logs, fee catalog, del
 		activityLog: false,
 		googleContacts: false,
 		backup: false,
+		mailLimits: false,
 	});
 
 	await expectStatus("GET", "/query-logs", secretary.cookie, 403);
@@ -82,6 +84,8 @@ test("--roles-- an invited admin is a secretary: no query logs, fee catalog, del
 	await expectStatus("POST", "/settings/backup/database", secretary.cookie, 403);
 	await expectStatus("GET", "/settings/backup/files", secretary.cookie, 403);
 	await expectStatus("POST", "/settings/backup/file", secretary.cookie, 403, { key: "signatures/x.png" });
+	// MailerSend's plan numbers in «Μαζικά email».
+	await expectStatus("POST", "/email-campaigns/limits", secretary.cookie, 403, {});
 
 	// Everything else stays open.
 	await expectStatus("GET", "/sys", secretary.cookie, 200);
@@ -123,6 +127,7 @@ test("--roles-- the sysadmin promotes a secretary to owner; the owner gets the f
 		activityLog: true,
 		googleContacts: true,
 		backup: true,
+		mailLimits: true,
 	});
 	await expectStatus("GET", "/fee-catalogs", owner.cookie, 200);
 	await expectStatus("GET", "/settings/backup/files", owner.cookie, 200);

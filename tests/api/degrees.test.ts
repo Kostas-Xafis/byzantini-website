@@ -108,11 +108,17 @@ test.skipIf(!reachable)("--degrees-- numbering in order, conflicts, edits and th
 	expect(data.degrees.map((d) => d.number)).toEqual([START, START + 1]);
 	expect(data.next_number).toBeGreaterThanOrEqual(START + 2);
 
-	// The two may swap their numbers; one alone may not take a number the other holds.
-	expect((await number(START, [b, a])).status).toBe(200);
+	// Numbers follow the list's order (Βυζαντινή first), not the order the titles are sent in. Both are chosen, so the
+	// first may take the number the second holds.
+	expect((await number(START + 1, [b, a])).status).toBe(200);
+	const numbers = async () => (await list()).degrees.map((d) => d.number);
+	expect(await numbers()).toEqual([START + 1, START + 2]);
+
+	// One alone may not take a number the other holds, and a refusal changes nothing.
 	expect((await number(START + 1, [b])).status).toBe(409);
-	const taken = await useTestAPI("Degrees.save", { RequestObject: { school_year: YEAR, ...a, number: START, overrides: {} } });
+	const taken = await useTestAPI("Degrees.save", { RequestObject: { school_year: YEAR, ...a, number: START + 2, overrides: {} } });
 	expect(taken.status).toBe(409);
+	expect(await numbers()).toEqual([START + 1, START + 2]);
 
 	const saved = await useTestAPI("Degrees.save", {
 		RequestObject: { school_year: YEAR, ...a, number: START + 1, overrides: { birth_place: "Ἀθήνας", grade: "ΛΙΑΝ ΚΑΛΩΣ" } },
