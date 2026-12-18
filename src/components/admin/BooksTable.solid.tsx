@@ -127,7 +127,10 @@ export default function BooksTable() {
 		const books = store[API.Books.get];
 		const wholesalers = store[API.Wholesalers.get];
 		if (!books || !wholesalers) return [];
-		return booksToTable(books, wholesalers);
+		return booksToTable(
+			[...books].sort((a, b) => String(a.title).localeCompare(String(b.title), "el")),
+			wholesalers,
+		);
 	});
 	const { shapedData, searchQuery, setSearchQuery, searchColumns, resultsCount, totalCount, searchToIndex, onQueryChange } = useTableSearch(
 		baseRows,
