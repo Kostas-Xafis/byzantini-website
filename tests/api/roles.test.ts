@@ -47,7 +47,6 @@ test("--roles-- the harness admin is the sysadmin and may do everything", async 
 		manageRoles: true,
 		activityLog: true,
 		googleContacts: true,
-		backup: true,
 		mailLimits: true,
 	});
 	await getJson(await useTestAPI("QueryLogs.get"));
@@ -65,7 +64,6 @@ test("--roles-- an invited admin is a secretary: no query logs, fee catalog, del
 		manageRoles: false,
 		activityLog: false,
 		googleContacts: false,
-		backup: false,
 		mailLimits: false,
 	});
 
@@ -80,10 +78,6 @@ test("--roles-- an invited admin is a secretary: no query logs, fee catalog, del
 	await expectStatus("GET", "/google-contacts", secretary.cookie, 403);
 	await expectStatus("POST", "/google-contacts/connect", secretary.cookie, 403);
 	await expectStatus("POST", "/google-contacts/apply", secretary.cookie, 403, { hash: "0".repeat(64), deleteDuplicates: false });
-	// «Αντίγραφο ασφαλείας»: the whole database (password hashes included) and every stored file.
-	await expectStatus("POST", "/settings/backup/database", secretary.cookie, 403);
-	await expectStatus("GET", "/settings/backup/files", secretary.cookie, 403);
-	await expectStatus("POST", "/settings/backup/file", secretary.cookie, 403, { key: "signatures/x.png" });
 	// MailerSend's plan numbers in «Μαζικά email».
 	await expectStatus("POST", "/email-campaigns/limits", secretary.cookie, 403, {});
 
@@ -91,6 +85,9 @@ test("--roles-- an invited admin is a secretary: no query logs, fee catalog, del
 	await expectStatus("GET", "/sys", secretary.cookie, 200);
 	await expectStatus("GET", "/pupils/years", secretary.cookie, 200);
 	await expectStatus("GET", "/auth/sessions", secretary.cookie, 200);
+	// «Αντίγραφο ασφαλείας»: every admin takes the whole backup (owner's decision, 2026-12-21).
+	await expectStatus("GET", "/settings/backup/files", secretary.cookie, 200);
+	await expectStatus("POST", "/settings/backup/file", secretary.cookie, 404, { key: "backup-test/missing.png" });
 
 	// «Δελτία Υποψηφίων»: the secretariat uploads and removes teachers' signatures (owner's decision).
 	const list = await getJson<APIResponse["ExamSheets.list"]>(await rawAPI("GET", `/exam-sheets/list/${SCHOOL_YEAR}/ptyxio`, undefined, secretary.cookie));
@@ -126,7 +123,6 @@ test("--roles-- the sysadmin promotes a secretary to owner; the owner gets the f
 		manageRoles: false,
 		activityLog: true,
 		googleContacts: true,
-		backup: true,
 		mailLimits: true,
 	});
 	await expectStatus("GET", "/fee-catalogs", owner.cookie, 200);

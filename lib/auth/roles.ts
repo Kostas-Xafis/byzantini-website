@@ -24,11 +24,6 @@ export const PERMISSIONS = {
 	activityLog: ["sysadmin", "owner"],
 	/** «Επαφές Google» — the school account's contacts synced from the register (GoogleContacts.*). */
 	googleContacts: ["sysadmin", "owner"],
-	/**
-	 * «Αντίγραφο ασφαλείας» in the settings (SettingsBackup.*): the whole database, admins' password hashes included,
-	 * and every stored file, private ones too (signatures, contacts backups).
-	 */
-	backup: ["sysadmin", "owner"],
 	/** MailerSend's plan numbers in «Μαζικά email» (EmailCampaigns.saveLimits): what campaigns may use. */
 	mailLimits: ["sysadmin", "owner"],
 } as const satisfies Record<string, readonly Role[]>;

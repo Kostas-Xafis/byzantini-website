@@ -1,3 +1,4 @@
+import { APIRequestError } from "@hooks/apiCall";
 import { useAPIClient } from "@hooks/useAPIClient.solid";
 import { API } from "@routes/index.client";
 import { asyncQueue } from "@utilities/AsyncQueue";
@@ -63,6 +64,22 @@ export default function SettingsPage() {
 		return new Blob([bytes], { type });
 	};
 
+	/**
+	 * A file request that fails is tried again (3 tries in all, 1 s and 3 s apart), so a dropped connection or a
+	 * busy moment does not leave a file out of the copy. A refusal (4xx: a file deleted after the list was read, an
+	 * ended session) is not retried.
+	 */
+	const withRetries = async <T,>(request: () => Promise<T>, signal: AbortSignal): Promise<T> => {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				return await request();
+			} catch (error) {
+				if (signal.aborted || attempt >= 3 || (error instanceof APIRequestError && error.status < 500)) throw error;
+				await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 1000 : 3000));
+			}
+		}
+	};
+
 	const formatMB = (bytes: number) => `${(bytes / (1024 * 1024)).toLocaleString("el-GR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} MB`;
 
 	const onDownload = async () => {
@@ -107,12 +124,11 @@ export default function SettingsPage() {
 			const bucketJobs = bucketFiles.map((fileName) => {
 				return async () => {
 					try {
-						const fileRes = await apiHook(API.SettingsBackup.getFile, {
-							RequestObject: { key: fileName },
-						});
-						if (!("data" in fileRes) || !fileRes.data) {
-							throw new Error("Missing file payload");
-						}
+						const fileRes = await withRetries(async () => {
+							const res = await apiHook(API.SettingsBackup.getFile, { RequestObject: { key: fileName } });
+							if (!("data" in res) || !res.data) throw new Error("Missing file payload");
+							return res;
+						}, signal);
 						const fileBlob = base64ToBlob(fileRes.data.dataBase64);
 						downloadedBytes += fileBlob.size;
 						return {
@@ -158,6 +174,14 @@ export default function SettingsPage() {
 				},
 				...validBucketFiles,
 			];
+			// A file that could not be fetched even after the retries is named inside the .zip too, so the copy says
+			// itself that it is incomplete (the warning toast is gone once the page closes).
+			if (skippedFiles.length > 0) {
+				const missing = new Blob([`Αρχεία που δεν συμπεριλήφθηκαν σε αυτό το αντίγραφο (${skippedFiles.length}):\n${skippedFiles.join("\n")}\n`], {
+					type: "text/plain;charset=utf-8",
+				});
+				zipEntries.push({ input: missing, name: "missing-files.txt", size: missing.size });
+			}
 
 			const z = zip as Window["zip"];
 			const zipBlob = await z.downloadZip(zipEntries).blob();
@@ -248,59 +272,57 @@ export default function SettingsPage() {
 				</div>
 			</PanelCard>
 
-			{/* Sysadmin and owner only (lib/auth/roles.ts `backup`); the SettingsBackup routes enforce it. */}
-			<Show when={user()?.permissions.backup}>
-				<PanelCard
-					icon="cloud-download"
-					title="Αντίγραφο ασφαλείας"
-					description="Ένα αρχείο .zip με όλη τη βάση δεδομένων και όλα τα αρχεία (εικόνες, έγγραφα). Φυλάξτε το εκτός υπολογιστή.">
-					<div class="grid gap-3">
-						<div class="flex flex-wrap items-center gap-3">
-							<button
-								type="button"
-								onClick={onDownload}
-								disabled={isDownloading()}
-								aria-busy={isDownloading()}
-								class={`${primaryButtonClass} px-5 py-2.5`}>
-								<Icon name={isDownloading() ? "spinner" : "download"} spin={isDownloading()} />
-								{isDownloading() ? "Λήψη σε εξέλιξη…" : "Λήψη αντιγράφου ασφαλείας"}
+			{/* Every admin, the secretariat included (owner's decision). */}
+			<PanelCard
+				icon="cloud-download"
+				title="Αντίγραφο ασφαλείας"
+				description="Ένα αρχείο .zip με όλη τη βάση δεδομένων και όλα τα αρχεία (εικόνες, έγγραφα, υπογραφές). Περιέχει προσωπικά δεδομένα μαθητών και διδασκόντων: φυλάξτε το σε ασφαλές μέρος, εκτός υπολογιστή.">
+				<div class="grid gap-3">
+					<div class="flex flex-wrap items-center gap-3">
+						<button
+							type="button"
+							onClick={onDownload}
+							disabled={isDownloading()}
+							aria-busy={isDownloading()}
+							class={`${primaryButtonClass} px-5 py-2.5`}>
+							<Icon name={isDownloading() ? "spinner" : "download"} spin={isDownloading()} />
+							{isDownloading() ? "Λήψη σε εξέλιξη…" : "Λήψη αντιγράφου ασφαλείας"}
+						</button>
+						<Show when={isDownloading() && (downloadPct() ?? 0) < 95}>
+							<button type="button" onClick={onCancelDownload} disabled={isCancelling()} class={secondaryButtonClass}>
+								{isCancelling() ? "Ακύρωση…" : "Ακύρωση"}
 							</button>
-							<Show when={isDownloading() && (downloadPct() ?? 0) < 95}>
-								<button type="button" onClick={onCancelDownload} disabled={isCancelling()} class={secondaryButtonClass}>
-									{isCancelling() ? "Ακύρωση…" : "Ακύρωση"}
-								</button>
-							</Show>
-						</div>
-						<Show
-							when={isDownloading()}
-							fallback={
-								<p class={hintClass}>
-									{lastBackup()
-										? `Τελευταία λήψη από αυτή τη συσκευή: ${new Date(lastBackup()!).toLocaleString("el-GR", { dateStyle: "medium", timeStyle: "short" })}`
-										: "Δεν έχει γίνει λήψη από αυτή τη συσκευή."}
-								</p>
-							}>
-							<div class="grid gap-1 sm:max-w-md">
-								<div
-									class="h-2 overflow-hidden rounded-full bg-accent-soft"
-									role="progressbar"
-									aria-label="Πρόοδος λήψης"
-									aria-valuemin={0}
-									aria-valuemax={100}
-									aria-valuenow={downloadPct() ?? 0}>
-									<div
-										class="h-full rounded-full bg-brand transition-[width] duration-300 motion-reduce:transition-none"
-										style={{ width: `${downloadPct() ?? 0}%` }}
-									/>
-								</div>
-								<p class={`${hintClass} tabular-nums`}>
-									{downloadPct() ?? 0}%. Μπορείτε να συνεχίσετε τη δουλειά σας, η πρόοδος φαίνεται και στην ειδοποίηση.
-								</p>
-							</div>
 						</Show>
 					</div>
-				</PanelCard>
-			</Show>
+					<Show
+						when={isDownloading()}
+						fallback={
+							<p class={hintClass}>
+								{lastBackup()
+									? `Τελευταία λήψη από αυτή τη συσκευή: ${new Date(lastBackup()!).toLocaleString("el-GR", { dateStyle: "medium", timeStyle: "short" })}`
+									: "Δεν έχει γίνει λήψη από αυτή τη συσκευή."}
+							</p>
+						}>
+						<div class="grid gap-1 sm:max-w-md">
+							<div
+								class="h-2 overflow-hidden rounded-full bg-accent-soft"
+								role="progressbar"
+								aria-label="Πρόοδος λήψης"
+								aria-valuemin={0}
+								aria-valuemax={100}
+								aria-valuenow={downloadPct() ?? 0}>
+								<div
+									class="h-full rounded-full bg-brand transition-[width] duration-300 motion-reduce:transition-none"
+									style={{ width: `${downloadPct() ?? 0}%` }}
+								/>
+							</div>
+							<p class={`${hintClass} tabular-nums`}>
+								{downloadPct() ?? 0}%. Μπορείτε να συνεχίσετε τη δουλειά σας, η πρόοδος φαίνεται και στην ειδοποίηση.
+							</p>
+						</div>
+					</Show>
+				</div>
+			</PanelCard>
 
 			{/* Sysadmin and owner only (lib/auth/roles.ts); the FeeCatalog routes enforce it. */}
 			<Show when={user()?.permissions.feeCatalog}>

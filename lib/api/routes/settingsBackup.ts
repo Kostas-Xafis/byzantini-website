@@ -4,17 +4,20 @@ import { dbExec } from "@lib/db";
 import { dumpDatabase } from "@lib/sqlDump";
 import { APIServer, handlerResult } from "./APIServer";
 import { APIError } from "./APIError";
-import { authenticateMiddleware, requirePermission } from "./middleware/authenticate";
+import { authenticateMiddleware } from "./middleware/authenticate";
 
 /**
  * SettingsBackup — «Αντίγραφο ασφαλείας» in the settings: the database dump, the list of stored files and each file.
  *
- * Sysadmin + owner only (`backup` in lib/auth/roles.ts): the dump holds every table, the admins' password hashes
- * included, and `getFile` reads any key, private ones too (signatures, contacts backups). Taking the database copy
- * is written to the activity log (`getDatabase` is a POST so `afterWrite` records it; the per-file downloads that
- * follow are not, or one backup would write hundreds of rows).
+ * Open to every signed-in admin, the secretariat included (owner's decision, 2026-12-21; it was sysadmin + owner
+ * from 2026-12-01). The backup is complete on purpose, so it restores the whole platform: the dump holds every table
+ * the database has (read from `sqlite_master`, so a new migration's table is in it without a change here; the admins'
+ * password hashes included) and the file list is every key in the bucket, private ones too (signatures, the stamp,
+ * the header font, email attachments, contacts backups). Taking the database copy is written to the activity log
+ * (`getDatabase` is a POST so `afterWrite` records it; the per-file downloads that follow are not, or one backup would
+ * write hundreds of rows).
  */
-const guard = [authenticateMiddleware, requirePermission("backup")];
+const guard = [authenticateMiddleware];
 
 /** browser-safe base64 (node:buffer cannot be imported from the shared registry). */
 const bytesToBase64 = (bytes: Uint8Array) => {

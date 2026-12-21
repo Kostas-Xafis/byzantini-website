@@ -159,3 +159,67 @@ describe("dumpDatabase round trip", async () => {
 		expect(restored.query("SELECT count(*) AS n FROM reviewed").get()).toEqual({ n: 3 });
 	});
 });
+
+/**
+ * The real schema: every table, index and trigger the migrations create, one row in each table, dumped and restored.
+ * The dump reads the tables from `sqlite_master`, so a table a later migration adds is in the backup without any change
+ * to lib/sqlDump.ts; this test fails if one is ever left out (or cannot be restored).
+ */
+describe("dumpDatabase on every migration", async () => {
+	const { FakeD1 } = await import("../fakeD1");
+	const source = new FakeD1().sqlite;
+	// The table wrangler keeps of the applied migrations (FakeD1 applies them without it).
+	source.run("CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)");
+	source.run("INSERT INTO d1_migrations (name) VALUES ('0001_initial_schema.sql')");
+
+	/** One row in every table the migrations left empty: a value for each column without a default (rowid aliases excepted). */
+	for (const table of userTables(source)) {
+		if ((source.query(`SELECT count(*) AS n FROM ${quoteIdentifier(table)}`).get() as { n: number }).n > 0) continue;
+		const columns = source.query(`PRAGMA table_info(${quoteIdentifier(table)})`).all() as {
+			name: string;
+			type: string;
+			pk: number;
+			dflt_value: string | null;
+		}[];
+		const rowidAlias = columns.filter((c) => c.pk > 0).length === 1 ? columns.find((c) => c.pk === 1 && c.type.toUpperCase() === "INTEGER") : undefined;
+		const filled = columns.filter((c) => c !== rowidAlias && c.dflt_value === null);
+		const value = (type: string, i: number) =>
+			/INT/i.test(type) ? 1 : /REAL|FLOA|DOUB|NUM/i.test(type) ? 1.5 : /BLOB/i.test(type) ? new Uint8Array([0, 255]) : `Τιμή «${i}» 'x'\n`;
+		const insert = filled.length
+			? `INSERT INTO ${quoteIdentifier(table)} (${filled.map((c) => quoteIdentifier(c.name)).join(",")}) VALUES (${filled.map(() => "?").join(",")})`
+			: `INSERT INTO ${quoteIdentifier(table)} DEFAULT VALUES`;
+		source.prepare(insert).run(...(filled.map((c, i) => value(c.type, i)) as any[]));
+	}
+
+	const dump = await dumpDatabase(d1Like(source));
+	const restored = new Database(":memory:");
+	// The generic rows above do not satisfy the foreign keys (the round trip above checks those), so no FK check here.
+	let restoreError: unknown = null;
+	try {
+		restored.transaction(() => restored.run(dump))();
+	} catch (error) {
+		restoreError = error;
+	}
+
+	test("the dump restores into an empty database", () => {
+		expect(restoreError).toBeNull();
+	});
+
+	test("every table has a row to dump", () => {
+		expect(userTables(source).length).toBeGreaterThan(40);
+		for (const table of userTables(source)) {
+			expect([table, (source.query(`SELECT count(*) AS n FROM ${quoteIdentifier(table)}`).get() as { n: number }).n > 0]).toEqual([table, true]);
+		}
+	});
+
+	test("restores the same tables, indexes and triggers", () => {
+		expect(schemaOf(restored)).toEqual(schemaOf(source));
+	});
+
+	test("restores every row of every table", () => {
+		expect(userTables(restored)).toEqual(userTables(source));
+		for (const table of userTables(source)) {
+			expect([table, contentOf(restored, table)]).toEqual([table, contentOf(source, table)]);
+		}
+	});
+});

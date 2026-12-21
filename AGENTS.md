@@ -892,11 +892,15 @@ except `oauth.client.ts`) and `lib/api/routes/authentication.ts`.
 - **Roles** (`lib/auth/roles.ts`, client-safe; `sys_users.role` in 0008):
   `sysadmin` (the maintainer) · `owner` (the school's owner) · `secretary`
   (the secretariat). `PERMISSIONS` lists the only restricted features —
-  `queryLogs` (sysadmin), `feeCatalog`, `activityLog`, `deleteAdmins`, `googleContacts` and `backup` (the
-  «Αντίγραφο ασφαλείας» in the settings: the whole database, password hashes included, and every stored file)
+  `queryLogs` (sysadmin), `feeCatalog`, `activityLog`, `deleteAdmins`, `googleContacts` and `mailLimits`
   (sysadmin + owner),
   `manageRoles` (sysadmin); **everything else is open to every signed-in
-  admin**. Routes enforce them with `requirePermission("…")` after
+  admin**, the «Αντίγραφο ασφαλείας» in the settings included (owner's decision, 2026-12-21; `SettingsBackup.*`):
+  every admin downloads the whole backup, every table (password hashes included) and every stored file, private
+  ones too; each database copy is in the activity log. A new table or storage prefix needs no change there: the dump
+  reads `sqlite_master` and the file list is the whole bucket (`tests/unit/sqlDump.test.ts` dumps and restores every
+  migration's tables); a file that still fails after three tries is named in the .zip's `missing-files.txt`.
+  Routes enforce them with `requirePermission("…")` after
   `authenticateMiddleware`; the UI reads `Authentication.me().permissions` to
   hide what an admin cannot use (`restricted(...)` in `AdminRouter` for typed
   URLs). Every new account (invite, password or provider signup) is a
